@@ -96,7 +96,7 @@ async function load() {
     const used = s.credits ? Math.round(s.credits.used / s.credits.limit * 100) : 0;
     document.getElementById('status').innerHTML = `
       <h2>ElevenLabs account</h2>
-      ${s.keyError ? `<div class="warn">The API key in Vercel isn't working: ${esc(s.keyError)}</div>` : `
+      ${s.keyError ? `<div class="warn">${/permission/i.test(s.keyError) ? `The ElevenLabs key can narrate but can't read your plan (${esc(s.keyError.replace(/^ElevenLabs \d+: /, ''))}). In ElevenLabs → Developers → API keys, edit this key and turn on <b>User: Read</b> and <b>Voices: Read + Write</b> — no need to change anything in Vercel.` : `The API key in Vercel isn't working: ${esc(s.keyError)}`}</div>` : `
       <div class="muted">Plan on the key in Vercel: <b>${esc(s.plan || 'unknown')}</b></div>
       ${s.credits ? `<div class="meter"><div style="width:${used}%"></div></div><div class="muted">${s.credits.used.toLocaleString()} of ${s.credits.limit.toLocaleString()} credits used this month</div>` : ''}
       ${pro ? '' : '<div class="warn">This key isn\'t on your Pro plan. Create a new API key in your Pro ElevenLabs account and paste it over ELEVENLABS_API_KEY in Vercel, then redeploy. Until then, audio stays at 128kbps.</div>'}`}
@@ -106,7 +106,7 @@ async function load() {
     const models = s.models.length ? s.models : [{ id: 'eleven_multilingual_v2', name: 'Eleven Multilingual v2' }, { id: 'eleven_v3', name: 'Eleven v3' }];
     const pick = models.find((m) => /v4/.test(m.id)) || models.find((m) => m.id === 'eleven_v3') || models[0];
     sel.innerHTML = models.map((m) => `<option value="${esc(m.id)}" ${m.id === pick.id ? 'selected' : ''}>${esc(m.name)}${m.id === s.current.model ? ' (in use)' : ''}</option>`).join('');
-    if (!s.keyError) loadVoices();
+    loadVoices();
   } catch (e) {
     if (e.signin) { document.getElementById('app').style.display = 'none'; document.getElementById('login').style.display = 'block'; }
     else document.getElementById('status').innerHTML = `<div class="warn">${esc(e.message)}</div>`;
@@ -116,7 +116,12 @@ async function load() {
 async function loadVoices() {
   const box = document.getElementById('voices');
   box.innerHTML = '<div class="card muted">Finding Australian voices…</div>';
-  const { current, voices } = await api('?action=voices');
+  let current, voices;
+  try { ({ current, voices } = await api('?action=voices')); }
+  catch (e) {
+    box.innerHTML = `<div class="card"><div class="warn">Couldn't load voices: ${esc(e.message)}${/permission/i.test(e.message) ? '<br>Turn on <b>Voices: Read + Write</b> for this key in ElevenLabs → Developers → API keys.' : ''}</div></div>`;
+    return;
+  }
   box.innerHTML = '';
   box.appendChild(voiceCard({ ...current, ownerId: null }, true));
   voices.filter((v) => v.voiceId !== current.voiceId).forEach((v) => box.appendChild(voiceCard(v, false)));
