@@ -17,6 +17,11 @@
     },
     "api/voice-lab.js": {
       "maxDuration": 60
+    },
+    "api/reel.js": {
+      "maxDuration": 300,
+      "memory": 2048,
+      "includeFiles": "{node_modules/ffmpeg-static/ffmpeg,content/fonts/**}"
     }
   },
   "crons": [
@@ -85,6 +90,10 @@
     {
       "source": "/api/slide",
       "destination": "/api/slide.js"
+    },
+    {
+      "source": "/api/reel",
+      "destination": "/api/reel.js"
     },
     {
       "source": "/api/track",

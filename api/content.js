@@ -5,11 +5,14 @@
 //   POST {action:'plan', monday?, force?}   plan a week now
 //   POST {action:'rewrite', locId, format}  rewrite one post's pack
 //   POST {action:'status', locId, status}   'posted' | 'skipped' | 'planned'
+//   POST {action:'add', date, format, local} one extra post on a date (e.g. today, to start posting now)
+//   GET  ?action=upcoming&until=YYYY-MM-DD  posts still to go up, from today to that date (the Muse handoff)
+//   POST {action:'muse', until, undo?}      those posts are with Muse (scheduled); undo puts them back
 // Signed in with the browser's password prompt: any username, password = ADMIN_API_KEY.
 
 import { Redis } from '@upstash/redis';
 import { adminFromBasic } from './_guard.js';
-import { LOCATIONS, byId, mondayOf, addDays, planWeek, writePack, FORMATS } from './_content.js';
+import { LOCATIONS, byId, mondayOf, addDays, planWeek, writePack, FORMATS, addPost, settleScheduled } from './_content.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
 export const config = { maxDuration: 300 };
@@ -38,6 +41,7 @@ export default async function handler(req, res) {
       pack: await redis.get(`content_pack_${p.locId}`),
       status: await redis.get(`content_status_${p.locId}`),
     })));
+    await settleScheduled(redis, posts);
     return res.json({ monday, posts, formats: FORMATS });
   }
 
@@ -59,12 +63,43 @@ export default async function handler(req, res) {
     return res.json({ pack });
   }
 
+  if (req.method === 'GET' && action === 'upcoming') {
+    return res.json({ posts: await upcoming(req.query.until), formats: FORMATS });
+  }
+
+  if (req.method === 'POST' && action === 'muse') {
+    const posts = (await upcoming(req.body.until)).filter((p) => (req.body.undo ? p.status === 'scheduled' : p.status !== 'scheduled'));
+    for (const p of posts) await redis.set(`content_status_${p.locId}`, req.body.undo ? 'planned' : 'scheduled');
+    return res.json({ changed: posts.length, status: req.body.undo ? 'planned' : 'scheduled' });
+  }
+
+  if (req.method === 'POST' && action === 'add') {
+    const { date, format, local } = req.body;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !FORMATS[format]) return res.status(400).json({ error: 'date and format needed' });
+    return res.json(await addPost(redis, date, format, Boolean(local)));
+  }
+
   if (req.method === 'POST' && action === 'status') {
     const loc = byId(req.body.locId);
-    if (!loc || !['posted', 'skipped', 'planned'].includes(req.body.status)) return res.status(400).json({ error: 'Bad status' });
+    if (!loc || !['posted', 'skipped', 'planned', 'scheduled'].includes(req.body.status)) return res.status(400).json({ error: 'Bad status' });
     await redis.set(`content_status_${loc.id}`, req.body.status);
     return res.json({ ok: true });
   }
 
   return res.status(400).json({ error: 'Unknown action' });
+}
+
+const todayQld = () => new Date(Date.now() + 10 * 3600_000).toISOString().slice(0, 10);
+
+/** Posts from today to `until` (inclusive) that aren't up yet, in posting order, with their packs. */
+async function upcoming(until) {
+  const from = todayQld();
+  const end = /^\d{4}-\d{2}-\d{2}$/.test(until || '') ? until : addDays(mondayOf(), 12);
+  const weeks = [];
+  for (let m = mondayOf(new Date(`${from}T02:00:00Z`)); m <= end; m = addDays(m, 7)) weeks.push(m);
+  const plans = (await Promise.all(weeks.map((m) => redis.get(`content_week_${m}`)))).flat().filter(Boolean);
+  const posts = await Promise.all(plans.filter((p) => p.date >= from && p.date <= end).map(async (p) => ({
+    ...p, location: byId(p.locId), pack: await redis.get(`content_pack_${p.locId}`), status: await redis.get(`content_status_${p.locId}`),
+  })));
+  return posts.filter((p) => p.status !== 'posted' && p.status !== 'skipped').sort((a, b) => a.date.localeCompare(b.date) || a.day - b.day);
 }

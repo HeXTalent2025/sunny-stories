@@ -38,9 +38,10 @@ Not bedtime-only — read anywhere, any time.
 - track.js          → Lookout page/visit tracking (first-party) + Meta Pixel (set META_PIXEL_ID inside); ssTrack() events
 - api/track.js      → Lookout: daily totals in Redis (stats_{day}, visitors_{day}); sources, campaigns, funnel, revenue
 - api/stats.js + lookout.html → /lookout dashboard (password = ADMIN_API_KEY)
-- content.html      → /content admin: the weekly Instagram content engine (password = ADMIN_API_KEY)
+- content.html      → /content admin: the weekly Instagram content engine (password = ADMIN_API_KEY); Hand to Muse panel = same handoff as On Record (Save all files in posting order post1-…, sunny-stories-week-<monday>.md captions file, Handed to Muse → scheduled → posted)
 - api/content.js    → content engine API + Sunday cron that writes next week's six posts
 - api/_content.js   → week rhythm, location rotation, post-pack prompt (Claude)
+- api/_reel.js + api/reel.js → storybook reels: Claude storyboard → fal.ai illustrations → narration (site voice) + ElevenLabs ambience → ffmpeg MP4 + cover, kept in Vercel Blob (BLOB_READ_WRITE_TOKEN)
 - api/slide.js      → carousel/tile slides as 1080×1350 PNGs (satori + resvg, bundled fonts in content/fonts)
 - content/locations.json → the 113 app locations (copy of LOCS in app.html — keep in sync)
 - vercel.json       → routing config (explicit routes for all pages + APIs)
@@ -100,6 +101,7 @@ Not bedtime-only — read anywhere, any time.
 - STRIPE_SUB_PRICE_ID, STRIPE_WEBHOOK_SECRET
 - CRON_SECRET — Vercel sends it as a Bearer token to both crons; without it they refuse to run
 - ADMIN_API_KEY — x-admin-key for scripts and the /content page
+- FAL_API_KEY — illustrations for storybook reels; BLOB_READ_WRITE_TOKEN — reel videos, covers and scenes
 
 ## Critical Notes
 - Redis env vars MUST be KV_REST_API_URL and KV_REST_API_TOKEN — not UPSTASH_REDIS_* variants. The Vercel integration injects these specific names. Using the wrong names causes a silent timeout and 500 errors on checkout.

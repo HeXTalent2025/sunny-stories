@@ -5,7 +5,7 @@
 // Redis keys
 //   content_pack_{locId}   the post pack for a location (see PACK_SHAPE)
 //   content_week_{monday}  [{ day, locId, format }] — the six posts planned for that week (Mon–Sat)
-//   content_status_{locId} 'planned' | 'posted' | 'skipped'
+//   content_status_{locId} 'planned' | 'scheduled' (handed to Muse) | 'posted' | 'skipped'
 
 import LOCATIONS from '../content/locations.json' with { type: 'json' };
 export { LOCATIONS };
@@ -13,7 +13,7 @@ export const byId = (id) => LOCATIONS.find((l) => l.id === Number(id));
 export const isLocal = (l) => l.state === 'SC';
 
 // The week (Mon–Sat, Sunday off): two Sunshine Coast posts, four from around Australia.
-// carousel = 5 slides made for you · tile = one picture made for you · reel = narrated excerpt over your own footage.
+// carousel = 5 slides · tile = one picture · reel = storybook reel (illustrated scenes, narrated excerpt, captions) — all made for you.
 export const WEEK = [
   { day: 0, format: 'carousel', local: false },
   { day: 1, format: 'reel', local: true },
@@ -26,7 +26,7 @@ export const WEEK = [
 export const FORMATS = {
   carousel: 'Carousel — 5 slides, made for you',
   tile: 'Single tile — one picture, made for you',
-  reel: 'Audio reel — the narrated excerpt over your own clips of the place',
+  reel: 'Storybook reel — illustrated scenes, the narrated excerpt and captions, made for you',
 };
 
 const QLD = 10 * 3600_000;
@@ -91,10 +91,7 @@ Write one post pack as JSON only (no markdown fences):
     : format === 'tile'
       ? '[exactly 1 slide {"heading": "one surprising, true fact from above, under 14 words", "body": "one line linking it to a story set here, under 20 words"}]'
       : '[]'},
-  "excerpt": { "hero": "a common Australian first name", "age": 5, "text": "70–90 words in the voice of a Sunny Stories story: the child arriving at this place, one real sensory detail from above, ending on a small moment of wonder. Reads like literature, not marketing." },
-  "reel": ${format === 'reel'
-    ? '{ "onScreen": ["3–4 short text overlays, in order, under 8 words each"], "shots": ["4–5 simple clips to film or source of this place, e.g. \\"waves at the flags, early light\\""] }'
-    : 'null'},
+  "excerpt": { "hero": "a common Australian first name", "age": 5, "text": "70–90 words (for a reel this is narrated over the pictures, about 30 seconds) in the voice of a Sunny Stories story: the child arriving at this place, one real sensory detail from above, ending on a small moment of wonder. Reads like literature, not marketing." },
   "altText": "one sentence describing the post image for screen readers"
 }`;
 }
@@ -143,4 +140,30 @@ export async function planWeek(redis, monday, { force = false } = {}) {
   }
   await redis.set(key, plan.map((p) => ({ ...p, date: addDays(monday, p.day) })));
   return { monday, results };
+}
+
+/** Adds one post on a given date (e.g. today, to start posting straight away) to that date's week. */
+export async function addPost(redis, date, format, local) {
+  const loc = (await pickLocations(redis, [{ day: 0, format, local }]))[0];
+  const place = byId(loc.locId);
+  const pack = await writePack(place, format);
+  await redis.set(`content_pack_${place.id}`, pack);
+  await redis.set(`content_status_${place.id}`, 'planned');
+  const monday = mondayOf(new Date(`${date}T02:00:00Z`));
+  const key = `content_week_${monday}`;
+  const plan = ((await redis.get(key)) || []).filter((p) => p.date !== date || p.locId === place.id);
+  const day = Math.round((Date.parse(date) - Date.parse(monday)) / 86400_000);
+  plan.push({ day, format, local, locId: place.id, date });
+  plan.sort((a, b) => a.date.localeCompare(b.date));
+  await redis.set(key, plan);
+  return { date, locId: place.id, name: place.name, format };
+}
+
+/** Posts handed to Muse count as posted once their day has passed (Queensland time). */
+export async function settleScheduled(redis, posts) {
+  const today = new Date(Date.now() + 10 * 3600_000).toISOString().slice(0, 10);
+  for (const p of posts) {
+    if (p.status === 'scheduled' && p.date < today) { await redis.set(`content_status_${p.locId}`, 'posted'); p.status = 'posted'; }
+  }
+  return posts;
 }
