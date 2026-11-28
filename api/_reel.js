@@ -15,7 +15,8 @@ import { put } from '@vercel/blob';
 import { synthesize } from './_voice.js';
 
 const W = 1080, H = 1920, FPS = 24;
-const LEAD = 0.6, TAIL = 1.0, END_CARD = 2.6, XFADE = 0.7;
+const LEAD = 0.6, TAIL = 1.0, END_CARD = 2.6, TURN = 0.35; // TURN: fade through paper between scenes, like a page turning
+const PAPER = '0xf5fbfd';
 const C = { deep: '#306ca4', ocean: '#38a2c2', bright: '#40dbe1', terracotta: '#d86e59' };
 
 export const STYLE = 'soft watercolour and gouache children\'s picture-book illustration, gentle warm light, calm ocean blues with terracotta accents, textured paper grain, painterly, whimsical but true to the real place, vertical composition, no text, no letters, no words, no signs, no logos, no watermark';
@@ -30,12 +31,6 @@ const clean = (t) => String(t || '').replace(/[←-⇿]/g, '—').replace(/[\p{E
 async function png(el, w = W, ht = H) {
   const svg = await satori(el, { width: w, height: ht, fonts: await fonts() });
   return new Resvg(svg, { fitTo: { mode: 'width', value: w } }).render().asPng();
-}
-
-/** A caption line on a transparent frame, sitting in the lower third. */
-export function captionPng(text) {
-  return png(h('div', { width: W, height: H, alignItems: 'flex-end', justifyContent: 'center', padding: '0 70px 330px', boxSizing: 'border-box' },
-    h('div', { background: 'rgba(16,40,60,0.62)', borderRadius: 28, padding: '22px 34px', color: '#fff', fontFamily: 'Fraunces', fontSize: 60, lineHeight: 1.22, textAlign: 'center', justifyContent: 'center' }, clean(text))));
 }
 
 /** The closing frame. */
@@ -140,9 +135,22 @@ function run(args) {
   });
 }
 
+const assTime = (t) => { const cs = Math.max(0, Math.round(t * 100)); const hh = Math.floor(cs / 360000), mm = Math.floor(cs / 6000) % 60, ss = Math.floor(cs / 100) % 60; return `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}.${String(cs % 100).padStart(2, '0')}`; };
+/** Caption lines as an ASS subtitle script: white Fraunces on a soft deep-blue box, lower third, centred. */
+export function assFile(lines) {
+  const esc = (t) => clean(t).replace(/[{}]/g, '').replace(/\\/g, '');
+  return ['[Script Info]', 'ScriptType: v4.00+', `PlayResX: ${W}`, `PlayResY: ${H}`, 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    // BorderStyle 3 = a box behind the text; with libass the box takes OutlineColour (here deep blue at ~62% opacity).
+    'Style: Cap,Fraunces,74,&H00FFFFFF,&H00FFFFFF,&H603C2810,&H603C2810,-1,0,0,0,100,100,0,0,3,20,0,2,90,90,330,1', '',
+    '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    ...lines.map((l) => `Dialogue: 0,${assTime(l.start)},${assTime(l.end)},Cap,,0,0,0,,${esc(l.text)}`)].join('\n');
+}
+
 /**
  * Builds the MP4. scenes: JPEG buffers; audio: narration MP3; words: word timings (seconds from audio start);
- * sfx: optional ambient MP3; endCard / captions: PNG buffers made above.
+ * sfx: optional ambient MP3; endCard: PNG; captions: caption lines { text, start, end } (seconds in the final video).
  */
 export async function composeReel({ scenes, audio, words, sfx, endCard, captions }) {
   const dir = await mkdtemp(join(tmpdir(), 'reel-'));
@@ -150,55 +158,37 @@ export async function composeReel({ scenes, audio, words, sfx, endCard, captions
     const narr = words.length ? words[words.length - 1].end : 20;
     const body = LEAD + narr + TAIL; // scenes run under the narration
     const n = scenes.length;
-    const seg = (body + XFADE * (n - 1)) / n; // each scene's length, overlapping by the crossfade
+    const seg = body / n; // each scene's length
     const total = body + END_CARD;
 
-    const args = ['-y', '-hide_banner', '-loglevel', 'error'];
+    // Pass 1 — one short clip per scene (panned) and one for the end card, made one at a time to keep memory low.
+    const SW = Math.round(W * 1.15 / 2) * 2, SH = Math.round(H * 1.15 / 2) * 2;
+    const clip = ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-pix_fmt', 'yuv420p', '-threads', '2'];
     for (let i = 0; i < n; i++) {
       await writeFile(join(dir, `s${i}.jpg`), scenes[i]);
-      args.push('-loop', '1', '-framerate', String(FPS), '-t', seg.toFixed(3), '-i', join(dir, `s${i}.jpg`));
+      const dx = i % 2 ? `(iw-ow)*(1-t/${seg.toFixed(3)})` : `(iw-ow)*t/${seg.toFixed(3)}`;
+      const dy = `(ih-oh)*${i % 2 ? '0.35' : '0.65'}`;
+      await run(['-y', '-hide_banner', '-loglevel', 'error', '-loop', '1', '-framerate', String(FPS), '-t', seg.toFixed(3), '-i', join(dir, `s${i}.jpg`),
+        '-vf', `scale=${SW}:${SH}:force_original_aspect_ratio=increase,crop=${SW}:${SH},crop=${W}:${H}:x='${dx}':y='${dy}',fps=${FPS},setsar=1,format=yuv420p${i ? `,fade=t=in:st=0:d=${TURN}:color=${PAPER}` : ''},fade=t=out:st=${(seg - TURN).toFixed(3)}:d=${TURN}:color=${PAPER}`,
+        ...clip, join(dir, `v${i}.mp4`)]);
     }
     await writeFile(join(dir, 'end.png'), endCard);
-    args.push('-loop', '1', '-framerate', String(FPS), '-t', END_CARD.toFixed(3), '-i', join(dir, 'end.png'));
-    // Captions as one transparent track: each line shown for its span, a blank frame in the gaps (concat list).
-    const blank = await png(h('div', { width: W, height: H }));
-    await writeFile(join(dir, 'blank.png'), blank);
-    const list = [];
-    let t = 0;
-    for (let i = 0; i < captions.length; i++) {
-      const c = captions[i];
-      if (c.start > t + 0.01) { list.push(`file 'blank.png'`, `duration ${(c.start - t).toFixed(3)}`); }
-      await writeFile(join(dir, `c${i}.png`), c.png);
-      list.push(`file 'c${i}.png'`, `duration ${(c.end - Math.max(c.start, t)).toFixed(3)}`);
-      t = c.end;
-    }
-    list.push(`file 'blank.png'`, `duration ${Math.max(0.1, total - t).toFixed(3)}`, `file 'blank.png'`);
-    await writeFile(join(dir, 'captions.txt'), list.join('\n'));
-    const capIdx = n + 1;
-    args.push('-f', 'concat', '-safe', '0', '-i', join(dir, 'captions.txt'));
+    await run(['-y', '-hide_banner', '-loglevel', 'error', '-loop', '1', '-framerate', String(FPS), '-t', END_CARD.toFixed(3), '-i', join(dir, 'end.png'),
+      '-vf', `fps=${FPS},setsar=1,format=yuv420p,fade=t=in:st=0:d=${TURN}:color=${PAPER}`, ...clip, join(dir, 'end.mp4')]);
+
+    // Pass 2 — the clips one after another (a single input, so only one is decoded at a time), captions over them, sound.
+    await writeFile(join(dir, 'clips.txt'), [...Array.from({ length: n }, (_, i) => `file 'v${i}.mp4'`), `file 'end.mp4'`].join('\n'));
+    const args = ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'clips.txt')];
     await writeFile(join(dir, 'narr.mp3'), audio);
-    const aIdx = n + 2;
+    const aIdx = 1;
     args.push('-i', join(dir, 'narr.mp3'));
     let sIdx = null;
     if (sfx) { await writeFile(join(dir, 'sfx.mp3'), sfx); sIdx = aIdx + 1; args.push('-stream_loop', '-1', '-i', join(dir, 'sfx.mp3')); }
 
-    // Each scene: scaled 15% larger than the frame, then panned slowly across (alternating direction).
-    const SW = Math.round(W * 1.15 / 2) * 2, SH = Math.round(H * 1.15 / 2) * 2;
-    const f = [];
-    for (let i = 0; i < n; i++) {
-      const dx = i % 2 ? `(iw-ow)*(1-t/${seg.toFixed(3)})` : `(iw-ow)*t/${seg.toFixed(3)}`;
-      const dy = `(ih-oh)*${i % 2 ? '0.35' : '0.65'}`;
-      f.push(`[${i}:v]scale=${SW}:${SH}:force_original_aspect_ratio=increase,crop=${SW}:${SH},crop=${W}:${H}:x='${dx}':y='${dy}',fps=${FPS},setsar=1,format=yuv420p[v${i}]`);
-    }
-    let last = 'v0', offset = seg - XFADE;
-    for (let i = 1; i < n; i++) {
-      f.push(`[${last}][v${i}]xfade=transition=fade:duration=${XFADE}:offset=${offset.toFixed(3)}[x${i}]`);
-      last = `x${i}`; offset += seg - XFADE;
-    }
-    f.push(`[${n}:v]fps=${FPS},setsar=1,format=yuv420p[end]`);
-    f.push(`[${last}][end]xfade=transition=fade:duration=0.5:offset=${(body - 0.5).toFixed(3)}[base]`);
-    f.push(`[${capIdx}:v]fps=${FPS},format=rgba[caps]`);
-    f.push(`[base][caps]overlay=0:0:shortest=0:eof_action=pass,format=yuv420p[vout]`);
+    // Captions: an ASS subtitle file in the brand serif (libass), timed to the narration.
+    await writeFile(join(dir, 'captions.ass'), assFile(captions));
+    const fontsDir = new URL('../content/fonts/', import.meta.url).pathname;
+    const f = [`[0:v]fps=${FPS},format=yuv420p,subtitles=filename=${join(dir, 'captions.ass')}:fontsdir=${fontsDir}[vout]`];
     f.push(`[${aIdx}:a]adelay=${Math.round(LEAD * 1000)}|${Math.round(LEAD * 1000)},apad[narr]`);
     if (sIdx !== null) {
       f.push(`[${sIdx}:a]volume=0.16,afade=t=in:d=1.2,afade=t=out:st=${(total - 2).toFixed(2)}:d=2[bed]`);
@@ -207,12 +197,13 @@ export async function composeReel({ scenes, audio, words, sfx, endCard, captions
       f.push(`[narr]atrim=0:${total.toFixed(3)}[aout]`);
     }
     args.push('-filter_complex', f.join(';'), '-map', '[vout]', '-map', '[aout]',
-      '-t', total.toFixed(3), '-threads', '2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', '-r', String(FPS),
+      '-t', total.toFixed(3), '-filter_complex_threads', '1', '-threads', '2', '-c:v', 'libx264', '-preset', 'veryfast', '-x264-params', 'rc-lookahead=10:sync-lookahead=0', '-crf', '21', '-pix_fmt', 'yuv420p', '-r', String(FPS),
       '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-movflags', '+faststart', join(dir, 'out.mp4'));
     await run(args);
     return await readFile(join(dir, 'out.mp4'));
   } finally {
-    await rm(dir, { recursive: true, force: true }).catch(() => {});
+    if (!process.env.REEL_KEEP) await rm(dir, { recursive: true, force: true }).catch(() => {});
+    else console.log('kept', dir);
   }
 }
 
@@ -266,7 +257,7 @@ export async function makeReel(loc, pack, save, voiceCfg) {
     Promise.all(st.images.map(fetchBytes)), fetchBytes(st.narration), st.sfx ? fetchBytes(st.sfx) : null,
   ]);
   const lines = captionLines(st.words, LEAD);
-  const captions = await Promise.all(lines.map(async (l) => ({ ...l, png: await captionPng(l.text) })));
+  const captions = lines;
   const mp4 = await composeReel({ scenes, audio, words: st.words, sfx, endCard: await endCardPng(loc), captions });
   const stamp = Date.now();
   const url = await keep(`${base}/reel-${stamp}.mp4`, mp4, 'video/mp4');
