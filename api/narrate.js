@@ -89,6 +89,14 @@ export default async function handler(req, res) {
           return res.status(200).json({ audioBase64: cached, mimeType: 'audio/mpeg', cached: true });
         }
         if (cached.url) return res.status(200).json({ audioUrl: ownUrl(cached.url), mimeType: 'audio/mpeg', cached: true, durationSeconds: cached.durationSeconds, wordAlignment: cached.wordAlignment });
+        // Older narrations were kept inline; move a long one to a file once, so phones don't download megabytes of JSON.
+        if (cached.audio && cached.audio.length > 1_000_000) {
+          try {
+            const blob = await put(`narration/${cacheKey}.mp3`, Buffer.from(cached.audio, 'base64'), { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: true });
+            await redis.set(cacheKey, { url: blob.url, wordAlignment: cached.wordAlignment, durationSeconds: cached.durationSeconds }, { ex: 31536000 });
+            return res.status(200).json({ audioUrl: ownUrl(blob.url), mimeType: 'audio/mpeg', cached: true, durationSeconds: cached.durationSeconds, wordAlignment: cached.wordAlignment });
+          } catch (e) { console.error('narration move (non-fatal):', e.message); }
+        }
         return res.status(200).json({
           audioBase64: cached.audio, mimeType: 'audio/mpeg', cached: true,
           durationSeconds: cached.durationSeconds, wordAlignment: cached.wordAlignment,
