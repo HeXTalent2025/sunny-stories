@@ -1,5 +1,6 @@
 import Stripe from 'stripe';
 import { Redis } from '@upstash/redis';
+import { utmMetadata } from './_meta.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
 export default async function handler(req, res) {
@@ -9,7 +10,7 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
 
-  const { children, selectedLocations, vibe, storyLength } = req.body;
+  const { children, selectedLocations, vibe, storyLength, utm } = req.body;
   if (!children?.length) return res.status(400).json({ error: 'No children provided' });
 
   const priceId = process.env.STRIPE_SUB_PRICE_ID;
@@ -29,7 +30,7 @@ export default async function handler(req, res) {
     line_items: [{ price: priceId, quantity: 1 }],
     mode: 'subscription',
     allow_promotion_codes: true,
-    metadata: { tempKey },
+    metadata: { tempKey, plan: 'subscription', ...utmMetadata(utm) },
     subscription_data: {
       metadata: { tempKey },
       description: `Story of the Week for ${childNames}`,

@@ -1,6 +1,7 @@
 import Stripe from 'stripe';
 import { Redis } from '@upstash/redis';
 import { isPaidSession } from './_guard.js';
+import { capiPurchase } from './_meta.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
 export default async function handler(req, res) {
@@ -27,5 +28,6 @@ export default async function handler(req, res) {
     return res.status(404).json({ error: 'Session expired — please contact support at stories@sunnystories.co with your receipt.' });
   }
 
-  res.json({ formData, email: session.customer_details?.email });
+  await capiPurchase(req, session, redis, formData.plan || session.metadata?.plan || 'bundle');
+  res.json({ formData, email: session.customer_details?.email, amount: (session.amount_total ?? 0) / 100 });
 }

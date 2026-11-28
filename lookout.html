@@ -133,7 +133,7 @@ async function load() {
     { h: 'Revenue', n: 1, f: (r) => money(r.revenue) },
   ], 'No visits yet in this range.');
 
-  const labels = { ViewContent: 'Listened to a sample', InitiateCheckout: 'Started checkout', Purchase: 'Bought stories', Subscribe: 'Started a passport' };
+  const labels = { ViewContent: 'Listened to a sample', Lead: 'Started building a story', InitiateCheckout: 'Started checkout', Purchase: 'Bought (stories or passport)', Subscribe: 'Started a passport (older count)' };
   const top = Math.max(1, ...d.funnel.map((f) => f.count));
   document.getElementById('funnel').innerHTML = d.funnel.map((f) =>
     `<div style="background:linear-gradient(90deg, rgba(64,219,225,.25) ${Math.round(f.count / top * 100)}%, #f5fbfd 0)"><span>${labels[f.event]}</span><b>${fmt(f.count)}</b></div>`).join('') +

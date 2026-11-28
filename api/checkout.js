@@ -1,5 +1,6 @@
 import Stripe from 'stripe';
 import { Redis } from '@upstash/redis';
+import { utmMetadata } from './_meta.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
 // ── Content moderation ──────────────────────────────────────────────────────
@@ -62,7 +63,7 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method Not Allowed' });
 
-  const { children, friends, selectedLocations, vibe, storyLength, plan } = req.body;
+  const { children, friends, selectedLocations, vibe, storyLength, plan, utm } = req.body;
   if (!children?.length) return res.status(400).json({ error: 'No children provided' });
   const isSingle = plan === 'single';
 
@@ -103,7 +104,7 @@ export default async function handler(req, res) {
     }],
     mode: 'payment',
     allow_promotion_codes: true,
-    metadata: { tempKey },
+    metadata: { tempKey, plan: isSingle ? 'single' : 'bundle', ...utmMetadata(utm) }, // UTMs: which ad sold it
     success_url: `${appUrl}/app?session={CHECKOUT_SESSION_ID}`,
     cancel_url: `${appUrl}/app`,
   });

@@ -6,6 +6,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <script src="/track.js"></script>
 <title>Sunny Stories ✨</title>
 <script>if(new URLSearchParams(location.search).get('token'))document.documentElement.style.opacity='0';</script>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
@@ -429,7 +430,6 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg-primary);col
 .photo-slots-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 
 </style>
-  <script src="/track.js" defer></script>
 </head>
 <body>
 <div class="sky-bg"></div>
@@ -1427,7 +1427,20 @@ function renderBpCards(bps, expanded){
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    BLUEPRINT PREVIEW (in form)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+// Meta Lead: the builder's first step is done (a child with a name and age, and at least one place). Once per visit,
+// and never when the form is being refilled after a payment.
+function maybeLead(){
+  try{
+    if(ST.paidSessionId||/[?&](session|sub_session|token)=/.test(location.search)) return;
+    if(!ST.children.some(c=>c.name&&c.age)||!ST.selectedLocations.length) return;
+    if(sessionStorage.getItem('ss_lead')) return;
+    sessionStorage.setItem('ss_lead','1');
+    if(window.ssTrack) ssTrack('Lead',{});
+  }catch(e){}
+}
+
 function updateBlueprintPreview(){
+  maybeLead();
   const preview = document.getElementById('blueprintPreview');
   const hasChildren = ST.children.length > 0;
 
@@ -1597,8 +1610,6 @@ async function submitForm(){
 
   const isSub=ST.plan==='subscription';
   const endpoint=isSub?'/api/subscribe':'/api/checkout';
-  if(window.ssTrack) ssTrack('InitiateCheckout',{plan:ST.plan||'bundle'});
-
   try{
     const res=await fetch(endpoint,{
       method:'POST',
@@ -1610,6 +1621,7 @@ async function submitForm(){
         vibe:ST.vibe,
         storyLength:'5min',
         plan:ST.plan||'bundle',
+        utm:window.ssUtm?window.ssUtm():null,
       })
     });
     const data=await res.json();
@@ -1629,6 +1641,8 @@ async function submitForm(){
     if(isSub){
       localStorage.setItem('sst_sub_mode','1');
     }
+    // Meta InitiateCheckout: only once the Stripe checkout is actually opening (not on a failed content check or error).
+    if(window.ssTrack) ssTrack('InitiateCheckout',{plan:ST.plan||'bundle'});
     window.location.href=data.url;
   }catch(e){
     if(btn){btn.disabled=false;updateSubmitBtn();}
@@ -2586,7 +2600,7 @@ async function handlePaymentReturn(sessionId){
       go('s-form');
       return;
     }
-    const {formData}=await res.json();
+    const {formData,amount}=await res.json();
     ST.children=formData.children||[];
     ST.friends=formData.friends||[];
     ST.selectedLocations=formData.selectedLocations||[];
@@ -2595,7 +2609,8 @@ async function handlePaymentReturn(sessionId){
     selectPlan(ST.plan); // updates UI hints
     ST.pendingSessionId=sessionId;
     ST.paidSessionId=sessionId;
-    if(window.ssTrack) ssTrack('Purchase',{plan:ST.plan,id:sessionId});
+    if(window.ssTrack) ssTrack('Purchase',{plan:ST.plan,id:sessionId,value:amount});
+    try{sessionStorage.removeItem('ss_lead');}catch(e){}
     ST.blueprints=buildBlueprints();
     renderChildBlocks();
     await runGeneration();
@@ -2713,7 +2728,7 @@ async function handleSubscriptionReturn(sessionId){
   try{
     const res=await fetch(`/api/subscribe-session?id=${sessionId}`);
     if(!res.ok){ const e=await res.json(); throw new Error(e.error||'Session error'); }
-    const {formData,subscriptionId,customerId,email}=await res.json();
+    const {formData,subscriptionId,customerId,email,amount}=await res.json();
     // Restore form state
     ST.children=formData.children||[];
     ST.selectedLocations=formData.selectedLocations||[];
@@ -2722,7 +2737,8 @@ async function handleSubscriptionReturn(sessionId){
     ST.plan='subscription';
     ST.pendingSubSessionId=sessionId;
     ST.paidSessionId=sessionId;
-    if(window.ssTrack) ssTrack('Subscribe',{plan:'subscription',id:sessionId});
+    if(window.ssTrack){ ssTrack('Purchase',{plan:'subscription',id:sessionId,value:amount}); ssTrack('Subscribe',{plan:'subscription',id:sessionId,value:amount}); }
+    try{sessionStorage.removeItem('ss_lead');}catch(e){}
     ST.pendingSubEmail=email;
     ST.friends=formData.friends||[];
     // Build blueprints (1 story for subscription first delivery) and generate

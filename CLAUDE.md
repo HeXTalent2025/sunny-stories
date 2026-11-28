@@ -35,7 +35,8 @@ Not bedtime-only — read anywhere, any time.
 - api/_voice.js     → narration voice/model/quality (Redis narration_config, chosen in /voice-lab) + the ElevenLabs call
 - api/voice-lab.js + voice-lab.html → /voice-lab: audition Australian voices/models on a story excerpt, switch the site's voice
 - api/cron-weekly.js → Monday subscriber story (needs CRON_SECRET)
-- track.js          → Lookout page/visit tracking (first-party) + Meta Pixel (set META_PIXEL_ID inside); ssTrack() events
+- track.js          → loaded first in <head> on public pages: Lookout visit tracking + Meta Pixel (dataset 2037439683599758, ad account 367145873) + cookie notice (No thanks = Pixel off) + UTM keeping (ssUtm → Stripe metadata); ssTrack() events: Lead (builder step 1 done), InitiateCheckout (Stripe opening), Purchase (value, AUD, product; eventID = Stripe session id), Subscribe
+- api/_meta.js      → Conversions API Purchase from /api/session + /api/subscribe-session (deduped with the Pixel by session id; off until META_CAPI_TOKEN)
 - api/track.js      → Lookout: daily totals in Redis (stats_{day}, visitors_{day}); sources, campaigns, funnel, revenue
 - api/stats.js + lookout.html → /lookout dashboard (password = ADMIN_API_KEY)
 - content.html      → /content admin: the weekly Instagram content engine (password = ADMIN_API_KEY); Hand to Muse panel = same handoff as On Record (Save all files in posting order post1-…, sunny-stories-week-<monday>.md captions file, Handed to Muse → scheduled → posted)
@@ -102,6 +103,7 @@ Not bedtime-only — read anywhere, any time.
 - STRIPE_SUB_PRICE_ID, STRIPE_WEBHOOK_SECRET
 - CRON_SECRET — Vercel sends it as a Bearer token to both crons; without it they refuse to run
 - ADMIN_API_KEY — x-admin-key for scripts and the /content page
+- META_CAPI_TOKEN — Conversions API token (optional META_TEST_EVENT_CODE sends server events to Events Manager → Test Events)
 - FAL_API_KEY — illustrations for storybook reels; BLOB_READ_WRITE_TOKEN — reel videos, covers and scenes
 
 ## Critical Notes
