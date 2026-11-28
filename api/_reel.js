@@ -82,7 +82,7 @@ export function captionLines(words, offset = 0) {
 // ---------- outside services ----------
 // With a reference photo (Jeff's own, uploaded on /content) the picture is painted over the real view: the shapes of
 // the land stay true and only the style changes. Strength ~0.8 keeps the layout; higher would drift from the photo.
-export const REF_STRENGTH = 0.8;
+export const REF_STRENGTH = 0.72;
 export async function falImage(prompt, refUrl) {
   const common = { prompt: `${prompt}. ${STYLE}`, guidance_scale: 3.5, num_images: 1, enable_safety_checker: true, output_format: 'jpeg' };
   const r = await fetch(refUrl ? 'https://fal.run/fal-ai/flux/dev/image-to-image' : 'https://fal.run/fal-ai/flux/dev', {
@@ -214,11 +214,16 @@ const IMG_TRIES = 3;
 /** Draws one picture, checks it against the truth sheet, redraws until it passes (or tries run out). */
 async function drawChecked(prompt, truth, path, prev, ref) {
   const tries = [];
+  let refBytes = null;
   for (let t = 0; t < IMG_TRIES; t++) {
     // The illustrator has no "don't" — naming a mistake ("no snow") tends to draw it — so a redraw just restates the place more firmly.
     const fix = tries.length ? ' Show only what is described, exactly as it really looks at this place.' : '';
-    const bytes = await falImage(`${prompt} ${placeAnchor(truth)}${fix}`, ref);
-    const check = await checkImage(bytes, truth, prompt).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
+    // From a photo, paint the photo (not the storyboard's imagined scene), so nothing is invented on top of it.
+    const ask = ref ? `A gentle picture-book painting of this exact view at ${truth.place}, keeping every landform, the skyline, the trees and the real colours just as they are${fix}`
+      : `${prompt} ${placeAnchor(truth)}${fix}`;
+    const bytes = await falImage(ask, ref);
+    refBytes = ref && !refBytes ? await fetchBytes(ref) : refBytes;
+    const check = await checkImage(bytes, truth, prompt, refBytes).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
     tries.push(check);
     if (check.pass || t === IMG_TRIES - 1) {
       const url = await keep(path.replace(/\.jpg$/, `-${Date.now()}.jpg`), bytes, 'image/jpeg');

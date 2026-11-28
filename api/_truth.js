@@ -102,7 +102,8 @@ Return JSON only:
 export const placeAnchor = (t) => `Real place: ${t.place}. Landform: ${t.landform}. Vegetation: ${t.vegetation}. Colours: ${t.colours}. Light: ${t.climate}.`;
 
 /** Step 4 — check one picture against the sheet and the checklist. */
-export async function checkImage(bytes, truth, scene) {
+export async function checkImage(bytes, truth, scene, photo) {
+  if (photo) return checkAgainstPhoto(bytes, truth, photo);
   const res = await claude({ max_tokens: 700, messages: [{ role: 'user', content: [
     { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Buffer.from(bytes).toString('base64') } },
     { type: 'text', text: `This illustration is meant to show a real Australian place for a children's reel. Check it against the place truth sheet and the checklist. Fail it only for clear, visible errors a local would notice.
@@ -122,6 +123,24 @@ CHECKLIST:
 - No text, letters, signs, logos or watermarks anywhere.
 
 Reply with JSON only: {"pass": true|false, "problems": ["each clear error, in a few words"]}` },
+  ] }] });
+  const out = lastJson(res.content);
+  return { pass: Boolean(out.pass), problems: (out.problems || []).slice(0, 5) };
+}
+
+/** Painted from Jeff's own photo: the photo is the truth, so the check is "did the painting keep the real place?" */
+async function checkAgainstPhoto(bytes, truth, photo) {
+  const img = (b) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: Buffer.from(b).toString('base64') } });
+  const res = await claude({ max_tokens: 600, messages: [{ role: 'user', content: [
+    { type: 'text', text: 'Image 1 is a real photo taken at ' + truth.place + '.' }, img(photo),
+    { type: 'text', text: 'Image 2 is a children\'s picture-book painting made from that photo.' }, img(bytes),
+    { type: 'text', text: `Does the painting keep the real place in the photo? Fail it only for clear errors a local would notice:
+- landforms, skyline or mountain shapes changed, removed or invented
+- colours of rock, ground or plants clearly wrong (e.g. rock turned blue or red when it is grey)
+- snow, water, buildings or animals added that are not in the photo (a small child or a native bird is fine)
+- the wrong kind of trees (e.g. pines or palms where the photo shows eucalypts)
+- any text, letters, signs, logos or watermarks
+A painterly, simplified style is expected and is not an error. Reply with JSON only: {"pass": true|false, "problems": ["each clear error, in a few words"]}` },
   ] }] });
   const out = lastJson(res.content);
   return { pass: Boolean(out.pass), problems: (out.problems || []).slice(0, 5) };
