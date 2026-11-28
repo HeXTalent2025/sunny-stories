@@ -192,9 +192,10 @@ export async function composeReel({ scenes, audio, words, sfx, endCard, captions
     f.push(`[${aIdx}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(LEAD * 1000)}|${Math.round(LEAD * 1000)},apad[narr]`);
     if (sIdx !== null) {
       f.push(`[${sIdx}:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.16,afade=t=in:d=1.2,afade=t=out:st=${(total - 2).toFixed(2)}:d=2[bed]`);
-      f.push(`[narr][bed]amix=inputs=2:duration=first:normalize=0,atrim=0:${total.toFixed(3)}[aout]`);
+      f.push(`[narr][bed]amix=inputs=2:duration=first:normalize=0,atrim=0:${total.toFixed(3)},loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]`);
     } else {
-      f.push(`[narr]atrim=0:${total.toFixed(3)}[aout]`);
+      // Levelled to -14 LUFS, the loudness Instagram and Facebook play reels at.
+      f.push(`[narr]atrim=0:${total.toFixed(3)},loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]`);
     }
     args.push('-filter_complex', f.join(';'), '-map', '[vout]', '-map', '[aout]',
       '-t', total.toFixed(3), '-filter_complex_threads', '1', '-threads', '2', '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-level:v', '4.1', '-x264-params', 'rc-lookahead=10:sync-lookahead=0', '-crf', '21', '-pix_fmt', 'yuv420p', '-r', String(FPS), '-tag:v', 'avc1',
