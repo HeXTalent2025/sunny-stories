@@ -189,16 +189,17 @@ export async function composeReel({ scenes, audio, words, sfx, endCard, captions
     await writeFile(join(dir, 'captions.ass'), assFile(captions));
     const fontsDir = new URL('../content/fonts/', import.meta.url).pathname;
     const f = [`[0:v]fps=${FPS},format=yuv420p,subtitles=filename=${join(dir, 'captions.ass')}:fontsdir=${fontsDir}[vout]`];
-    f.push(`[${aIdx}:a]adelay=${Math.round(LEAD * 1000)}|${Math.round(LEAD * 1000)},apad[narr]`);
+    f.push(`[${aIdx}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(LEAD * 1000)}|${Math.round(LEAD * 1000)},apad[narr]`);
     if (sIdx !== null) {
-      f.push(`[${sIdx}:a]volume=0.16,afade=t=in:d=1.2,afade=t=out:st=${(total - 2).toFixed(2)}:d=2[bed]`);
+      f.push(`[${sIdx}:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.16,afade=t=in:d=1.2,afade=t=out:st=${(total - 2).toFixed(2)}:d=2[bed]`);
       f.push(`[narr][bed]amix=inputs=2:duration=first:normalize=0,atrim=0:${total.toFixed(3)}[aout]`);
     } else {
       f.push(`[narr]atrim=0:${total.toFixed(3)}[aout]`);
     }
     args.push('-filter_complex', f.join(';'), '-map', '[vout]', '-map', '[aout]',
-      '-t', total.toFixed(3), '-filter_complex_threads', '1', '-threads', '2', '-c:v', 'libx264', '-preset', 'veryfast', '-x264-params', 'rc-lookahead=10:sync-lookahead=0', '-crf', '21', '-pix_fmt', 'yuv420p', '-r', String(FPS),
-      '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-movflags', '+faststart', join(dir, 'out.mp4'));
+      '-t', total.toFixed(3), '-filter_complex_threads', '1', '-threads', '2', '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-level:v', '4.1', '-x264-params', 'rc-lookahead=10:sync-lookahead=0', '-crf', '21', '-pix_fmt', 'yuv420p', '-r', String(FPS), '-tag:v', 'avc1',
+      // Stereo 48kHz AAC, the same shape as video recorded on a phone (single-channel audio played silent on an iPhone).
+      '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-tag:a', 'mp4a', '-movflags', '+faststart', join(dir, 'out.mp4'));
     await run(args);
     return await readFile(join(dir, 'out.mp4'));
   } finally {
