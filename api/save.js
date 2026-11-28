@@ -1,5 +1,6 @@
 import Stripe from 'stripe';
 import { Redis } from '@upstash/redis';
+import { isPaidSession } from './_guard.js';
 import { Resend } from 'resend';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
@@ -21,7 +22,7 @@ export default async function handler(req, res) {
   } catch (e) {
     return res.status(400).json({ error: 'Invalid session' });
   }
-  if (session.payment_status !== 'paid') return res.status(402).json({ error: 'Payment not verified' });
+  if (!isPaidSession(session)) return res.status(402).json({ error: 'Payment not verified' });
 
   // Idempotency — if already saved for this session, return the existing token
   const existingToken = await redis.get(`saved_${sessionId}`);

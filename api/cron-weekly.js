@@ -58,10 +58,11 @@ const ARCS = [
 export default async function handler(req, res) {
   // Verify cron authenticity — Vercel sets x-vercel-cron-signature in production
   // Also accept manual trigger via CRON_SECRET for testing
+  // Vercel sends "Authorization: Bearer <CRON_SECRET>" on scheduled runs; x-cron-secret is for manual runs.
+  // Without CRON_SECRET set, nobody can trigger it (it generates stories and emails every subscriber).
   const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && req.headers['x-cron-secret'] !== cronSecret) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
+  const authorised = cronSecret && (req.headers.authorization === `Bearer ${cronSecret}` || req.headers['x-cron-secret'] === cronSecret);
+  if (!authorised) return res.status(401).json({ error: 'Unauthorized' });
 
   if (req.method !== 'GET') return res.status(405).end();
 

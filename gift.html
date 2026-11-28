@@ -567,6 +567,7 @@
     }
     .error-sub { font-size: 0.88rem; color: rgba(255,255,255,0.7); }
   </style>
+  <script src="/track.js" defer></script>
 </head>
 <body>
 
@@ -907,7 +908,7 @@
       const res = await fetch('/api/narrate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: fullText, token, storyIdx }),
+        body: JSON.stringify({ text: fullText, token: token || undefined, subToken: subToken || undefined, storyIdx }),
       });
       const data = await res.json();
       if (data.error) throw new Error(data.error);
@@ -941,7 +942,7 @@
       const res = await fetch('/api/narrate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: fullText, token, storyIdx }),
+        body: JSON.stringify({ text: fullText, token: token || undefined, subToken: subToken || undefined, storyIdx }),
       });
       const data = await res.json();
       if (data.error) throw new Error(data.error);

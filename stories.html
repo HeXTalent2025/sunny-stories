@@ -261,6 +261,7 @@
     .footer-links a:hover { color: var(--ocean-bright); }
     .footer-copy { font-size: 0.8rem; opacity: 0.5; }
   </style>
+  <script src="/track.js" defer></script>
 </head>
 <body>
 
@@ -833,6 +834,7 @@ function sToggle(idx) {
 }
 
 async function sPlay(idx) {
+  if(window.ssTrack) ssTrack('ViewContent',{});
   if (sCache[idx]) { sStartFromUrl(idx, sCache[idx]); return; }
 
   // Stop any other playing first

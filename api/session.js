@@ -1,5 +1,6 @@
 import Stripe from 'stripe';
 import { Redis } from '@upstash/redis';
+import { isPaidSession } from './_guard.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
 export default async function handler(req, res) {
@@ -17,7 +18,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Invalid session ID' });
   }
 
-  if (session.payment_status !== 'paid') {
+  if (!isPaidSession(session)) {
     return res.status(402).json({ error: 'Payment not completed' });
   }
 

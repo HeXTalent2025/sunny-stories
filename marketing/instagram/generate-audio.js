@@ -180,7 +180,8 @@ async function generateAudio(excerpt) {
 
   const res = await fetch(API_URL, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    // The narrate endpoint only voices verified stories; scripts identify themselves with ADMIN_API_KEY.
+    headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.ADMIN_API_KEY || '' },
     body: JSON.stringify({ text: excerpt.text }),
   });
 

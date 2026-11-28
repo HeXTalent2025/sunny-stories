@@ -8,8 +8,52 @@
 // (300–700 words) without quality issues. Correct MP3 header = correct
 // duration = correct scrubber + highlighting throughout the full story.
 
+import crypto from 'node:crypto';
 import { Redis } from '@upstash/redis';
+import { verifySession, underLimit, isAdmin } from './_guard.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
+
+// Who may narrate what. Narration costs ElevenLabs credit, so the text must be one we can vouch for:
+//  - a saved story (token → stories_{token}, subToken → sub_stories_{subToken}): the text is read from Redis,
+//    never taken from the browser;
+//  - the three samples on /stories, matched by fingerprint;
+//  - a story still in a paying customer's browser before it was saved (paid Stripe session, capped per order);
+//  - server-side scripts carrying the admin key (marketing audio, the content engine).
+const SAMPLE_HASHES = new Set([
+  '23c9e7f228733bc36bfe58e514d032a3686cd51a09ffb4d1a8a51a850ef1457f',
+  'c6bab8d6169fa9cc60ab065c262195ad246a399ecd61dad4cd476e573ec1d695',
+  '80a8dc5d807241ecebca9b2ad01ecbca8e359ccc98cc845965fb76b34f5b45a8',
+]);
+const MAX_TEXT_CHARS = 8000;
+const NARRATIONS_PER_SESSION = 40;
+
+const storyText = (s) => (s?.pages ? s.pages.join('\n\n') : (s?.text || ''));
+
+async function resolveText(req) {
+  const { text, token, subToken, storyIdx, sessionId } = req.body || {};
+  const idx = Number.isInteger(storyIdx) ? storyIdx : parseInt(storyIdx, 10);
+
+  if (token === 'samples_v3') {
+    const hash = typeof text === 'string' ? crypto.createHash('sha256').update(text).digest('hex') : '';
+    return SAMPLE_HASHES.has(hash) ? { text, cacheKey: `narration_v3_samples_v3_${idx}` } : null;
+  }
+  if (token && Number.isInteger(idx)) {
+    const data = await redis.get(`stories_${token}`);
+    const t = storyText(data?.stories?.[idx]);
+    return t ? { text: t, cacheKey: `narration_v3_${token}_${idx}` } : null;
+  }
+  if (subToken && Number.isInteger(idx)) {
+    const stories = await redis.get(`sub_stories_${subToken}`);
+    const t = storyText(Array.isArray(stories) ? stories[idx] : null);
+    return t ? { text: t, cacheKey: `narration_v3_sub_${subToken}_${idx}` } : null;
+  }
+  if (typeof text !== 'string' || !text.trim() || text.length > MAX_TEXT_CHARS) return null;
+  if (isAdmin(req)) return { text, cacheKey: null };
+  if (sessionId && (await verifySession(sessionId)) && (await underLimit(redis, `narr_calls_${sessionId}`, NARRATIONS_PER_SESSION))) {
+    return { text, cacheKey: null };
+  }
+  return null;
+}
 
 export const config = { maxDuration: 120 };
 
@@ -36,20 +80,16 @@ function charsToWordAlignment(alignment) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Origin', process.env.APP_URL || 'https://sunnystories.co');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-admin-key');
 
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
-  const { text, token, storyIdx } = req.body;
-  if (!text || typeof text !== 'string') {
-    return res.status(400).json({ error: 'text is required' });
-  }
-
-  // v3 cache key — single-chunk, correct duration metadata
-  const cacheKey = (token && storyIdx !== undefined) ? `narration_v3_${token}_${storyIdx}` : null;
+  const resolved = await resolveText(req);
+  if (!resolved) return res.status(403).json({ error: 'Narration not available for this story' });
+  const { text, cacheKey } = resolved;
 
   // Check Redis cache first
   if (cacheKey) {

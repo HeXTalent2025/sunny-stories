@@ -429,6 +429,7 @@ body{font-family:'Plus Jakarta Sans',sans-serif;background:var(--bg-primary);col
 .photo-slots-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
 
 </style>
+  <script src="/track.js" defer></script>
 </head>
 <body>
 <div class="sky-bg"></div>
@@ -844,6 +845,7 @@ const ST = {
   expFilter: 'popular',
   userLocations: JSON.parse(localStorage.getItem('sst_user_locs')||'[]'),
   pendingSessionId: null,
+  paidSessionId: null,
   purchaseEmail: null,
   giftMode: false,
   giftRecipient: '',
@@ -1595,6 +1597,7 @@ async function submitForm(){
 
   const isSub=ST.plan==='subscription';
   const endpoint=isSub?'/api/subscribe':'/api/checkout';
+  if(window.ssTrack) ssTrack('InitiateCheckout',{plan:ST.plan||'bundle'});
 
   try{
     const res=await fetch(endpoint,{
@@ -1852,8 +1855,7 @@ OUTPUT: Respond ONLY with a valid JSON array of exactly ${n} objects. No markdow
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'claude-sonnet-4-6',
-      max_tokens: maxTok,
+      sessionId: ST.pendingSessionId || ST.pendingSubSessionId || ST.paidSessionId,
       messages: [{ role: 'user', content: prompt }]
     })
   });
@@ -2152,7 +2154,7 @@ async function prefetchNarration(storyIdx){
     const res=await fetch('/api/narrate',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({text:fullText,storyLength:'5min',token:ST.storyToken||undefined,storyIdx}),
+      body:JSON.stringify({text:fullText,storyLength:'5min',token:ST.storyToken||undefined,subToken:ST.subToken||undefined,sessionId:ST.paidSessionId||undefined,storyIdx}),
     });
     const data=await res.json();
     if(data.error)throw new Error(data.error);
@@ -2229,7 +2231,7 @@ async function downloadAllMp3s(){
         const res = await fetch('/api/narrate',{
           method:'POST',
           headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({text:fullText,token:ST.storyToken||undefined,storyIdx:i}),
+          body:JSON.stringify({text:fullText,token:ST.storyToken||undefined,subToken:ST.subToken||undefined,sessionId:ST.paidSessionId||undefined,storyIdx:i}),
         });
         const data = await res.json();
         if(data.error) throw new Error(data.error);
@@ -2307,7 +2309,7 @@ async function playFullStory(){
     const res=await fetch('/api/narrate',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({text:fullText,storyLength:'5min',token:ST.storyToken||undefined,storyIdx}),
+      body:JSON.stringify({text:fullText,storyLength:'5min',token:ST.storyToken||undefined,subToken:ST.subToken||undefined,sessionId:ST.paidSessionId||undefined,storyIdx}),
     });
     const data=await res.json();
     if(data.error)throw new Error(data.error);
@@ -2592,6 +2594,8 @@ async function handlePaymentReturn(sessionId){
     ST.plan=formData.plan||'bundle';
     selectPlan(ST.plan); // updates UI hints
     ST.pendingSessionId=sessionId;
+    ST.paidSessionId=sessionId;
+    if(window.ssTrack) ssTrack('Purchase',{plan:ST.plan,id:sessionId});
     ST.blueprints=buildBlueprints();
     renderChildBlocks();
     await runGeneration();
@@ -2717,6 +2721,8 @@ async function handleSubscriptionReturn(sessionId){
     ST.storyLength=formData.storyLength||3;
     ST.plan='subscription';
     ST.pendingSubSessionId=sessionId;
+    ST.paidSessionId=sessionId;
+    if(window.ssTrack) ssTrack('Subscribe',{plan:'subscription',id:sessionId});
     ST.pendingSubEmail=email;
     ST.friends=formData.friends||[];
     // Build blueprints (1 story for subscription first delivery) and generate
