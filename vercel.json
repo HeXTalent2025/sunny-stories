@@ -84,6 +84,14 @@
       "destination": "/api/slide.js"
     },
     {
+      "source": "/api/track",
+      "destination": "/api/track.js"
+    },
+    {
+      "source": "/api/stats",
+      "destination": "/api/stats.js"
+    },
+    {
       "source": "/app",
       "destination": "/app.html"
     },
@@ -106,6 +114,10 @@
     {
       "source": "/content",
       "destination": "/content.html"
+    },
+    {
+      "source": "/lookout",
+      "destination": "/lookout.html"
     },
     {
       "source": "/logo.svg",

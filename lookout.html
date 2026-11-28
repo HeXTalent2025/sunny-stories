@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="robots" content="noindex, nofollow"/>
+<title>Lookout — Sunny Stories</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg"/>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+  :root { --deep:#306ca4; --ocean:#38a2c2; --bright:#40dbe1; --terra:#d86e59; --soft:#f5fbfd; --section:#eef6fa; --ink:#1a2e3a; --ink-soft:#4a6070; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Plus Jakarta Sans', sans-serif; color: var(--ink); background: var(--soft); line-height: 1.5; }
+  header { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid rgba(48,108,164,.12); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .logo { font-family: 'Fraunces', serif; font-size: 1.25rem; color: var(--deep); }
+  .logo span { color: var(--ocean); }
+  nav a { color: var(--ocean); font-weight: 600; font-size: .88rem; text-decoration: none; margin-left: 12px; }
+  main { max-width: 760px; margin: 0 auto; padding: 18px 14px 60px; }
+  .muted { color: var(--ink-soft); font-size: .85rem; }
+  .range { display: flex; gap: 6px; margin-bottom: 14px; }
+  .range button { font: inherit; font-size: .85rem; font-weight: 600; border: 0; border-radius: 10px; padding: 8px 14px; background: var(--section); color: var(--deep); cursor: pointer; }
+  .range button.on { background: var(--ocean); color: #fff; }
+  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (min-width: 620px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+  .tile { background: #fff; border-radius: 14px; padding: 14px; box-shadow: 0 1px 3px rgba(26,46,58,.06); }
+  .tile b { display: block; font-family: 'Fraunces', serif; font-size: 1.7rem; color: var(--deep); line-height: 1.1; }
+  .tile span { font-size: .78rem; color: var(--ink-soft); }
+  .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(26,46,58,.06); }
+  .card h2 { font-family: 'Fraunces', serif; font-size: 1.05rem; color: var(--deep); margin-bottom: 4px; }
+  .card p.why { font-size: .82rem; color: var(--ink-soft); margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  td, th { padding: 7px 4px; text-align: left; border-bottom: 1px solid var(--section); }
+  th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ocean); }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .chart { display: flex; align-items: flex-end; gap: 3px; height: 120px; margin-top: 8px; }
+  .chart div { flex: 1; background: var(--bright); border-radius: 3px 3px 0 0; min-height: 2px; position: relative; }
+  .chart div:hover::after { content: attr(data-tip); position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; font-size: .72rem; padding: 3px 7px; border-radius: 6px; white-space: nowrap; }
+  .funnel div { display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 8px; margin-bottom: 5px; font-size: .9rem; }
+  .empty { color: var(--ink-soft); font-size: .88rem; padding: 6px 0; }
+  #login { max-width: 360px; margin: 18vh auto; text-align: center; }
+  #login input { width: 100%; font: inherit; padding: 12px; border-radius: 10px; border: 1px solid #cfe3ec; margin: 14px 0 10px; }
+  #login button { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 10px 18px; background: var(--ocean); color: #fff; }
+</style>
+</head>
+<body>
+<div id="login" style="display:none">
+  <div class="logo">Sunny <span>Stories</span> · Lookout</div>
+  <input id="pw" type="password" placeholder="Admin key" autocomplete="current-password"/>
+  <button onclick="signIn()">Sign in</button>
+</div>
+
+<div id="app" style="display:none">
+  <header>
+    <div class="logo">Sunny <span>Stories</span> · Lookout</div>
+    <nav><a href="/content">Content</a></nav>
+  </header>
+  <main>
+    <div class="range">
+      <button data-d="1">Today</button><button data-d="7" class="on">7 days</button><button data-d="30">30 days</button><button data-d="90">90 days</button>
+    </div>
+    <div class="tiles">
+      <div class="tile"><b id="tVisitors">–</b><span>Visitors</span></div>
+      <div class="tile"><b id="tViews">–</b><span>Page views</span></div>
+      <div class="tile"><b id="tSales">–</b><span>Purchases + subscriptions</span></div>
+      <div class="tile"><b id="tRev">–</b><span>Revenue (AUD)</span></div>
+    </div>
+
+    <div class="card"><h2>Visitors per day</h2><div class="chart" id="chart"></div></div>
+
+    <div class="card">
+      <h2>Where visitors come from</h2>
+      <p class="why">Credited to how each visit arrived. Purchases count against the source of the visit that led to them (up to 30 days).</p>
+      <table id="sources"></table>
+    </div>
+
+    <div class="card">
+      <h2>From visit to purchase</h2>
+      <p class="why">Sample listens on /stories, then checkouts started, then purchases.</p>
+      <div class="funnel" id="funnel"></div>
+    </div>
+
+    <div class="card">
+      <h2>Ad campaigns</h2>
+      <p class="why">Visits tagged with utm_campaign — name each Meta ad's campaign in its URL parameters to see it here.</p>
+      <table id="campaigns"></table>
+    </div>
+
+    <div class="card"><h2>Top pages</h2><table id="pages"></table></div>
+    <div class="card"><h2>Referring sites</h2><table id="referrers"></table></div>
+    <p class="muted">Lookout keeps daily totals only: no IP addresses, nothing about the person. A random cookie tells new visitors from repeat ones.</p>
+  </main>
+</div>
+
+<script>
+let KEY = sessionStorage.getItem('ss_admin') || '';
+let days = 7;
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const money = (n) => '$' + Number(n || 0).toLocaleString('en-AU', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const fmt = (n) => Number(n || 0).toLocaleString('en-AU');
+
+function signIn() { KEY = document.getElementById('pw').value.trim(); sessionStorage.setItem('ss_admin', KEY); load(); }
+document.querySelectorAll('.range button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('.range button').forEach((x) => x.classList.toggle('on', x === b));
+  days = Number(b.dataset.d); load();
+});
+
+function table(el, rows, cols, emptyMsg) {
+  const t = document.getElementById(el);
+  if (!rows.length) { t.innerHTML = `<tr><td class="empty">${emptyMsg}</td></tr>`; return; }
+  t.innerHTML = `<tr>${cols.map((c) => `<th class="${c.n ? 'n' : ''}">${c.h}</th>`).join('')}</tr>` +
+    rows.map((r) => `<tr>${cols.map((c) => `<td class="${c.n ? 'n' : ''}">${c.f(r)}</td>`).join('')}</tr>`).join('');
+}
+
+async function load() {
+  const res = await fetch(`/api/stats?days=${days}`, { headers: { 'x-admin-key': KEY } });
+  if (res.status === 401) { document.getElementById('app').style.display = 'none'; document.getElementById('login').style.display = 'block'; return; }
+  document.getElementById('login').style.display = 'none'; document.getElementById('app').style.display = 'block';
+  const d = await res.json();
+  const sales = d.funnel.filter((f) => f.event === 'Purchase' || f.event === 'Subscribe').reduce((a, f) => a + f.count, 0);
+  document.getElementById('tVisitors').textContent = fmt(d.visitors);
+  document.getElementById('tViews').textContent = fmt(d.views);
+  document.getElementById('tSales').textContent = fmt(sales);
+  document.getElementById('tRev').textContent = money(d.revenue);
+
+  const max = Math.max(1, ...d.daily.map((x) => x.visitors));
+  document.getElementById('chart').innerHTML = d.daily.map((x) =>
+    `<div style="height:${Math.round(x.visitors / max * 100)}%" data-tip="${x.date.slice(5)}: ${x.visitors} visitors"></div>`).join('');
+
+  table('sources', d.sources, [
+    { h: 'Source', f: (r) => esc(r.label) },
+    { h: 'Visits', n: 1, f: (r) => fmt(r.count) },
+    { h: 'Sales', n: 1, f: (r) => fmt(r.purchases) },
+    { h: 'Revenue', n: 1, f: (r) => money(r.revenue) },
+  ], 'No visits yet in this range.');
+
+  const labels = { ViewContent: 'Listened to a sample', InitiateCheckout: 'Started checkout', Purchase: 'Bought stories', Subscribe: 'Started a passport' };
+  const top = Math.max(1, ...d.funnel.map((f) => f.count));
+  document.getElementById('funnel').innerHTML = d.funnel.map((f) =>
+    `<div style="background:linear-gradient(90deg, rgba(64,219,225,.25) ${Math.round(f.count / top * 100)}%, #f5fbfd 0)"><span>${labels[f.event]}</span><b>${fmt(f.count)}</b></div>`).join('') +
+    (d.plans.length ? `<p class="muted" style="margin-top:6px">${d.plans.map((p) => `${esc(p.key.replace(':', ' · '))}: ${p.count}`).join(' &nbsp;·&nbsp; ')}</p>` : '');
+
+  table('campaigns', d.campaigns, [{ h: 'Campaign', f: (r) => esc(r.key) }, { h: 'Visits', n: 1, f: (r) => fmt(r.count) }], 'No tagged ad visits yet.');
+  table('pages', d.pages, [{ h: 'Page', f: (r) => esc(r.key) }, { h: 'Views', n: 1, f: (r) => fmt(r.count) }], 'No page views yet.');
+  table('referrers', d.referrers, [{ h: 'Site', f: (r) => esc(r.key) }, { h: 'Visits', n: 1, f: (r) => fmt(r.count) }], 'No referring sites yet.');
+}
+load();
+</script>
+</body>
+</html>

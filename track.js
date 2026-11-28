@@ -1,14 +1,19 @@
-// Sunny Stories tracking: Meta Pixel (for ads) + Vercel Web Analytics (traffic).
+// Sunny Stories tracking: our own analytics (Lookout, /api/track) + Meta Pixel (for ads).
 // Loaded on every page with <script src="/track.js" defer></script>.
 // Paste the Pixel ID from Meta Events Manager below; until then the Pixel stays off and nothing is sent to Meta.
 (function () {
   var META_PIXEL_ID = '';
 
-  // Vercel Web Analytics (turn on in Vercel → Project → Analytics).
-  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
-  var va = document.createElement('script');
-  va.defer = true; va.src = '/_vercel/insights/script.js';
-  document.head.appendChild(va);
+  // Lookout — first-party analytics. The first page of a visit carries where it came from.
+  function send(data) {
+    try {
+      fetch('/api/track', { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    } catch (e) { /* never break the page for analytics */ }
+  }
+  var landing = false;
+  try { landing = !sessionStorage.getItem('ss_visit'); sessionStorage.setItem('ss_visit', '1'); } catch (e) { landing = true; }
+  var q = new URLSearchParams(location.search);
+  send({ type: 'visit', path: location.pathname, landing: landing, ref: document.referrer, utm: q.get('utm_source') || (q.get('fbclid') ? 'facebook' : ''), campaign: q.get('utm_campaign') || '' });
 
   if (META_PIXEL_ID) {
     !function (f, b, e, v, n, t, s) {
@@ -39,6 +44,6 @@
       if (event === 'Subscribe') window.fbq('track', 'Subscribe', Object.assign({ predicted_ltv: 9.99 * 6 }, params), opts.id ? { eventID: opts.id } : undefined);
       else window.fbq('track', event, params, opts.id ? { eventID: opts.id } : undefined);
     }
-    window.va('event', { name: event, data: { plan: opts.plan || '' } });
+    send({ type: event, path: location.pathname, plan: opts.plan || '' });
   };
 })();

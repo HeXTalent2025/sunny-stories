@@ -33,7 +33,9 @@ Not bedtime-only — read anywhere, any time.
 - api/_guard.js     → shared checks: paid Stripe session, per-order limits, admin key (not a deployed function)
 - api/narrate.js    → ElevenLabs narration; only for saved stories, the /stories samples, paid in-session orders or admin
 - api/cron-weekly.js → Monday subscriber story (needs CRON_SECRET)
-- track.js          → Meta Pixel (set META_PIXEL_ID inside) + Vercel Web Analytics; ssTrack() events
+- track.js          → Lookout page/visit tracking (first-party) + Meta Pixel (set META_PIXEL_ID inside); ssTrack() events
+- api/track.js      → Lookout: daily totals in Redis (stats_{day}, visitors_{day}); sources, campaigns, funnel, revenue
+- api/stats.js + lookout.html → /lookout dashboard (password = ADMIN_API_KEY)
 - content.html      → /content admin: the weekly Instagram content engine (password = ADMIN_API_KEY)
 - api/content.js    → content engine API + Sunday cron that writes next week's six posts
 - api/_content.js   → week rhythm, location rotation, post-pack prompt (Claude)
