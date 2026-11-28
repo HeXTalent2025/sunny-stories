@@ -69,7 +69,7 @@
     </div>
     <div class="card muse" id="muse"></div>
     <div class="progress"><div id="progressBar" style="width:0"></div></div>
-    <p class="muted" style="margin:8px 0 16px">Six posts a week (Mon–Sat): two Sunshine Coast, four from around Australia, written every Sunday evening. Reels are made here: tap Make reel on each (about two minutes). Tap a slide to save it.</p>
+    <p class="muted" style="margin:8px 0 16px">Six posts a week (Mon–Sat): two Sunshine Coast, four from around Australia, written every Sunday evening. Reels are made here in three steps on each card: check the place, draw the pictures, make the video. Tap a slide to save it.</p>
     <div id="posts"></div>
   </main>
 </div>
@@ -139,11 +139,7 @@ function card(p, formats) {
     <pre>${esc(caption)}</pre>
     <div class="label">Story excerpt (${esc(pack.excerpt?.hero)}, ${esc(pack.excerpt?.age)})</div>
     <pre>${esc(pack.excerpt?.text)}</pre>
-    ${p.format === 'reel' ? `<div class="label">Storybook reel</div>
-      ${pack.reelVideo ? `<video class="reel" src="${esc(pack.reelVideo.url)}" poster="${esc(pack.reelVideo.cover)}" controls playsinline preload="none"></video>
-        <div class="muted">${pack.reelVideo.seconds}s · cover image made too${(pack.reelVideo.notes || []).length ? ` · ${esc(pack.reelVideo.notes.join('; '))}` : ''}</div>`
-        : '<div class="muted">Not made yet.</div>'}
-      <div class="row"><button data-reel>${pack.reelVideo ? 'Re-render reel' : 'Make reel'}</button>${pack.reelVideo ? '<button class="ghost" data-reel-new>New pictures</button>' : ''}</div>` : ''}
+    ${p.format === 'reel' ? `<div class="label">Storybook reel</div><div data-reelbox></div>` : ''}
     <div class="row">
       <button data-copy>Copy caption</button>
       <button class="ghost" data-audio>Narrate excerpt (MP3)</button>
@@ -153,8 +149,7 @@ function card(p, formats) {
   el.querySelector('[data-copy]').onclick = async () => { await navigator.clipboard.writeText(caption); toast('Caption copied'); };
   el.querySelector('[data-audio]').onclick = (e) => narrate(e.target, loc, pack);
   el.querySelector('[data-rewrite]').onclick = (e) => rewrite(e.target, p);
-  el.querySelector('[data-reel]')?.addEventListener('click', (e) => makeReel(e.target, loc.id, false));
-  el.querySelector('[data-reel-new]')?.addEventListener('click', (e) => { if (confirm('Make new pictures for this reel? (about 20c of illustrations)')) makeReel(e.target, loc.id, true); });
+  const rb = el.querySelector('[data-reelbox]'); if (rb) reelBox(rb, loc, pack);
   el.querySelector('[data-posted]').onclick = async () => {
     await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'status', locId: loc.id, status: p.status === 'posted' ? 'planned' : 'posted' }) });
     load();
@@ -187,14 +182,56 @@ async function narrate(btn, loc, pack) {
   btn.disabled = false;
 }
 
-async function makeReel(btn, locId, fresh) {
-  btn.disabled = true; const was = btn.textContent; btn.textContent = 'Making the reel… (1–3 min)';
+// ---------- reels: check the place, then draw, then make the video ----------
+const TRUTH = [['landform','Landform'],['water','Water'],['vegetation','Vegetation'],['wildlife','Wildlife that may appear'],['colours','Real colours'],['climate','Climate / light'],['setting','Scale and setting'],['mustNot','Things that must NOT appear'],['signature','Cover: most recognisable feature']];
+const reelReady = (pack) => Boolean(pack.reelVideo && pack.storybook?.truthApproved && pack.storybook?.coverPic);
+
+function reelBox(box, loc, pack) {
+  const st = pack.storybook || {}, t = st.truth;
+  const pics = [...(st.pics || []).map((p, i) => ({ ...p, name: `Scene ${i + 1}` })), ...(st.coverPic ? [{ ...st.coverPic, name: 'Cover' }] : [])];
+  const failing = pics.filter((p) => !p.pass).length;
+  let html = '';
+  if (pack.reelVideo) html += `<video class="reel" src="${esc(pack.reelVideo.url)}" poster="${esc(pack.reelVideo.cover)}" controls playsinline preload="none"></video>
+    <div class="muted">${pack.reelVideo.seconds}s · ${pack.reelVideo.fps || 24} fps${(pack.reelVideo.notes || []).length ? ` · ${esc(pack.reelVideo.notes.join('; '))}` : ''}</div>
+    ${reelReady(pack) ? '' : '<div class="warn">Made before the place check — check the place below and remake it before it goes out.</div>'}`;
+  html += `<div class="label">1 · Place Truth Sheet</div>`;
+  if (!t) html += `<div class="muted">Researches the real place (parks and tourism pages) so the pictures can't invent snow, water or the wrong trees.</div><div class="row"><button data-step="truth">Check the place</button></div>`;
+  else {
+    html += `<div class="muted">${t.verified ? `Researched ${new Date(t.researchedAt).toLocaleDateString('en-AU')}` : '<b>Not verified online</b> — written without web search; check every line'}${t.edited ? ' · corrected by you' : ''}${st.truthApproved ? ' · <b>approved</b>' : ''}</div>
+      ${(t.unsure || []).length ? `<div class="warn">Not sure about: ${esc(t.unsure.join('; '))}</div>` : ''}
+      <div style="display:grid;gap:6px;margin-top:8px">${TRUTH.map(([k, l]) => `<label class="muted" style="font-size:.78rem">${l}<textarea data-t="${k}" rows="2" style="width:100%;font:inherit;font-size:.88rem;padding:8px;border-radius:8px;border:1px solid #cfe3ec;margin-top:2px">${esc(t[k])}</textarea></label>`).join('')}</div>
+      ${(t.sources || []).length ? `<div class="muted" style="font-size:.78rem;margin-top:6px">Sources: ${t.sources.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener" style="color:var(--ocean)">${esc(new URL(u).hostname.replace(/^www\./, ''))}</a>`).join(' · ')}</div>` : ''}
+      <label class="muted" style="display:block;margin-top:8px;font-size:.82rem"><input type="checkbox" data-withtext ${st.withText ? 'checked' : ''}/> Captions, end card and cover text in the video (off = no text in any frame)</label>
+      <div class="row"><button data-approve>${st.truthApproved ? 'Save changes' : 'Looks right — approve'}</button><button class="ghost" data-step="truth" data-fresh="1">Research again</button></div>`;
+  }
+  if (st.truthApproved) {
+    html += `<div class="label">2 · Pictures (each checked against the sheet)</div>`;
+    if (pics.length) html += `<div class="slides">${pics.map((p) => `<div style="flex-shrink:0;width:132px"><a href="${esc(p.url)}" target="_blank"><img src="${esc(p.url)}" style="cursor:zoom-in"/></a>
+      <div style="font-size:.75rem;margin-top:3px">${p.name} · ${p.pass ? '<span style="color:#2e7d32">passed</span>' : `<span style="color:#b3261e">failed</span>: ${esc((p.problems || []).join('; '))}`}${p.tries > 1 ? ` · drawn ${p.tries}×` : ''}</div></div>`).join('')}</div>`;
+    html += `<div class="row"><button ${pics.length ? 'class="ghost"' : ''} data-step="images">${!pics.length ? 'Draw the pictures (1–3 min)' : failing ? `Redraw the ${failing} that failed` : 'Redraw failed'}</button>${pics.length ? '<button class="ghost" data-step="images" data-all="1">New pictures</button>' : ''}</div>`;
+    if (pics.length) html += `<div class="label">3 · Video</div><div class="row"><button data-step="video">${pack.reelVideo ? 'Remake the video' : 'Make the video (about 2 min)'}</button>${failing ? '<button class="ghost" data-step="video" data-accept="1">Use anyway</button>' : ''}</div>`;
+  }
+  box.innerHTML = html;
+  const truthEdits = () => Object.fromEntries([...box.querySelectorAll('[data-t]')].map((x) => [x.dataset.t, x.value]));
+  box.querySelector('[data-approve]')?.addEventListener('click', (e) => reelCall(e.target, { locId: loc.id, step: 'approve', truth: truthEdits(), withText: box.querySelector('[data-withtext]').checked }, 'Saving…'));
+  box.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
+    const d = b.dataset;
+    if (d.all && !confirm('Draw all new pictures for this reel?')) return;
+    if (d.accept && !confirm('Use pictures that failed the place check?')) return;
+    if (d.step === 'truth' && d.fresh && !confirm('Research the place again? Your corrections and the pictures will be replaced.')) return;
+    reelCall(b, { locId: loc.id, step: d.step, fresh: Boolean(d.fresh), redrawAll: Boolean(d.all), accept: Boolean(d.accept) },
+      { truth: 'Researching the place… (about a minute)', images: 'Drawing and checking… (1–3 min)', video: 'Making the video… (about 2 min)' }[d.step]);
+  }));
+}
+
+async function reelCall(btn, body, busy) {
+  btn.disabled = true; const was = btn.textContent; btn.textContent = busy;
   try {
-    const r = await api('/api/reel', { method: 'POST', body: JSON.stringify({ locId, fresh }) });
-    const d = await r.json();
+    const r = await api('/api/reel', { method: 'POST', body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || r.status);
-    toast('Reel made'); load();
-  } catch (e) { toast(`Reel failed: ${e.message}`); btn.textContent = was; btn.disabled = false; }
+    toast({ truth: 'Truth sheet ready — please check it', approve: 'Saved', images: 'Pictures done', video: 'Reel made' }[body.step]); load();
+  } catch (e) { toast(e.message); btn.textContent = was; btn.disabled = false; }
 }
 
 // ---------- Muse: the same handoff as On Record ----------
@@ -206,7 +243,7 @@ const LABEL = { carousel: 'Carousel', tile: 'Single image', reel: 'Storybook ree
 
 function filesOf(p, i) {
   const pack = p.pack || {}, tag = `post${i + 1}-${DAY3(p.date)}-${p.format}`;
-  if (p.format === 'reel') return pack.reelVideo ? [{ url: pack.reelVideo.url, name: `${tag}.mp4`, blob: true }, { url: pack.reelVideo.cover, name: `post${i + 1}-cover.png`, blob: true }] : [];
+  if (p.format === 'reel') return reelReady(pack) ? [{ url: pack.reelVideo.url, name: `${tag}.mp4`, blob: true }, { url: pack.reelVideo.cover, name: `post${i + 1}-cover.png`, blob: true }] : [];
   return (pack.slides || []).map((_, n) => ({ url: `/api/slide?loc=${p.locId}&n=${n + 1}`, name: `${tag}-${n + 1}.png` }));
 }
 
@@ -227,7 +264,7 @@ function museMarkdown(posts, until) {
     n += files.length;
     const range = files.length ? (files.length === 1 ? `camera-roll file ${a}` : `camera-roll files ${a} to ${a + files.length - 1}`) : '';
     const looks = p.format === 'reel'
-      ? (files.length ? `the video (${pack.reelVideo.seconds}s, opens on an illustration of ${p.location.name}), then its cover image (big text: "${pack.hook}")` : 'the reel isn\'t made yet: skip this post for now')
+      ? (files.length ? `the video (${pack.reelVideo.seconds}s, illustrations of ${p.location.name}), then its cover image (${pack.storybook?.withText ? `big text: "${pack.hook}"` : `an illustration of ${p.location.name}, no text`})` : 'the reel isn\'t through the place check yet: skip this post for now')
       : p.format === 'carousel' ? `${files.length} slides; the first says "${pack.slides?.[0]?.heading ?? ''}"`
       : `1 image saying "${pack.slides?.[0]?.heading ?? ''}"`;
     out.push(`## Post ${i + 1} of ${posts.length}: ${LABEL[p.format]} · ${p.location.name}`, '',
@@ -246,13 +283,13 @@ async function loadMuse() {
   const box = document.getElementById('muse');
   const { posts } = await (await api(`/api/content?action=upcoming&until=${until}`)).json();
   MUSE = { posts, md: museMarkdown(posts, until), until };
-  const missing = posts.filter((p) => p.format === 'reel' && !p.pack?.reelVideo);
+  const missing = posts.filter((p) => p.format === 'reel' && !reelReady(p.pack || {}));
   const withMuse = posts.length && posts.every((p) => p.status === 'scheduled');
   const files = posts.flatMap(filesOf);
   box.innerHTML = posts.length ? `
     <h2>Hand to Muse</h2>
     <div class="muted">${posts.length} post${posts.length > 1 ? 's' : ''} still to go up, ${nice(posts[0].date)} to ${nice(posts.at(-1).date)} — ${files.length} files.</div>
-    ${missing.length ? `<div class="warn">${missing.length} reel${missing.length > 1 ? 's' : ''} not made yet. <button data-missing>Make ${missing.length > 1 ? 'them' : 'it'}</button></div>` : ''}
+    ${missing.length ? `<div class="warn">${missing.length} reel${missing.length > 1 ? 's' : ''} not through the place check yet (${esc(missing.map((p) => p.location.name).join(', '))}). Check each one on its card below: research → you approve the sheet → pictures → video. <button data-missing>Research them all</button></div>` : ''}
     <ol>
       <li><button data-save>Save all files</button> <span class="muted">every image and video, in posting order</span></li>
       <li><button data-share>Share captions file</button> <button class="ghost" data-copymd>Copy as text</button> <span class="muted">captions, which files make each post, and what to do</span></li>
@@ -266,12 +303,13 @@ async function loadMuse() {
   box.querySelector('[data-undo]')?.addEventListener('click', async () => { await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'muse', until, undo: true }) }); load(); });
   box.querySelector('[data-missing]')?.addEventListener('click', async (e) => {
     const b = e.target; b.disabled = true;
-    for (const [i, p] of missing.entries()) {
-      b.textContent = `Making reel ${i + 1} of ${missing.length}…`;
-      const r = await api('/api/reel', { method: 'POST', body: JSON.stringify({ locId: p.locId }) });
+    const todo = missing.filter((p) => !p.pack?.storybook?.truth);
+    for (const [i, p] of todo.entries()) {
+      b.textContent = `Researching ${i + 1} of ${todo.length}…`;
+      const r = await api('/api/reel', { method: 'POST', body: JSON.stringify({ locId: p.locId, step: 'truth' }) });
       if (!r.ok) toast(`${p.location.name}: ${(await r.json().catch(() => ({}))).error || r.status}`);
     }
-    load();
+    toast('Truth sheets ready — check each one'); load();
   });
 }
 

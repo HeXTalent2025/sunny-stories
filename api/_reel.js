@@ -13,13 +13,15 @@ import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
 import { put } from '@vercel/blob';
 import { synthesize } from './_voice.js';
+import { researchPlace, storyboardFromTruth, placeAnchor, checkImage } from './_truth.js';
 
-const W = 1080, H = 1920, FPS = 24;
+const W = 1080, H = 1920, FPS = 30;
+const MIN_LEN = 42; // the brief: about 42–45 seconds
 const LEAD = 0.6, TAIL = 1.0, END_CARD = 2.6, TURN = 0.35; // TURN: fade through paper between scenes, like a page turning
 const PAPER = '0xf5fbfd';
 const C = { deep: '#306ca4', ocean: '#38a2c2', bright: '#40dbe1', terracotta: '#d86e59' };
 
-export const STYLE = 'soft watercolour and gouache children\'s picture-book illustration, gentle warm light, calm ocean blues with terracotta accents, textured paper grain, painterly, whimsical but true to the real place, vertical composition, no text, no letters, no words, no signs, no logos, no watermark';
+export const STYLE = 'soft watercolour and gouache children\'s picture-book illustration, gentle warm light, colours true to the real place, textured paper grain, painterly, whimsical but geographically accurate to the real place, vertical composition, no text, no letters, no words, no signs, no logos, no watermark';
 
 // ---------- fonts and text pictures ----------
 const fontFile = (name) => readFile(new URL(`../content/fonts/${name}.woff`, import.meta.url));
@@ -42,7 +44,13 @@ export function endCardPng(loc) {
     h('div', { fontFamily: 'Jakarta', fontSize: 52, marginTop: 90, color: C.bright }, 'sunnystories.co')));
 }
 
-/** Instagram cover: the first scene with the hook over it. */
+/** Cover with no text: the place's most recognisable view, full frame. */
+export function plainCoverPng(bytes) {
+  const src = `data:image/jpeg;base64,${Buffer.from(bytes).toString('base64')}`;
+  return png(h('div', { width: W, height: H }, { type: 'img', props: { src, width: W, height: H, style: { width: W, height: H, objectFit: 'cover' } } }));
+}
+
+/** Instagram cover with the hook over it (only when text in frames is switched on). */
 export function coverPng(sceneBytes, hook, loc) {
   const src = `data:image/jpeg;base64,${Buffer.from(sceneBytes).toString('base64')}`;
   return png(h('div', { width: W, height: H, position: 'relative' },
@@ -95,32 +103,6 @@ export async function ambience(prompt, seconds) {
   return Buffer.from(await r.arrayBuffer());
 }
 
-/** Claude writes the scenes and the sound bed for a location's excerpt. */
-export async function writeStoryboard(loc, pack) {
-  const prompt = `You storyboard 30-second Instagram reels for Sunny Stories, personalised Australian audio stories for kids. The reel is a narrated story excerpt over illustrated picture-book scenes.
-
-PLACE: ${loc.name} — ${loc.area}
-FACTS: ${loc.desc}
-EXCERPT (narrated): ${pack.excerpt?.text}
-
-Return JSON only:
-{
-  "scenes": ["3 or 4 illustration prompts in the order the excerpt unfolds. Each describes one wide picture-book scene of this real place (landscape, light, animals, landmarks from the facts) with, where it fits, a small child seen from behind or far away — never a close-up face. Concrete visual detail, 25–45 words, no style words, no text or signs."],
-  "ambience": "the place's background sound in under 12 words, e.g. 'gentle waves on sand, distant gulls, soft breeze'"
-}`;
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 1200, messages: [{ role: 'user', content: prompt }] }),
-  });
-  if (!r.ok) throw new Error(`Anthropic ${r.status}`);
-  const text = (await r.json()).content?.[0]?.text || '';
-  const sb = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
-  sb.scenes = (sb.scenes || []).filter(Boolean).slice(0, 4);
-  if (sb.scenes.length < 3) throw new Error('Storyboard needs at least 3 scenes');
-  return sb;
-}
-
 // ---------- video ----------
 function ffmpegPath() {
   return process.env.FFMPEG_PATH || 'ffmpeg';
@@ -156,10 +138,11 @@ export async function composeReel({ scenes, audio, words, sfx, endCard, captions
   const dir = await mkdtemp(join(tmpdir(), 'reel-'));
   try {
     const narr = words.length ? words[words.length - 1].end : 20;
-    const body = LEAD + narr + TAIL; // scenes run under the narration
+    const endLen = endCard ? END_CARD : 0;
+    const body = Math.max(LEAD + narr + TAIL, MIN_LEN - endLen); // scenes run under the narration, held to reach ~42s
     const n = scenes.length;
     const seg = body / n; // each scene's length
-    const total = body + END_CARD;
+    const total = body + endLen;
 
     // Pass 1 — one short clip per scene (panned) and one for the end card, made one at a time to keep memory low.
     const SW = Math.round(W * 1.15 / 2) * 2, SH = Math.round(H * 1.15 / 2) * 2;
@@ -172,12 +155,12 @@ export async function composeReel({ scenes, audio, words, sfx, endCard, captions
         '-vf', `scale=${SW}:${SH}:force_original_aspect_ratio=increase,crop=${SW}:${SH},crop=${W}:${H}:x='${dx}':y='${dy}',fps=${FPS},setsar=1,format=yuv420p${i ? `,fade=t=in:st=0:d=${TURN}:color=${PAPER}` : ''},fade=t=out:st=${(seg - TURN).toFixed(3)}:d=${TURN}:color=${PAPER}`,
         ...clip, join(dir, `v${i}.mp4`)]);
     }
-    await writeFile(join(dir, 'end.png'), endCard);
-    await run(['-y', '-hide_banner', '-loglevel', 'error', '-loop', '1', '-framerate', String(FPS), '-t', END_CARD.toFixed(3), '-i', join(dir, 'end.png'),
+    if (endCard) await writeFile(join(dir, 'end.png'), endCard);
+    if (endCard) await run(['-y', '-hide_banner', '-loglevel', 'error', '-loop', '1', '-framerate', String(FPS), '-t', END_CARD.toFixed(3), '-i', join(dir, 'end.png'),
       '-vf', `fps=${FPS},setsar=1,format=yuv420p,fade=t=in:st=0:d=${TURN}:color=${PAPER}`, ...clip, join(dir, 'end.mp4')]);
 
     // Pass 2 — the clips one after another (a single input, so only one is decoded at a time), captions over them, sound.
-    await writeFile(join(dir, 'clips.txt'), [...Array.from({ length: n }, (_, i) => `file 'v${i}.mp4'`), `file 'end.mp4'`].join('\n'));
+    await writeFile(join(dir, 'clips.txt'), [...Array.from({ length: n }, (_, i) => `file 'v${i}.mp4'`), ...(endCard ? [`file 'end.mp4'`] : [])].join('\n'));
     const args = ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'clips.txt')];
     await writeFile(join(dir, 'narr.mp3'), audio);
     const aIdx = 1;
@@ -186,9 +169,12 @@ export async function composeReel({ scenes, audio, words, sfx, endCard, captions
     if (sfx) { await writeFile(join(dir, 'sfx.mp3'), sfx); sIdx = aIdx + 1; args.push('-stream_loop', '-1', '-i', join(dir, 'sfx.mp3')); }
 
     // Captions: an ASS subtitle file in the brand serif (libass), timed to the narration.
-    await writeFile(join(dir, 'captions.ass'), assFile(captions));
-    const fontsDir = new URL('../content/fonts/', import.meta.url).pathname;
-    const f = [`[0:v]fps=${FPS},format=yuv420p,subtitles=filename=${join(dir, 'captions.ass')}:fontsdir=${fontsDir}[vout]`];
+    let subs = '';
+    if (captions?.length) {
+      await writeFile(join(dir, 'captions.ass'), assFile(captions));
+      subs = `,subtitles=filename=${join(dir, 'captions.ass')}:fontsdir=${new URL('../content/fonts/', import.meta.url).pathname}`;
+    }
+    const f = [`[0:v]fps=${FPS},format=yuv420p${subs}[vout]`];
     f.push(`[${aIdx}:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(LEAD * 1000)}|${Math.round(LEAD * 1000)},apad[narr]`);
     if (sIdx !== null) {
       f.push(`[${sIdx}:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.16,afade=t=in:d=1.2,afade=t=out:st=${(total - 2).toFixed(2)}:d=2[bed]`);
@@ -217,55 +203,97 @@ async function keep(path, bytes, type) {
 }
 const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuffer());
 
+const IMG_TRIES = 3;
+
+/** Draws one picture, checks it against the truth sheet, redraws until it passes (or tries run out). */
+async function drawChecked(prompt, truth, path, prev) {
+  const tries = [];
+  for (let t = 0; t < IMG_TRIES; t++) {
+    // The illustrator has no "don't" — naming a mistake ("no snow") tends to draw it — so a redraw just restates the place more firmly.
+    const fix = tries.length ? ' Show only what is described, exactly as it really looks at this place.' : '';
+    const bytes = await falImage(`${prompt} ${placeAnchor(truth)}${fix}`);
+    const check = await checkImage(bytes, truth, prompt).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
+    tries.push(check);
+    if (check.pass || t === IMG_TRIES - 1) {
+      const url = await keep(path.replace(/\.jpg$/, `-${Date.now()}.jpg`), bytes, 'image/jpeg');
+      return { url, pass: check.pass, problems: check.problems, tries: tries.length + (prev?.tries || 0) };
+    }
+  }
+}
+
 /**
- * Makes (or finishes) a location's reel and returns pack.reelVideo { url, cover, seconds, made }.
- * save(patch) stores progress on the pack, so assets already made are reused; voiceCfg is the site's narration voice.
+ * A reel is made in steps (each under Vercel's 5-minute limit), so Jeff can check the place before anything is drawn:
+ *   truth  → research the real place and write the Place Truth Sheet (Jeff checks / corrects / approves it on /content)
+ *   images → storyboard from the approved sheet, draw each scene + the cover, check every picture, redraw failures
+ *   video  → narration, sound, MP4 (1080×1920, 30 fps, ~42–45s), cover
+ * save(patch) stores progress on the pack; voiceCfg is the site's narration voice.
  */
-export async function makeReel(loc, pack, save, voiceCfg) {
+export async function reelStep(step, loc, pack, save, voiceCfg, opts = {}) {
   const base = `reels/${loc.id}-${slugOf(loc.name)}`;
   const st = pack.storybook || {};
-  const notes = [];
 
-  if (!st.scenes) { Object.assign(st, await writeStoryboard(loc, pack)); await save({ storybook: st }); }
-
-  // Illustrations (in parallel), kept as they arrive.
-  st.images = st.images || [];
-  await Promise.all(st.scenes.map(async (p, i) => {
-    if (st.images[i]) return;
-    st.images[i] = await keep(`${base}/scene-${i + 1}.jpg`, await falImage(p), 'image/jpeg');
-  }));
-  await save({ storybook: st });
-
-  // Narration in the site's chosen voice, with word timings (re-made if the voice has changed since).
-  const voiceKey = `${voiceCfg.voiceId}:${voiceCfg.model}`;
-  if (!st.narration || st.narrationVoice !== voiceKey) {
-    const out = await synthesize(pack.excerpt.text, voiceCfg);
-    st.narration = await keep(`${base}/narration.mp3`, Buffer.from(out.audioBase64, 'base64'), 'audio/mpeg');
-    st.words = out.wordAlignment;
-    st.narrationVoice = voiceKey;
+  if (step === 'truth') {
+    const keepEdits = st.truth?.edited && !opts.fresh;
+    if (!keepEdits) st.truth = await researchPlace(loc);
+    st.truthApproved = false;
+    st.scenes = null; st.cover = null; st.pics = null; st.coverPic = null; // pictures follow the sheet, so they start again
     await save({ storybook: st });
+    return { storybook: st };
   }
 
-  // Sound bed (optional: skipped if the key can't make sound effects).
-  if (st.ambience && !st.sfx) {
-    try {
-      const secs = (st.words.at(-1)?.end || 20) + LEAD + TAIL + END_CARD;
-      st.sfx = await keep(`${base}/ambience.mp3`, await ambience(st.ambience, secs), 'audio/mpeg');
-      st.sfxError = null;
-    } catch (e) { st.sfx = null; st.sfxError = e.message; }
+  if (step === 'images') {
+    if (!st.truth || !st.truthApproved) throw new Error('Approve the Place Truth Sheet first');
+    if (!st.scenes || opts.freshStoryboard) {
+      Object.assign(st, await storyboardFromTruth(loc, pack, st.truth));
+      st.pics = []; st.coverPic = null; st.sfx = null; st.sfxError = null;
+      await save({ storybook: st });
+    }
+    st.pics = st.pics || [];
+    const redo = (p) => !p || !p.pass || opts.redrawAll;
+    await Promise.all([
+      ...st.scenes.map(async (prompt, i) => { if (redo(st.pics[i])) st.pics[i] = await drawChecked(prompt, st.truth, `${base}/scene-${i + 1}.jpg`, st.pics[i]); }),
+      (async () => { if (redo(st.coverPic)) st.coverPic = await drawChecked(st.cover, st.truth, `${base}/cover-art.jpg`, st.coverPic); })(),
+    ]);
+    st.images = st.pics.map((p) => p.url);
     await save({ storybook: st });
+    return { storybook: st };
   }
-  if (!st.sfx && st.sfxError) notes.push(`No background sound: ${/permission/i.test(st.sfxError) ? 'turn on Sound Effects for the ElevenLabs API key' : st.sfxError}`);
 
-  const [scenes, audio, sfx] = await Promise.all([
-    Promise.all(st.images.map(fetchBytes)), fetchBytes(st.narration), st.sfx ? fetchBytes(st.sfx) : null,
-  ]);
-  const lines = captionLines(st.words, LEAD);
-  const captions = lines;
-  const mp4 = await composeReel({ scenes, audio, words: st.words, sfx, endCard: await endCardPng(loc), captions });
-  const stamp = Date.now();
-  const url = await keep(`${base}/reel-${stamp}.mp4`, mp4, 'video/mp4');
-  const cover = await keep(`${base}/cover-${stamp}.png`, await coverPng(scenes[0], pack.hook, loc), 'image/png');
-  const seconds = Math.round((st.words.at(-1)?.end || 20) + LEAD + TAIL + END_CARD);
-  return { storybook: st, reelVideo: { url, cover, seconds, made: stamp, notes } };
+  if (step === 'video') {
+    const all = [...(st.pics || []), st.coverPic];
+    if (!st.pics?.length || all.some((p) => !p)) throw new Error('Draw the pictures first');
+    const failing = all.filter((p) => !p.pass);
+    if (failing.length && !opts.accept) throw new Error(`${failing.length} picture(s) did not pass the place check — redraw them, or choose "Use anyway"`);
+    const notes = [];
+    const voiceKey = `${voiceCfg.voiceId}:${voiceCfg.model}`;
+    if (!st.narration || st.narrationVoice !== voiceKey) {
+      const out = await synthesize(pack.excerpt.text, voiceCfg);
+      st.narration = await keep(`${base}/narration.mp3`, Buffer.from(out.audioBase64, 'base64'), 'audio/mpeg');
+      st.words = out.wordAlignment;
+      st.narrationVoice = voiceKey;
+      await save({ storybook: st });
+    }
+    const narr = st.words.at(-1)?.end || 20;
+    const total = st.withText ? Math.max(LEAD + narr + TAIL, MIN_LEN - END_CARD) + END_CARD : Math.max(LEAD + narr + TAIL, MIN_LEN);
+    if (st.ambience && !st.sfx) {
+      try { st.sfx = await keep(`${base}/ambience.mp3`, await ambience(st.ambience, total), 'audio/mpeg'); st.sfxError = null; }
+      catch (e) { st.sfx = null; st.sfxError = e.message; }
+      await save({ storybook: st });
+    }
+    if (!st.sfx && st.sfxError) notes.push(`No background sound: ${/permission/i.test(st.sfxError) ? 'turn on Sound Effects for the ElevenLabs API key' : st.sfxError}`);
+    if (narr + LEAD + TAIL > 45) notes.push(`Runs ${Math.round(narr + LEAD + TAIL)}s — the excerpt is longer than the 42–45s target`);
+
+    const [scenes, audio, sfx, coverArt] = await Promise.all([
+      Promise.all(st.pics.map((p) => fetchBytes(p.url))), fetchBytes(st.narration), st.sfx ? fetchBytes(st.sfx) : null, fetchBytes(st.coverPic.url),
+    ]);
+    // The brief: no burned-in text, logos or captions in any frame (st.withText brings back captions + end card + cover hook).
+    const mp4 = await composeReel({ scenes, audio, words: st.words, sfx,
+      endCard: st.withText ? await endCardPng(loc) : null, captions: st.withText ? captionLines(st.words, LEAD) : null });
+    const stamp = Date.now();
+    const url = await keep(`${base}/reel-${stamp}.mp4`, mp4, 'video/mp4');
+    const cover = await keep(`${base}/cover-${stamp}.png`, st.withText ? await coverPng(coverArt, pack.hook, loc) : await plainCoverPng(coverArt), 'image/png');
+    if (failing.length) notes.push(`${failing.length} picture(s) used without passing the place check`);
+    return { storybook: st, reelVideo: { url, cover, seconds: Math.round(total), made: stamp, notes, fps: FPS } };
+  }
+  throw new Error(`Unknown step ${step}`);
 }

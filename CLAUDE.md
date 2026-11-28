@@ -41,7 +41,8 @@ Not bedtime-only — read anywhere, any time.
 - content.html      → /content admin: the weekly Instagram content engine (password = ADMIN_API_KEY); Hand to Muse panel = same handoff as On Record (Save all files in posting order post1-…, sunny-stories-week-<monday>.md captions file, Handed to Muse → scheduled → posted)
 - api/content.js    → content engine API + Sunday cron that writes next week's six posts
 - api/_content.js   → week rhythm, location rotation, post-pack prompt (Claude)
-- api/_reel.js + api/reel.js → storybook reels: Claude storyboard → fal.ai illustrations → narration (site voice) + ElevenLabs ambience → ffmpeg MP4 + cover, kept in Vercel Blob (BLOB_READ_WRITE_TOKEN)
+- api/_truth.js     → reel place accuracy: web research → Place Truth Sheet (Jeff approves on /content) → storyboard from the sheet → Claude-vision check of every picture, redraw on failure
+- api/_reel.js + api/reel.js → storybook reels in steps (truth → approve → images → video; 1080×1920, 30fps, ~42–45s, no text in frames unless withText): Claude storyboard → fal.ai illustrations → narration (site voice) + ElevenLabs ambience → ffmpeg MP4 + cover, kept in Vercel Blob (BLOB_READ_WRITE_TOKEN)
 - api/slide.js      → carousel/tile slides as 1080×1350 PNGs (satori + resvg, bundled fonts in content/fonts)
 - content/locations.json → the 113 app locations (copy of LOCS in app.html — keep in sync)
 - vercel.json       → routing config (explicit routes for all pages + APIs)
