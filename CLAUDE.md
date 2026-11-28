@@ -1,6 +1,7 @@
 # Sunny Stories
 
-Personalised stories for Sunshine Coast families. $15 for 10 stories, delivered instantly.
+Personalised audio stories for Australian families, set in 113 real places (21 on the Sunshine Coast).
+Single story $2.99 · 10 stories $25 · Story Passport subscription $9.99/mo (a new story every Monday).
 Not bedtime-only — read anywhere, any time.
 
 ## URLs
@@ -29,6 +30,15 @@ Not bedtime-only — read anywhere, any time.
 - api/session.js    → verifies payment, retrieves form data from Redis by tempKey
 - api/save.js       → saves stories to Redis (1yr TTL), sends magic link email via Resend
 - api/stories.js    → fetches stories from Redis by token
+- api/_guard.js     → shared checks: paid Stripe session, per-order limits, admin key (not a deployed function)
+- api/narrate.js    → ElevenLabs narration; only for saved stories, the /stories samples, paid in-session orders or admin
+- api/cron-weekly.js → Monday subscriber story (needs CRON_SECRET)
+- track.js          → Meta Pixel (set META_PIXEL_ID inside) + Vercel Web Analytics; ssTrack() events
+- content.html      → /content admin: the weekly Instagram content engine (password = ADMIN_API_KEY)
+- api/content.js    → content engine API + Sunday cron that writes next week's six posts
+- api/_content.js   → week rhythm, location rotation, post-pack prompt (Claude)
+- api/slide.js      → carousel/tile slides as 1080×1350 PNGs (satori + resvg, bundled fonts in content/fonts)
+- content/locations.json → the 113 app locations (copy of LOCS in app.html — keep in sync)
 - vercel.json       → routing config (explicit routes for all pages + APIs)
 - package.json      → stripe, @upstash/redis, resend
 - CLAUDE.md         → this file
@@ -82,9 +92,16 @@ Not bedtime-only — read anywhere, any time.
 - KV_REST_API_TOKEN — Upstash Redis (injected by Vercel-Upstash integration)
 - RESEND_API_KEY
 - APP_URL — https://sunnystories.co
+- ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID
+- STRIPE_SUB_PRICE_ID, STRIPE_WEBHOOK_SECRET
+- CRON_SECRET — Vercel sends it as a Bearer token to both crons; without it they refuse to run
+- ADMIN_API_KEY — x-admin-key for scripts and the /content page
 
 ## Critical Notes
 - Redis env vars MUST be KV_REST_API_URL and KV_REST_API_TOKEN — not UPSTASH_REDIS_* variants. The Vercel integration injects these specific names. Using the wrong names causes a silent timeout and 500 errors on checkout.
 - Story generation is split into batches of 4 blueprints per API call (3 calls for 10 stories) to prevent mobile SSE timeouts.
 - Stripe promo codes are enabled (allow_promotion_codes: true in checkout.js).
 - All story data stored under stories_{token} key. Magic link = /app?token={token}.
+- /api/generate and /api/narrate are NOT open proxies: the browser must send the paid Stripe sessionId
+  (or a saved story token / subToken for narration). Never pass model or max_tokens through from the client.
+- A 100%-off promo order has payment_status 'no_payment_required' — treat it as paid (isPaidSession).

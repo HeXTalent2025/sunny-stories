@@ -34,3 +34,14 @@ export function isAdmin(req) {
   const key = process.env.ADMIN_API_KEY;
   return Boolean(key) && req.headers['x-admin-key'] === key;
 }
+
+// Admin pages: the browser's password prompt (any username, password = ADMIN_API_KEY) or the x-admin-key header.
+export function adminFromBasic(req) {
+  const key = process.env.ADMIN_API_KEY;
+  if (!key) return false;
+  if (req.headers['x-admin-key'] === key) return true;
+  const m = /^Basic (.+)$/.exec(req.headers.authorization || '');
+  if (!m) return false;
+  const pass = Buffer.from(m[1], 'base64').toString().split(':').slice(1).join(':');
+  return pass === key;
+}

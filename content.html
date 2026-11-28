@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="robots" content="noindex, nofollow"/>
+<title>Content — Sunny Stories</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg"/>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+  :root { --deep:#306ca4; --ocean:#38a2c2; --bright:#40dbe1; --terra:#d86e59; --soft:#f5fbfd; --section:#eef6fa; --ink:#1a2e3a; --ink-soft:#4a6070; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Plus Jakarta Sans', sans-serif; color: var(--ink); background: var(--soft); line-height: 1.5; }
+  header { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid rgba(48,108,164,.12); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .logo { font-family: 'Fraunces', serif; font-size: 1.25rem; color: var(--deep); }
+  .logo span { color: var(--ocean); }
+  .muted { color: var(--ink-soft); font-size: .85rem; }
+  main { max-width: 760px; margin: 0 auto; padding: 18px 14px 60px; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  button, .btn { font: inherit; font-size: .88rem; font-weight: 600; border: 0; border-radius: 10px; padding: 9px 14px; cursor: pointer; background: var(--ocean); color: #fff; text-decoration: none; }
+  button.ghost { background: var(--section); color: var(--deep); }
+  button:disabled { opacity: .5; cursor: wait; }
+  .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(26,46,58,.06); }
+  .card h2 { font-family: 'Fraunces', serif; font-size: 1.2rem; color: var(--deep); margin: 2px 0 6px; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { font-size: .75rem; font-weight: 600; padding: 3px 9px; border-radius: 20px; background: var(--section); color: var(--deep); }
+  .chip.local { background: #ffeebb; color: #7a5c00; }
+  .chip.posted { background: #daffbb; color: #2f6b00; }
+  .slides { display: flex; gap: 8px; overflow-x: auto; margin: 12px 0; padding-bottom: 4px; }
+  .slides img { width: 132px; height: 165px; object-fit: cover; border-radius: 10px; background: var(--section); flex-shrink: 0; cursor: pointer; }
+  pre { white-space: pre-wrap; font: inherit; font-size: .9rem; background: var(--soft); border-radius: 10px; padding: 12px; margin: 8px 0; }
+  .label { font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ocean); margin-top: 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  ol { margin: 6px 0 0 20px; font-size: .9rem; }
+  #login { max-width: 360px; margin: 18vh auto; text-align: center; }
+  #login input { width: 100%; font: inherit; padding: 12px; border-radius: 10px; border: 1px solid #cfe3ec; margin: 14px 0 10px; }
+  .progress { height: 8px; background: var(--section); border-radius: 4px; overflow: hidden; margin-top: 6px; }
+  .progress div { height: 100%; background: var(--ocean); }
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: .88rem; display: none; }
+</style>
+</head>
+<body>
+
+<div id="login" style="display:none">
+  <div class="logo">Sunny <span>Stories</span> · Content</div>
+  <input id="pw" type="password" placeholder="Admin key" autocomplete="current-password"/>
+  <button onclick="signIn()">Sign in</button>
+  <p class="muted" style="margin-top:10px">The ADMIN_API_KEY from Vercel.</p>
+</div>
+
+<div id="app" style="display:none">
+  <header>
+    <div class="logo">Sunny <span>Stories</span> · Content</div>
+    <div class="muted" id="progressText"></div>
+  </header>
+  <main>
+    <div class="bar">
+      <button class="ghost" onclick="shiftWeek(-7)">‹ Prev</button>
+      <strong id="weekLabel"></strong>
+      <button class="ghost" onclick="shiftWeek(7)">Next ›</button>
+      <span style="flex:1"></span>
+      <button id="planBtn" onclick="planWeek()">Write this week</button>
+    </div>
+    <div class="progress"><div id="progressBar" style="width:0"></div></div>
+    <p class="muted" style="margin:8px 0 16px">Six posts a week (Mon–Sat): two Sunshine Coast, four from around Australia. A new week is written every Sunday evening. Tap a slide to save it.</p>
+    <div id="posts"></div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+let KEY = sessionStorage.getItem('ss_admin') || '';
+let monday = null;
+let blobs = [];
+
+const api = (path, opts = {}) => fetch(path, { ...opts, headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 2600); }
+
+function signIn() { KEY = document.getElementById('pw').value.trim(); sessionStorage.setItem('ss_admin', KEY); load(); }
+
+function mondayOf(d = new Date()) {
+  const q = new Date(d.getTime() + 10 * 3600e3), dow = (q.getUTCDay() + 6) % 7;
+  return new Date(Date.UTC(q.getUTCFullYear(), q.getUTCMonth(), q.getUTCDate() - dow)).toISOString().slice(0, 10);
+}
+const addDays = (ymd, n) => new Date(Date.parse(ymd) + n * 864e5).toISOString().slice(0, 10);
+const nice = (ymd) => new Date(ymd + 'T00:00:00Z').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+function shiftWeek(n) { monday = addDays(monday, n); load(); }
+
+async function load() {
+  monday = monday || mondayOf();
+  const res = await api(`/api/content?action=week&monday=${monday}`);
+  if (res.status === 401) { document.getElementById('app').style.display = 'none'; document.getElementById('login').style.display = 'block'; return; }
+  document.getElementById('login').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  const { posts, formats } = await res.json();
+  document.getElementById('weekLabel').textContent = `Week of ${nice(monday)}`;
+  document.getElementById('planBtn').textContent = posts.length ? 'Rewrite this week' : 'Write this week';
+  blobs.forEach(URL.revokeObjectURL); blobs = [];
+  const box = document.getElementById('posts');
+  box.innerHTML = posts.length ? '' : '<div class="card"><p>Nothing written for this week yet.</p></div>';
+  for (const p of posts) box.appendChild(card(p, formats));
+  loadProgress();
+}
+
+async function loadProgress() {
+  const list = await (await api('/api/content?action=locations')).json();
+  const done = list.filter((l) => l.status === 'posted').length;
+  document.getElementById('progressText').textContent = `${done} of ${list.length} places posted`;
+  document.getElementById('progressBar').style.width = `${Math.round(done / list.length * 100)}%`;
+}
+
+function card(p, formats) {
+  const el = document.createElement('div'); el.className = 'card';
+  const loc = p.location, pack = p.pack || {};
+  const local = loc.state === 'SC';
+  const caption = `${pack.caption || ''}\n\n${(pack.hashtags || []).join(' ')}`.trim();
+  el.innerHTML = `
+    <div class="chips">
+      <span class="chip">${DAYS[p.day]} · ${nice(p.date)}</span>
+      <span class="chip">${esc(formats[p.format] || p.format)}</span>
+      <span class="chip ${local ? 'local' : ''}">${local ? 'Sunshine Coast' : esc(loc.state)}</span>
+      ${p.status === 'posted' ? '<span class="chip posted">Posted</span>' : ''}
+    </div>
+    <h2>${esc(loc.emoji)} ${esc(loc.name)}</h2>
+    <div class="muted">${esc(loc.area)}</div>
+    ${pack.slides?.length ? `<div class="slides" data-slides></div>` : ''}
+    <div class="label">Caption</div>
+    <pre>${esc(caption)}</pre>
+    <div class="label">Story excerpt (${esc(pack.excerpt?.hero)}, ${esc(pack.excerpt?.age)})</div>
+    <pre>${esc(pack.excerpt?.text)}</pre>
+    ${pack.reel ? `<div class="label">Reel: text on screen</div><ol>${(pack.reel.onScreen || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
+      <div class="label">Reel: clips to film or find</div><ol>${(pack.reel.shots || []).map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}
+    <div class="row">
+      <button data-copy>Copy caption</button>
+      <button class="ghost" data-audio>Narrate excerpt (MP3)</button>
+      <button class="ghost" data-rewrite>Rewrite</button>
+      <button class="ghost" data-posted>${p.status === 'posted' ? 'Mark not posted' : 'Mark posted'}</button>
+    </div>`;
+  el.querySelector('[data-copy]').onclick = async () => { await navigator.clipboard.writeText(caption); toast('Caption copied'); };
+  el.querySelector('[data-audio]').onclick = (e) => narrate(e.target, loc, pack);
+  el.querySelector('[data-rewrite]').onclick = (e) => rewrite(e.target, p);
+  el.querySelector('[data-posted]').onclick = async () => {
+    await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'status', locId: loc.id, status: p.status === 'posted' ? 'planned' : 'posted' }) });
+    load();
+  };
+  const strip = el.querySelector('[data-slides]');
+  if (strip) pack.slides.forEach((_, i) => {
+    const img = document.createElement('img'); img.alt = pack.altText || loc.name; strip.appendChild(img);
+    api(`/api/slide?loc=${loc.id}&n=${i + 1}`).then((r) => r.blob()).then((b) => {
+      const url = URL.createObjectURL(b); blobs.push(url); img.src = url;
+      img.onclick = () => save(url, `${slug(loc.name)}-${i + 1}.png`);
+    });
+  });
+  return el;
+}
+
+const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function save(url, name) { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); }
+
+async function narrate(btn, loc, pack) {
+  btn.disabled = true; btn.textContent = 'Narrating…';
+  try {
+    const r = await api('/api/narrate', { method: 'POST', body: JSON.stringify({ text: pack.excerpt.text }) });
+    const d = await r.json();
+    if (d.error) throw new Error(d.error);
+    const bytes = Uint8Array.from(atob(d.audioBase64), (c) => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' })); blobs.push(url);
+    save(url, `${slug(loc.name)}-excerpt.mp3`);
+    btn.textContent = 'Narrate again';
+  } catch (e) { toast(e.message); btn.textContent = 'Narrate excerpt (MP3)'; }
+  btn.disabled = false;
+}
+
+async function rewrite(btn, p) {
+  btn.disabled = true; btn.textContent = 'Rewriting…';
+  await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'rewrite', locId: p.locId, format: p.format }) });
+  load();
+}
+
+async function planWeek() {
+  const btn = document.getElementById('planBtn');
+  btn.disabled = true; btn.textContent = 'Writing six posts… (about a minute)';
+  const r = await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'plan', monday, force: true }) });
+  const d = await r.json().catch(() => ({}));
+  const failed = (d.results || []).filter((x) => !x.ok);
+  if (failed.length) toast(`${failed.length} post(s) failed — tap Rewrite on them`);
+  btn.disabled = false; load();
+}
+
+load();
+</script>
+</body>
+</html>
