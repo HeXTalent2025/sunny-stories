@@ -8,6 +8,7 @@
 //   POST {action:'add', date, format, local} one extra post on a date (e.g. today, to start posting now)
 //   GET  ?action=upcoming&until=YYYY-MM-DD  posts still to go up, from today to that date (the Muse handoff)
 //   POST {action:'muse', until, undo?}      those posts are with Muse (scheduled); undo puts them back
+//   POST {action:'schedule', date, locIds}  puts already-written posts on one date, in that order (e.g. a launch batch today)
 // Signed in with the browser's password prompt: any username, password = ADMIN_API_KEY.
 
 import { Redis } from '@upstash/redis';
@@ -73,6 +74,32 @@ export default async function handler(req, res) {
     return res.json({ changed: posts.length, status: req.body.undo ? 'planned' : 'scheduled' });
   }
 
+  if (req.method === 'POST' && action === 'schedule') {
+    const { date, locIds } = req.body;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !Array.isArray(locIds) || !locIds.length) return res.status(400).json({ error: 'date and locIds needed' });
+    const monday = mondayOf(new Date(`${date}T02:00:00Z`));
+    const key = `content_week_${monday}`;
+    const ids = locIds.map(Number);
+    const day = Math.round((Date.parse(date) - Date.parse(monday)) / 86400_000);
+    const keep = ((await redis.get(key)) || []).filter((p) => !ids.includes(p.locId));
+    const placed = [];
+    for (const id of ids) {
+      const pack = await redis.get(`content_pack_${id}`);
+      if (!pack || !byId(id)) return res.status(404).json({ error: `No post written for location ${id}` });
+      placed.push({ day, format: pack.format, local: byId(id).state === 'SC', locId: id, date });
+      await redis.set(`content_status_${id}`, 'planned');
+    }
+    // These posts leave any other week they were in.
+    for (let m = addDays(monday, -14); m <= addDays(monday, 14); m = addDays(m, 7)) {
+      if (m === monday) continue;
+      const other = await redis.get(`content_week_${m}`);
+      if (other?.some((p) => ids.includes(p.locId))) await redis.set(`content_week_${m}`, other.filter((p) => !ids.includes(p.locId)));
+    }
+    const plan = [...keep, ...placed].sort((a, b) => a.date.localeCompare(b.date));
+    await redis.set(key, plan);
+    return res.json({ week: monday, posts: placed.length });
+  }
+
   if (req.method === 'POST' && action === 'add') {
     const { date, format, local } = req.body;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !FORMATS[format]) return res.status(400).json({ error: 'date and format needed' });
@@ -97,9 +124,9 @@ async function upcoming(until) {
   const end = /^\d{4}-\d{2}-\d{2}$/.test(until || '') ? until : addDays(mondayOf(), 12);
   const weeks = [];
   for (let m = mondayOf(new Date(`${from}T02:00:00Z`)); m <= end; m = addDays(m, 7)) weeks.push(m);
-  const plans = (await Promise.all(weeks.map((m) => redis.get(`content_week_${m}`)))).flat().filter(Boolean);
+  const plans = (await Promise.all(weeks.map((m) => redis.get(`content_week_${m}`)))).flat().filter(Boolean).map((p, order) => ({ ...p, order }));
   const posts = await Promise.all(plans.filter((p) => p.date >= from && p.date <= end).map(async (p) => ({
     ...p, location: byId(p.locId), pack: await redis.get(`content_pack_${p.locId}`), status: await redis.get(`content_status_${p.locId}`),
   })));
-  return posts.filter((p) => p.status !== 'posted' && p.status !== 'skipped').sort((a, b) => a.date.localeCompare(b.date) || a.day - b.day);
+  return posts.filter((p) => p.status !== 'posted' && p.status !== 'skipped').sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
 }

@@ -214,10 +214,10 @@ function museMarkdown(posts, until) {
   let n = 0;
   const first = posts[0]?.date, all = posts.flatMap(filesOf);
   const out = [
-    `# Sunny Stories: posts for the week of ${until ? addDays(until, -5) : first}`, '',
+    `# Sunny Stories: posts from ${dayLong(first)} to ${dayLong(posts.at(-1).date)}`, '',
     '## How to use this', '',
     `- Tap the Save button first: every file goes into the camera roll in posting order (${all.length} files). Photos renames files, so match them by order and by the description below.`,
-    '- Post in the order below, one a day on the date shown, to Instagram (@sunnystoriesco) and share each one to the Facebook page.',
+    '- Post in the order below on the date shown (where several share a date, post them in order a few minutes apart), to Instagram (@sunnystoriesco), and share each one to the Facebook page.',
     '- Reels: choose the cover image listed (in Instagram: Edit cover → Add from camera roll), and turn on the "AI info" label (the narration and the illustrations are made with AI).',
     '- Carousels: keep the slides in the order saved. Add the alt text under Advanced settings → Accessibility.',
     '- Link in bio: sunnystories.co', '',
@@ -231,7 +231,7 @@ function museMarkdown(posts, until) {
       : p.format === 'carousel' ? `${files.length} slides; the first says "${pack.slides?.[0]?.heading ?? ''}"`
       : `1 image saying "${pack.slides?.[0]?.heading ?? ''}"`;
     out.push(`## Post ${i + 1} of ${posts.length}: ${LABEL[p.format]} · ${p.location.name}`, '',
-      `- When: ${dayLong(p.date)}`,
+      `- When: ${dayLong(p.date)}${posts.filter((x) => x.date === p.date).length > 1 ? ` (${posts.filter((x) => x.date === p.date).length} posts this day — this is number ${posts.filter((x) => x.date === p.date).indexOf(p) + 1})` : ''}`,
       `- Files: ${range ? `${range}: ${looks}` : looks}`,
       ...(p.format === 'reel' && files.length ? ['- Cover: the last of those files (the image). AI info label: on.'] : []),
       '', 'Caption:', '', `${pack.caption || '(still being written)'}\n\n${(pack.hashtags || []).join(' ')}`.trim(), '',
