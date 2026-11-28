@@ -32,6 +32,8 @@ Not bedtime-only — read anywhere, any time.
 - api/stories.js    → fetches stories from Redis by token
 - api/_guard.js     → shared checks: paid Stripe session, per-order limits, admin key (not a deployed function)
 - api/narrate.js    → ElevenLabs narration; only for saved stories, the /stories samples, paid in-session orders or admin
+- api/_voice.js     → narration voice/model/quality (Redis narration_config, chosen in /voice-lab) + the ElevenLabs call
+- api/voice-lab.js + voice-lab.html → /voice-lab: audition Australian voices/models on a story excerpt, switch the site's voice
 - api/cron-weekly.js → Monday subscriber story (needs CRON_SECRET)
 - track.js          → Lookout page/visit tracking (first-party) + Meta Pixel (set META_PIXEL_ID inside); ssTrack() events
 - api/track.js      → Lookout: daily totals in Redis (stats_{day}, visitors_{day}); sources, campaigns, funnel, revenue
@@ -94,7 +96,7 @@ Not bedtime-only — read anywhere, any time.
 - KV_REST_API_TOKEN — Upstash Redis (injected by Vercel-Upstash integration)
 - RESEND_API_KEY
 - APP_URL — https://sunnystories.co
-- ELEVENLABS_API_KEY, ELEVENLABS_VOICE_ID
+- ELEVENLABS_API_KEY (Pro account), ELEVENLABS_VOICE_ID (original voice; /voice-lab can override it via Redis)
 - STRIPE_SUB_PRICE_ID, STRIPE_WEBHOOK_SECRET
 - CRON_SECRET — Vercel sends it as a Bearer token to both crons; without it they refuse to run
 - ADMIN_API_KEY — x-admin-key for scripts and the /content page

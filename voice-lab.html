@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="robots" content="noindex, nofollow"/>
+<title>Voice lab — Sunny Stories</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg"/>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+  :root { --deep:#306ca4; --ocean:#38a2c2; --bright:#40dbe1; --terra:#d86e59; --soft:#f5fbfd; --section:#eef6fa; --ink:#1a2e3a; --ink-soft:#4a6070; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Plus Jakarta Sans', sans-serif; color: var(--ink); background: var(--soft); line-height: 1.5; }
+  header { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid rgba(48,108,164,.12); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; }
+  .logo { font-family: 'Fraunces', serif; font-size: 1.25rem; color: var(--deep); }
+  .logo span { color: var(--ocean); }
+  nav a { color: var(--ocean); font-weight: 600; font-size: .88rem; text-decoration: none; margin-left: 12px; }
+  main { max-width: 760px; margin: 0 auto; padding: 18px 14px 80px; }
+  .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(26,46,58,.06); }
+  .card h2 { font-family: 'Fraunces', serif; font-size: 1.1rem; color: var(--deep); }
+  .muted { color: var(--ink-soft); font-size: .85rem; }
+  .warn { background: #fff4e5; color: #7a4b00; border-radius: 12px; padding: 10px 12px; font-size: .88rem; margin-top: 10px; }
+  .meter { height: 8px; background: var(--section); border-radius: 4px; overflow: hidden; margin: 6px 0 2px; }
+  .meter div { height: 100%; background: var(--ocean); }
+  select { font: inherit; padding: 9px 10px; border-radius: 10px; border: 1px solid #cfe3ec; background: #fff; width: 100%; margin-top: 6px; }
+  .voice { display: flex; flex-direction: column; gap: 6px; }
+  .voice .name { font-weight: 700; color: var(--deep); }
+  .voice.inuse { outline: 2px solid var(--bright); }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { font: inherit; font-size: .85rem; font-weight: 600; border: 0; border-radius: 10px; padding: 8px 12px; cursor: pointer; background: var(--section); color: var(--deep); }
+  button.primary { background: var(--ocean); color: #fff; }
+  button:disabled { opacity: .5; cursor: wait; }
+  .tag { font-size: .72rem; font-weight: 700; background: #daffbb; color: #2f6b00; padding: 2px 8px; border-radius: 20px; margin-left: 6px; }
+  .player { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid rgba(48,108,164,.15); padding: 10px 14px; display: none; align-items: center; gap: 10px; }
+  .player audio { flex: 1; }
+  .player .what { font-size: .82rem; color: var(--ink-soft); max-width: 40%; }
+  #login { max-width: 360px; margin: 18vh auto; text-align: center; }
+  #login input { width: 100%; font: inherit; padding: 12px; border-radius: 10px; border: 1px solid #cfe3ec; margin: 14px 0 10px; }
+</style>
+</head>
+<body>
+<div id="login" style="display:none">
+  <div class="logo">Sunny <span>Stories</span> · Voice lab</div>
+  <input id="pw" type="password" placeholder="Admin key"/>
+  <button class="primary" onclick="signIn()">Sign in</button>
+</div>
+
+<div id="app" style="display:none">
+  <header>
+    <div class="logo">Sunny <span>Stories</span> · Voice lab</div>
+    <nav><a href="/content">Content</a><a href="/lookout">Lookout</a></nav>
+  </header>
+  <main>
+    <div class="card" id="status"><span class="muted">Checking your ElevenLabs account…</span></div>
+
+    <div class="card">
+      <h2>Model</h2>
+      <p class="muted">Multilingual v2 is what stories use today. The v3 and newer models are more expressive storytellers.</p>
+      <select id="model"></select>
+    </div>
+
+    <p class="muted" style="margin:14px 2px 8px">
+      <b>Their sample</b> plays the voice's own demo (free). <b>Our story</b> reads the opening of Lily's Rottnest story
+      in that voice and model (about 650 credits, then free to replay for a week). <b>Use this voice</b> switches every new
+      narration on the site; stories already narrated are re-narrated in the new voice the next time they're played.
+    </p>
+    <div id="voices"></div>
+  </main>
+</div>
+
+<div class="player" id="player"><div class="what" id="what"></div><audio id="audio" controls></audio></div>
+
+<script>
+let KEY = sessionStorage.getItem('ss_admin') || '';
+let STATE = { current: null };
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const api = (q, body) => fetch('/api/voice-lab' + (body ? '' : q), {
+  method: body ? 'POST' : 'GET', headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined,
+}).then(async (r) => { const d = await r.json().catch(() => ({})); if (r.status === 401) throw Object.assign(new Error('signin'), { signin: true }); if (!r.ok) throw new Error(d.error || r.status); return d; });
+
+function signIn() { KEY = document.getElementById('pw').value.trim(); sessionStorage.setItem('ss_admin', KEY); load(); }
+
+function play(src, label) {
+  const a = document.getElementById('audio');
+  document.getElementById('what').textContent = label;
+  document.getElementById('player').style.display = 'flex';
+  a.src = src; a.play().catch(() => {});
+}
+
+async function load() {
+  try {
+    const s = await api('?action=status');
+    document.getElementById('login').style.display = 'none'; document.getElementById('app').style.display = 'block';
+    STATE.current = s.current;
+    const pro = /pro|scale|business|enterprise/i.test(s.plan || '');
+    const used = s.credits ? Math.round(s.credits.used / s.credits.limit * 100) : 0;
+    document.getElementById('status').innerHTML = `
+      <h2>ElevenLabs account</h2>
+      ${s.keyError ? `<div class="warn">The API key in Vercel isn't working: ${esc(s.keyError)}</div>` : `
+      <div class="muted">Plan on the key in Vercel: <b>${esc(s.plan || 'unknown')}</b></div>
+      ${s.credits ? `<div class="meter"><div style="width:${used}%"></div></div><div class="muted">${s.credits.used.toLocaleString()} of ${s.credits.limit.toLocaleString()} credits used this month</div>` : ''}
+      ${pro ? '' : '<div class="warn">This key isn\'t on your Pro plan. Create a new API key in your Pro ElevenLabs account and paste it over ELEVENLABS_API_KEY in Vercel, then redeploy. Until then, audio stays at 128kbps.</div>'}`}
+      <div class="muted" style="margin-top:8px">In use now: <b>${esc(s.current.voiceName)}</b> · ${esc(s.current.model)} · ${esc(s.current.format)}</div>
+      ${s.current.rev ? '<div class="row" style="margin-top:8px"><button onclick="resetVoice()">Back to the original voice</button></div>' : ''}`;
+    const sel = document.getElementById('model');
+    const models = s.models.length ? s.models : [{ id: 'eleven_multilingual_v2', name: 'Eleven Multilingual v2' }, { id: 'eleven_v3', name: 'Eleven v3' }];
+    const pick = models.find((m) => /v4/.test(m.id)) || models.find((m) => m.id === 'eleven_v3') || models[0];
+    sel.innerHTML = models.map((m) => `<option value="${esc(m.id)}" ${m.id === pick.id ? 'selected' : ''}>${esc(m.name)}${m.id === s.current.model ? ' (in use)' : ''}</option>`).join('');
+    if (!s.keyError) loadVoices();
+  } catch (e) {
+    if (e.signin) { document.getElementById('app').style.display = 'none'; document.getElementById('login').style.display = 'block'; }
+    else document.getElementById('status').innerHTML = `<div class="warn">${esc(e.message)}</div>`;
+  }
+}
+
+async function loadVoices() {
+  const box = document.getElementById('voices');
+  box.innerHTML = '<div class="card muted">Finding Australian voices…</div>';
+  const { current, voices } = await api('?action=voices');
+  box.innerHTML = '';
+  box.appendChild(voiceCard({ ...current, ownerId: null }, true));
+  voices.filter((v) => v.voiceId !== current.voiceId).forEach((v) => box.appendChild(voiceCard(v, false)));
+}
+
+function voiceCard(v, isCurrent) {
+  const el = document.createElement('div'); el.className = 'card voice' + (isCurrent ? ' inuse' : '');
+  el.innerHTML = `
+    <div><span class="name">${esc(v.name)}</span>${isCurrent ? '<span class="tag">In use</span>' : ''}</div>
+    <div class="muted">${esc([v.gender, v.age, v.description].filter(Boolean).join(' · '))}</div>
+    ${v.about ? `<div class="muted">${esc(v.about)}</div>` : ''}
+    <div class="row">
+      ${v.preview ? '<button data-preview>Their sample</button>' : ''}
+      <button data-ours>Our story</button>
+      <button class="primary" data-use>Use this voice</button>
+    </div>`;
+  const model = () => document.getElementById('model').value;
+  el.querySelector('[data-preview]')?.addEventListener('click', () => play(v.preview, `${v.name} — their sample`));
+  el.querySelector('[data-ours]').onclick = async (e) => {
+    const b = e.target; b.disabled = true; b.textContent = 'Narrating…';
+    try {
+      const d = await api('', { action: 'render', voiceId: v.voiceId, ownerId: v.ownerId, name: v.name, model: model() });
+      play(`data:audio/mpeg;base64,${d.audioBase64}`, `${v.name} · ${model()} · ${d.format.split('_')[2]}kbps`);
+      b.textContent = 'Our story';
+    } catch (err) { alert(err.message); b.textContent = 'Our story'; }
+    b.disabled = false;
+  };
+  el.querySelector('[data-use]').onclick = async (e) => {
+    if (!confirm(`Narrate the site with ${v.name} on ${model()}? New narrations will use it straight away.`)) return;
+    e.target.disabled = true;
+    try { await api('', { action: 'use', voiceId: v.voiceId, ownerId: v.ownerId, voiceName: v.name, model: model() }); load(); }
+    catch (err) { alert(err.message); e.target.disabled = false; }
+  };
+  return el;
+}
+
+async function resetVoice() {
+  if (!confirm('Go back to the original voice and settings?')) return;
+  await api('', { action: 'reset' }); load();
+}
+load();
+</script>
+</body>
+</html>
