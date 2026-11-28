@@ -1,5 +1,7 @@
 // Storybook reels (admin), made in steps so the place is checked before anything is drawn.
-// POST { locId, step: 'truth' | 'approve' | 'images' | 'video', ... } → { storybook, reelVideo? }
+// POST { locId, step: 'auto' } — one tap: does whatever is still needed (research → pictures → video) in the background,
+//   one step per invocation, each step calling the next; progress in storybook.job. Leaving the page doesn't stop it.
+// POST { locId, step: 'truth' | 'approve' | 'images' | 'video', ... } → { storybook, reelVideo? }  (manual fixes)
 //   truth   { fresh }                 research the real place → Place Truth Sheet
 //   approve { truth?, withText? }     Jeff's corrections (optional) + approval
 //   images  { redrawAll, freshStoryboard }  scenes + cover from the sheet, each checked and redrawn if wrong
@@ -10,7 +12,8 @@ import ffmpegStatic from 'ffmpeg-static';
 import { Redis } from '@upstash/redis';
 import { adminFromBasic } from './_guard.js';
 import { byId } from './_content.js';
-import { reelStep, keepBlob, slugOf } from './_reel.js';
+import { waitUntil } from '@vercel/functions';
+import { reelStep, keepBlob, slugOf, nextAutoStep } from './_reel.js';
 import { TRUTH_FIELDS, storyboardFromTruth } from './_truth.js';
 import { getConfig } from './_voice.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
@@ -34,6 +37,20 @@ export default async function handler(req, res) {
     await redis.set(key, { ...latest, ...patch });
   };
   const step = b.step || 'truth';
+
+  if (step === 'auto') {
+    const st = pack.storybook || {};
+    const job = st.job || {};
+    const busy = job.running && Date.now() - job.at < 6 * 60e3;
+    if (busy && !b.chain) return res.json({ storybook: st, busy: true });
+    const prev = b.chain ? job : { imagesRuns: 0, startedAt: Date.now() };
+    const next = nextAutoStep(pack, prev);
+    st.job = next ? { ...prev, running: true, step: next, at: Date.now(), error: null } : { ...prev, running: false, step: null, done: Date.now(), error: null };
+    await save({ storybook: st });
+    res.json({ storybook: st, step: next });
+    if (next) waitUntil(runAuto(loc, key, next, save, req));
+    return;
+  }
 
   if (step === 'approve') {
     const st = pack.storybook || {};
@@ -81,5 +98,24 @@ export default async function handler(req, res) {
   } catch (e) {
     console.error('reel', step, loc.name, e.message);
     return res.status(500).json({ error: e.message });
+  }
+}
+
+// One background step of "Make reel", then hand on to the next (a fresh invocation, so each gets the full 5 minutes).
+async function runAuto(loc, key, step, save, req) {
+  const pack = await redis.get(key);
+  const job = pack.storybook?.job || {};
+  try {
+    if (step === 'images' && pack.storybook && !pack.storybook.truthApproved) { pack.storybook.truthApproved = true; pack.storybook.autoApproved = Date.now(); }
+    const out = await reelStep(step, loc, pack, save, await getConfig(redis), step === 'video' ? { accept: true } : {});
+    if (step === 'truth') { out.storybook.truthApproved = true; out.storybook.autoApproved = Date.now(); }
+    out.storybook.job = { ...job, imagesRuns: (job.imagesRuns || 0) + (step === 'images' ? 1 : 0), at: Date.now() };
+    await save(out);
+    const base = process.env.APP_URL || `https://${req.headers.host}`;
+    await fetch(`${base}/api/reel`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.ADMIN_API_KEY }, body: JSON.stringify({ locId: loc.id, step: 'auto', chain: true }) });
+  } catch (e) {
+    console.error('reel auto', step, loc.name, e.message);
+    const latest = (await redis.get(key)) || pack;
+    await save({ storybook: { ...(latest.storybook || {}), job: { ...job, running: false, error: `${step}: ${e.message}`, at: Date.now() } } });
   }
 }

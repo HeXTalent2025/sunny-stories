@@ -236,6 +236,17 @@ async function drawChecked(prompt, truth, path, prev, ref) {
  */
 export { keep as keepBlob, slugOf };
 
+/** What the one-tap "Make reel" still has to do for this pack (null = the reel is up to date). */
+export function nextAutoStep(pack, job = {}) {
+  const st = pack.storybook || {};
+  if (!st.truth) return 'truth';
+  const pics = [...(st.pics || []), st.coverPic];
+  if (!st.scenes || !st.pics?.length || pics.some((p) => !p)) return 'images';
+  if (pics.some((p) => !p.pass) && !(job.imagesRuns >= 1)) return 'images';
+  if (!pack.reelVideo || !st.picsAt || pack.reelVideo.made < st.picsAt) return 'video';
+  return null;
+}
+
 export async function reelStep(step, loc, pack, save, voiceCfg, opts = {}) {
   const base = `reels/${loc.id}-${slugOf(loc.name)}`;
   const st = pack.storybook || {};
@@ -258,11 +269,13 @@ export async function reelStep(step, loc, pack, save, voiceCfg, opts = {}) {
     }
     st.pics = st.pics || [];
     const redo = (p) => !p || !p.pass || opts.redrawAll;
+    let drew = false;
     await Promise.all([
-      ...st.scenes.map(async (prompt, i) => { if (redo(st.pics[i])) st.pics[i] = await drawChecked(prompt, st.truth, `${base}/scene-${i + 1}.jpg`, st.pics[i], st.refs?.[i]); }),
-      (async () => { if (redo(st.coverPic)) st.coverPic = await drawChecked(st.cover, st.truth, `${base}/cover-art.jpg`, st.coverPic, st.coverRef); })(),
+      ...st.scenes.map(async (prompt, i) => { if (redo(st.pics[i])) drew = true, st.pics[i] = await drawChecked(prompt, st.truth, `${base}/scene-${i + 1}.jpg`, st.pics[i], st.refs?.[i]); }),
+      (async () => { if (redo(st.coverPic)) drew = true, st.coverPic = await drawChecked(st.cover, st.truth, `${base}/cover-art.jpg`, st.coverPic, st.coverRef); })(),
     ]);
     st.images = st.pics.map((p) => p.url);
+    if (drew) st.picsAt = Date.now();
     await save({ storybook: st });
     return { storybook: st };
   }

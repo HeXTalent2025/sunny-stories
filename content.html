@@ -186,14 +186,32 @@ async function narrate(btn, loc, pack) {
 const TRUTH = [['landform','Landform'],['water','Water'],['vegetation','Vegetation'],['wildlife','Wildlife that may appear'],['colours','Real colours'],['climate','Climate / light'],['setting','Scale and setting'],['mustNot','Things that must NOT appear'],['signature','Cover: most recognisable feature']];
 const reelReady = (pack) => Boolean(pack.reelVideo && pack.storybook?.truthApproved && pack.storybook?.coverPic);
 
+const RUNNING = new Set(), OPEN = new Set();
+// While a reel is being made in the background, refresh every 10s (not while you're typing in the page).
+setInterval(() => {
+  if (!RUNNING.size || document.hidden) return;
+  if (document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName)) return;
+  RUNNING.clear(); load();
+}, 10000);
+
 function reelBox(box, loc, pack) {
   const st = pack.storybook || {}, t = st.truth;
   const pics = [...(st.pics || []).map((p, i) => p && ({ ...p, name: `Scene ${i + 1}` })).filter(Boolean), ...(st.coverPic ? [{ ...st.coverPic, name: 'Cover' }] : [])];
   const failing = pics.filter((p) => !p.pass).length;
   let html = '';
+  const job = st.job || {}, running = job.running && Date.now() - job.at < 6 * 60e3;
+  const STEP = { truth: 'researching the place', images: 'drawing and checking the pictures', video: 'making the video' };
+  const upToDate = pack.reelVideo && st.truth && st.picsAt && pack.reelVideo.made >= st.picsAt && (st.pics || []).every(Boolean) && st.coverPic;
+  html += running
+    ? `<div class="warn" style="background:#e8f6fa;color:#1a4a78">Working on it: ${STEP[job.step] || job.step}… You can leave this page — it keeps going.</div>`
+    : `${job.error ? `<div class="warn">Stopped while ${esc(job.error)}. Tap the button to carry on.</div>` : ''}
+       <div class="row"><button data-auto>${!pack.reelVideo ? 'Make reel' : upToDate ? 'Remake reel' : 'Update reel'}</button>
+       <span class="muted" style="align-self:center;font-size:.8rem">${upToDate ? 'Up to date' : pack.reelVideo ? 'Pictures or place changed since — tap to update the video' : 'Researches the place, draws and checks the pictures, makes the video (about 5 min)'}</span></div>`;
+  if (running) RUNNING.add(loc.id);
   if (pack.reelVideo) html += `<video class="reel" src="${esc(pack.reelVideo.url)}" poster="${esc(pack.reelVideo.cover)}" controls playsinline preload="none"></video>
     <div class="muted">${pack.reelVideo.seconds}s · ${pack.reelVideo.fps || 24} fps${(pack.reelVideo.notes || []).length ? ` · ${esc(pack.reelVideo.notes.join('; '))}` : ''}</div>
-    ${reelReady(pack) ? '' : '<div class="warn">Made before the place check — check the place below and remake it before it goes out.</div>'}`;
+    ${reelReady(pack) ? '' : '<div class="warn">Made before the place check — tap Update reel before it goes out.</div>'}`;
+  html += `<details style="margin-top:10px" ${OPEN.has(loc.id) ? 'open' : ''} data-fix><summary style="cursor:pointer;color:var(--ocean);font-weight:600;font-size:.88rem">Something looks off? Check the place, add your photos, redraw</summary>`;
   html += `<div class="label">1 · Place Truth Sheet</div>`;
   if (!t) html += `<div class="muted">Researches the real place (parks and tourism pages) so the pictures can't invent snow, water or the wrong trees.</div><div class="row"><button data-step="truth">Check the place</button></div>`;
   else {
@@ -221,7 +239,10 @@ function reelBox(box, loc, pack) {
   } else if (st.truthApproved) {
     html += `<div class="row"><button data-approve>Plan the scenes</button></div>`;
   }
+  html += '</details>';
   box.innerHTML = html;
+  box.querySelector('[data-fix]').addEventListener('toggle', (e) => { e.target.open ? OPEN.add(loc.id) : OPEN.delete(loc.id); });
+  box.querySelector('[data-auto]')?.addEventListener('click', (e) => reelCall(e.target, { locId: loc.id, step: 'auto' }, 'Starting…'));
   const truthEdits = () => Object.fromEntries([...box.querySelectorAll('[data-t]')].map((x) => [x.dataset.t, x.value]));
   box.querySelector('[data-approve]')?.addEventListener('click', (e) => reelCall(e.target, { locId: loc.id, step: 'approve', truth: truthEdits(), withText: box.querySelector('[data-withtext]').checked }, 'Saving…'));
   box.querySelectorAll('[data-photo]').forEach((inp) => inp.addEventListener('change', async () => {
@@ -241,6 +262,8 @@ function reelBox(box, loc, pack) {
     if (d.all && !confirm('Draw all new pictures for this reel?')) return;
     if (d.accept && !confirm('Use pictures that failed the place check?')) return;
     if (d.step === 'truth' && d.fresh && !confirm('Research the place again? Your corrections and the pictures will be replaced.')) return;
+    // Drawing and the video run in the background (via Make reel), so leaving the page doesn't stop them.
+    if ((d.step === 'images' && !d.all) || d.step === 'video') return reelCall(b, { locId: loc.id, step: 'auto' }, 'Starting…');
     reelCall(b, { locId: loc.id, step: d.step, fresh: Boolean(d.fresh), redrawAll: Boolean(d.all), accept: Boolean(d.accept) },
       { truth: 'Researching the place… (about a minute)', images: 'Drawing and checking… (1–3 min)', video: 'Making the video… (about 2 min)' }[d.step]);
   }));
@@ -264,7 +287,7 @@ async function reelCall(btn, body, busy) {
     const r = await api('/api/reel', { method: 'POST', body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || r.status);
-    toast({ truth: 'Truth sheet ready — please check it', approve: 'Saved', photo: 'Photo removed', images: 'Pictures done', video: 'Reel made' }[body.step]); load();
+    toast({ auto: 'Started — it carries on if you leave', truth: 'Truth sheet ready — please check it', approve: 'Saved', photo: 'Photo removed', images: 'Pictures done', video: 'Reel made' }[body.step]); load();
   } catch (e) { toast(e.message); btn.textContent = was; btn.disabled = false; }
 }
 
@@ -323,7 +346,7 @@ async function loadMuse() {
   box.innerHTML = posts.length ? `
     <h2>Hand to Muse</h2>
     <div class="muted">${posts.length} post${posts.length > 1 ? 's' : ''} still to go up, ${nice(posts[0].date)} to ${nice(posts.at(-1).date)} — ${files.length} files.</div>
-    ${missing.length ? `<div class="warn">${missing.length} reel${missing.length > 1 ? 's' : ''} not through the place check yet (${esc(missing.map((p) => p.location.name).join(', '))}). Check each one on its card below: research → you approve the sheet → pictures → video. <button data-missing>Research them all</button></div>` : ''}
+    ${missing.length ? `<div class="warn">${missing.length} reel${missing.length > 1 ? 's' : ''} not made with the place check yet (${esc(missing.map((p) => p.location.name).join(', '))}). <button data-missing>Make ${missing.length > 1 ? 'them all' : 'it'}</button> <span>runs in the background, about 5 min each</span></div>` : ''}
     <ol>
       <li><button data-save>Save all files</button> <span class="muted">every image and video, in posting order</span></li>
       <li><button data-share>Share captions file</button> <button class="ghost" data-copymd>Copy as text</button> <span class="muted">captions, which files make each post, and what to do</span></li>
@@ -336,14 +359,12 @@ async function loadMuse() {
   box.querySelector('[data-handed]')?.addEventListener('click', async () => { await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'muse', until }) }); load(); });
   box.querySelector('[data-undo]')?.addEventListener('click', async () => { await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'muse', until, undo: true }) }); load(); });
   box.querySelector('[data-missing]')?.addEventListener('click', async (e) => {
-    const b = e.target; b.disabled = true;
-    const todo = missing.filter((p) => !p.pack?.storybook?.truth);
-    for (const [i, p] of todo.entries()) {
-      b.textContent = `Researching ${i + 1} of ${todo.length}…`;
-      const r = await api('/api/reel', { method: 'POST', body: JSON.stringify({ locId: p.locId, step: 'truth' }) });
+    const b = e.target; b.disabled = true; b.textContent = 'Starting…';
+    for (const p of missing) {
+      const r = await api('/api/reel', { method: 'POST', body: JSON.stringify({ locId: p.locId, step: 'auto' }) });
       if (!r.ok) toast(`${p.location.name}: ${(await r.json().catch(() => ({}))).error || r.status}`);
     }
-    toast('Truth sheets ready — check each one'); load();
+    toast('Started — they carry on in the background'); load();
   });
 }
 

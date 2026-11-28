@@ -24,7 +24,12 @@ export default async function handler(req, res) {
   // Vercel cron (Sunday 7pm Queensland): sends "Authorization: Bearer <CRON_SECRET>".
   const secret = process.env.CRON_SECRET;
   if (secret && req.headers.authorization === `Bearer ${secret}`) {
-    return res.json(await planWeek(redis, addDays(mondayOf(), 7)));
+    const out = await planWeek(redis, addDays(mondayOf(), 7));
+    // Then start next week's reels in the background (research → pictures → video), ready to check on /content.
+    for (const r of out.results || []) {
+      if (r.ok && r.format === 'reel') await fetch(`${process.env.APP_URL || `https://${req.headers.host}`}/api/reel`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.ADMIN_API_KEY }, body: JSON.stringify({ locId: r.locId, step: 'auto' }) }).catch(() => {});
+    }
+    return res.json(out);
   }
   if (action === 'cron') return res.status(401).json({ error: 'Unauthorized' });
 
