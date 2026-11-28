@@ -245,13 +245,15 @@ export async function makeReel(loc, pack, save, voiceCfg) {
   }
 
   // Sound bed (optional: skipped if the key can't make sound effects).
-  if (st.ambience && st.sfx === undefined) {
+  if (st.ambience && !st.sfx) {
     try {
       const secs = (st.words.at(-1)?.end || 20) + LEAD + TAIL + END_CARD;
       st.sfx = await keep(`${base}/ambience.mp3`, await ambience(st.ambience, secs), 'audio/mpeg');
-    } catch (e) { st.sfx = null; notes.push(`No ambient sound: ${e.message}`); }
+      st.sfxError = null;
+    } catch (e) { st.sfx = null; st.sfxError = e.message; }
     await save({ storybook: st });
   }
+  if (!st.sfx && st.sfxError) notes.push(`No background sound: ${/permission/i.test(st.sfxError) ? 'turn on Sound Effects for the ElevenLabs API key' : st.sfxError}`);
 
   const [scenes, audio, sfx] = await Promise.all([
     Promise.all(st.images.map(fetchBytes)), fetchBytes(st.narration), st.sfx ? fetchBytes(st.sfx) : null,
