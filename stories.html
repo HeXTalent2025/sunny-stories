@@ -833,6 +833,8 @@ function sToggle(idx) {
   }
 }
 
+function ssB64Url(b64){const s=atob(b64);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return URL.createObjectURL(new Blob([u],{type:'audio/mpeg'}));}
+
 async function sPlay(idx) {
   if(window.ssTrack) ssTrack('ViewContent',{});
   if (sCache[idx]) { sStartFromUrl(idx, sCache[idx]); return; }
@@ -856,11 +858,8 @@ async function sPlay(idx) {
     const data = await res.json();
     if (data.error) throw new Error(data.error);
 
-    const bytes = atob(data.audioBase64);
-    const buf = new Uint8Array(bytes.length);
-    for (let i = 0; i < bytes.length; i++) buf[i] = bytes.charCodeAt(i);
-    const blob = new Blob([buf], { type: data.mimeType });
-    sCache[idx] = URL.createObjectURL(blob);
+    const blobUrl = data.audioUrl || ssB64Url(data.audioBase64); // long stories come back as a file URL
+    sCache[idx] = blobUrl;
 
     sStartFromUrl(idx, sCache[idx]);
   } catch (e) {

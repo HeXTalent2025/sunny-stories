@@ -684,6 +684,8 @@
   const audioCache = {};
   const GAUDIO = { playing: false, el: null, hasAudio: false };
 
+function ssB64Url(b64){const s=atob(b64);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return URL.createObjectURL(new Blob([u],{type:'audio/mpeg'}));}
+
   async function openGift() {
     if (!token && !subToken) { showError(); return; }
     document.getElementById('cover').style.display = 'none';
@@ -758,7 +760,7 @@
       gSetStatus('Tap ▶ to listen to this story', '');
     } else {
       if (dlBtn) dlBtn.style.display = 'none';
-      gSetStatus('Loading narration…', 'loading');
+      gSetStatus('Preparing narration… (the first listen takes up to a minute)', 'loading');
       gPrefetchNarration(i);
     }
     window.scrollTo(0, 0);
@@ -912,11 +914,8 @@
       });
       const data = await res.json();
       if (data.error) throw new Error(data.error);
-      const bytes = atob(data.audioBase64);
-      const buf = new Uint8Array(bytes.length);
-      for (let i = 0; i < bytes.length; i++) buf[i] = bytes.charCodeAt(i);
-      const blob = new Blob([buf], { type: data.mimeType });
-      audioCache[storyIdx] = URL.createObjectURL(blob);
+      const blobUrl = data.audioUrl || ssB64Url(data.audioBase64); // long stories come back as a file URL
+      audioCache[storyIdx] = blobUrl;
       gMarkStoryCached(storyIdx);
       if (currentStoryIdx === storyIdx && !GAUDIO.playing) {
         gSetStatus('Tap ▶ to listen to this story', '');
@@ -935,7 +934,7 @@
     const s = stories[storyIdx];
     if (!s) return;
     if (audioCache[storyIdx]) { gStartAudioFromUrl(audioCache[storyIdx]); return; }
-    gSetStatus('Loading narration…', 'loading');
+    gSetStatus('Preparing narration… (the first listen takes up to a minute)', 'loading');
     gUpdateBtn();
     try {
       const fullText = s.pages ? s.pages.join('\n\n') : (s.text || '');
@@ -946,11 +945,8 @@
       });
       const data = await res.json();
       if (data.error) throw new Error(data.error);
-      const bytes = atob(data.audioBase64);
-      const buf = new Uint8Array(bytes.length);
-      for (let i = 0; i < bytes.length; i++) buf[i] = bytes.charCodeAt(i);
-      const blob = new Blob([buf], { type: data.mimeType });
-      audioCache[storyIdx] = URL.createObjectURL(blob);
+      const blobUrl = data.audioUrl || ssB64Url(data.audioBase64); // long stories come back as a file URL
+      audioCache[storyIdx] = blobUrl;
       gMarkStoryCached(storyIdx);
       const dlBtn = document.getElementById('gDlBtn');
       if (dlBtn) dlBtn.style.display = 'block';

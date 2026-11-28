@@ -11,7 +11,9 @@
 import crypto from 'node:crypto';
 import { Redis } from '@upstash/redis';
 import { verifySession, underLimit, isAdmin } from './_guard.js';
-import { getConfig, cachePrefix, synthesize } from './_voice.js';
+import { put } from '@vercel/blob';
+import { randomUUID } from 'node:crypto';
+import { getConfig, cachePrefix, synthesizeLong } from './_voice.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
 // Who may narrate what. Narration costs ElevenLabs credit, so the text must be one we can vouch for:
@@ -56,7 +58,12 @@ async function resolveText(req) {
   return null;
 }
 
-export const config = { maxDuration: 120 };
+export const config = { maxDuration: 300 };
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Narration files live in Blob storage but are served from our own domain (/audio/… is rewritten to it in
+// vercel.json), so the player, the download button and the zip all work without cross-site restrictions.
+const ownUrl = (u) => { const m = /\/narration\/(.+)$/.exec(u || ''); return m ? `/audio/${m[1]}` : u; };
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', process.env.APP_URL || 'https://sunnystories.co');
@@ -81,6 +88,7 @@ export default async function handler(req, res) {
           // Legacy format — audio only, no alignment
           return res.status(200).json({ audioBase64: cached, mimeType: 'audio/mpeg', cached: true });
         }
+        if (cached.url) return res.status(200).json({ audioUrl: ownUrl(cached.url), mimeType: 'audio/mpeg', cached: true, durationSeconds: cached.durationSeconds, wordAlignment: cached.wordAlignment });
         return res.status(200).json({
           audioBase64: cached.audio, mimeType: 'audio/mpeg', cached: true,
           durationSeconds: cached.durationSeconds, wordAlignment: cached.wordAlignment,
@@ -95,19 +103,29 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Narration service not configured' });
   }
 
-  try {
-    const { audioBase64, wordAlignment, durationSeconds } = await synthesize(text, cfg);
-
-    // Persist to Redis — 1 year TTL
-    if (cacheKey) {
-      redis.set(cacheKey, { audio: audioBase64, wordAlignment, durationSeconds }, { ex: 31536000 }).catch(e =>
-        console.error('Redis cache write error (non-fatal):', e)
-      );
+  // One narration per story at a time: if the player asks again while it's being made, wait for that one.
+  const lockKey = cacheKey && `lock_${cacheKey}`;
+  if (lockKey && !(await redis.set(lockKey, 1, { nx: true, ex: 240 }))) {
+    for (let i = 0; i < 110; i++) {
+      await sleep(2000);
+      const c = await redis.get(cacheKey).catch(() => null);
+      if (c?.url) return res.status(200).json({ audioUrl: ownUrl(c.url), mimeType: 'audio/mpeg', durationSeconds: c.durationSeconds, wordAlignment: c.wordAlignment });
+      if (!(await redis.get(lockKey))) break; // the other attempt failed; make it here
     }
+  }
 
-    return res.status(200).json({ audioBase64, mimeType: 'audio/mpeg', durationSeconds, wordAlignment });
+  try {
+    // Voiced in pieces at the same time (a whole story in one call could outlast the function), then kept as a file:
+    // a long story's audio is too big to send back inside the response.
+    const { audio, wordAlignment, durationSeconds } = await synthesizeLong(text, cfg);
+    const name = cacheKey ? `${cacheKey}-${Date.now()}` : `uncached-${randomUUID()}`;
+    const blob = await put(`narration/${name}.mp3`, audio, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: true });
+    if (cacheKey) await redis.set(cacheKey, { url: blob.url, wordAlignment, durationSeconds }, { ex: 31536000 }).catch((e) => console.error('Redis cache write error (non-fatal):', e));
+    return res.status(200).json({ audioUrl: ownUrl(blob.url), mimeType: 'audio/mpeg', durationSeconds, wordAlignment });
   } catch (e) {
-    console.error('Narration error:', e);
+    console.error('Narration error:', e.status || '', e.message);
     return res.status(500).json({ error: 'Could not generate narration — please try again' });
+  } finally {
+    if (lockKey) await redis.del(lockKey).catch(() => {});
   }
 }

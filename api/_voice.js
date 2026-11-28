@@ -85,3 +85,57 @@ export async function synthesize(text, cfg) {
   const durationSeconds = last ? Math.ceil(last.end) + 0.3 : Math.round(Buffer.from(audioBase64, 'base64').length / (kbps * 125));
   return { audioBase64, wordAlignment, durationSeconds, format };
 }
+
+/** Splits a story at paragraph (then sentence) breaks into pieces of about `max` characters. */
+export function splitForNarration(text, max = 1400) {
+  const parts = [];
+  let cur = '';
+  const push = () => { if (cur.trim()) parts.push(cur.trim()); cur = ''; };
+  for (const para of String(text).split(/\n\s*\n/)) {
+    const pieces = para.length > max ? para.match(/[^.!?…]+[.!?…]+["'”’)]*\s*|[^.!?…]+$/g) || [para] : [para];
+    for (const p of pieces) {
+      if (cur && cur.length + p.length + 2 > max) push();
+      cur += (cur ? (pieces.length > 1 && !cur.endsWith('\n\n') ? ' ' : '\n\n') : '') + p.trim();
+    }
+    cur += '\n\n';
+  }
+  push();
+  return parts;
+}
+
+/**
+ * Narrates a whole story fast: the pieces are voiced at the same time (not one long call that can outlast the
+ * function), with the neighbouring text passed along so the voice flows across the joins, then joined into one MP3.
+ * Returns { audio: Buffer, wordAlignment, durationSeconds }.
+ */
+export async function synthesizeLong(text, cfg) {
+  const parts = splitForNarration(text);
+  const stitch = !/v3/.test(cfg.model); // request stitching isn't available on v3 models
+  const one = async (part, i) => {
+    const extra = stitch ? { previous_text: parts[i - 1]?.slice(-400) || undefined, next_text: parts[i + 1]?.slice(0, 400) || undefined } : {};
+    const body = JSON.stringify({ text: part, model_id: cfg.model, voice_settings: voiceSettings(cfg.model), ...extra });
+    let format = cfg.format, data;
+    try { data = await eleven(`/v1/text-to-speech/${cfg.voiceId}/with-timestamps?output_format=${format}`, { method: 'POST', body }); }
+    catch (e) {
+      if (format === 'mp3_44100_128' || ![400, 401, 403].includes(e.status)) throw e;
+      format = 'mp3_44100_128';
+      data = await eleven(`/v1/text-to-speech/${cfg.voiceId}/with-timestamps?output_format=${format}`, { method: 'POST', body });
+    }
+    const audio = Buffer.from(data.audio_base64, 'base64');
+    const kbps = Number(format.split('_')[2]) || 128;
+    return { audio, words: data.alignment ? charsToWordAlignment(data.alignment) : [], seconds: audio.length / (kbps * 125) };
+  };
+  // At most 4 at once (well inside the Pro plan's concurrency).
+  const out = new Array(parts.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(4, parts.length) }, async () => {
+    while (next < parts.length) { const i = next++; out[i] = await one(parts[i], i); }
+  }));
+  let offset = 0;
+  const wordAlignment = [];
+  for (const o of out) {
+    for (const w of o.words) wordAlignment.push({ word: w.word, start: w.start + offset, end: w.end + offset });
+    offset += o.seconds;
+  }
+  return { audio: Buffer.concat(out.map((o) => o.audio)), wordAlignment, durationSeconds: Math.ceil(offset) };
+}

@@ -9,6 +9,7 @@ const FUNNEL = ['ViewContent', 'Lead', 'InitiateCheckout', 'Purchase', 'Subscrib
 
 export default async function handler(req, res) {
   if (!adminFromBasic(req)) return res.status(401).json({ error: 'Sign in' });
+  if (req.method === 'POST') return orders(req, res);
   const days = Math.min(Math.max(parseInt(req.query.days, 10) || 7, 1), 365);
 
   const today = Date.parse(qldDay());
@@ -48,4 +49,55 @@ export default async function handler(req, res) {
     pages: pick('path:').slice(0, 15),
     daily: dates.map((d, i) => ({ date: d, visitors: dailyVisitors[i] || 0, views: Number(hashes[i].views || 0) })),
   });
+}
+
+// Test orders: POST { action: 'orders', q } lists saved orders (stories_{token}) whose stories mention q;
+// POST { action: 'delete-order', token, day } removes one (stories, narration audio cache) and takes its sale
+// out of that day's Lookout totals. The card payment itself is refunded in Stripe, not here.
+async function orders(req, res) {
+  const b = req.body || {};
+  if (b.action === 'orders') {
+    const q = String(b.q || '').toLowerCase();
+    const found = [];
+    let cursor = 0;
+    do {
+      const [next, keys] = await redis.scan(cursor, { match: 'stories_*', count: 500 });
+      cursor = Number(next);
+      for (const key of keys) {
+        const d = await redis.get(key);
+        const stories = d?.stories || [];
+        const blob = JSON.stringify(stories.map((x) => [x.hero, x.title, x.location || x.place])).toLowerCase();
+        if (!q || blob.includes(q)) found.push({ token: key.slice(8), createdAt: d?.createdAt, email: d?.email ? d.email.replace(/^(.).*(@.*)$/, '$1…$2') : null, count: stories.length, first: stories[0] && { hero: stories[0].hero, title: stories[0].title } });
+      }
+    } while (cursor && found.length < 50);
+    return res.json({ orders: found });
+  }
+  if (b.action === 'delete-order') {
+    const token = String(b.token || '');
+    if (!/^[\w-]{8,}$/.test(token)) return res.status(400).json({ error: 'token?' });
+    const removed = [];
+    if (await redis.del(`stories_${token}`)) removed.push(`stories_${token}`);
+    let cursor = 0;
+    do {
+      const [next, keys] = await redis.scan(cursor, { match: `narration_*${token}_*`, count: 500 });
+      cursor = Number(next);
+      for (const k of keys) { await redis.del(k); removed.push(k); }
+    } while (cursor);
+    if (b.day) { // take the sale out of Lookout
+      const key = `stats_${b.day}`;
+      const h = (await redis.hgetall(key)) || {};
+      const plan = b.plan || 'single';
+      const cents = { single: 299, bundle: 2500, subscription: 999 }[plan] || 0;
+      const src = Object.keys(h).find((k) => k.startsWith('ev:Purchase|src:') && Number(h[k]) > 0)?.split('|src:')[1];
+      const p = redis.pipeline();
+      if (Number(h['ev:Purchase']) > 0) p.hincrby(key, 'ev:Purchase', -1);
+      if (src) { p.hincrby(key, `ev:Purchase|src:${src}`, -1); if (Number(h[`rev|src:${src}`]) >= cents) p.hincrby(key, `rev|src:${src}`, -cents); }
+      if (Number(h.rev) >= cents) p.hincrby(key, 'rev', -cents);
+      if (Number(h[`plan:Purchase:${plan}`]) > 0) p.hincrby(key, `plan:Purchase:${plan}`, -1);
+      await p.exec();
+      removed.push(`${key}: 1 ${plan} sale`);
+    }
+    return res.json({ removed });
+  }
+  return res.status(400).json({ error: 'Unknown action' });
 }

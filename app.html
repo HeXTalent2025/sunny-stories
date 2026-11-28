@@ -1779,6 +1779,8 @@ async function runGeneration(){
     }
   }
 }
+function ssB64Url(b64){const s=atob(b64);const u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return URL.createObjectURL(new Blob([u],{type:'audio/mpeg'}));}
+
 async function retryGeneration(){
   document.getElementById('genError').style.display = 'none';
   await runGeneration();
@@ -1987,7 +1989,7 @@ function openStory(idx){
     audioSetStatus('Tap ▶ to listen to this story','');
     if(dlBtn)dlBtn.style.display='block';
   } else {
-    audioSetStatus('Loading narration…','loading');
+    audioSetStatus('Preparing narration… (the first listen takes up to a minute)','loading');
     if(dlBtn)dlBtn.style.display='none';
     prefetchNarration(idx);
   }
@@ -2172,11 +2174,8 @@ async function prefetchNarration(storyIdx){
     });
     const data=await res.json();
     if(data.error)throw new Error(data.error);
-    const bytes=atob(data.audioBase64);
-    const buf=new Uint8Array(bytes.length);
-    for(let i=0;i<bytes.length;i++)buf[i]=bytes.charCodeAt(i);
-    const blob=new Blob([buf],{type:data.mimeType});
-    const url=URL.createObjectURL(blob);
+    const blobUrl=data.audioUrl||ssB64Url(data.audioBase64); // long stories come back as a file URL
+    const url=blobUrl;
     ST.audioCache[storyIdx]=url;
     if(data.durationSeconds) ST.audioDuration[storyIdx]=data.durationSeconds;
     if(data.wordAlignment) ST.audioAlignment[storyIdx]=data.wordAlignment;
@@ -2249,14 +2248,15 @@ async function downloadAllMp3s(){
         });
         const data = await res.json();
         if(data.error) throw new Error(data.error);
-        // Decode base64 → ArrayBuffer
-        const bytes = atob(data.audioBase64);
-        const buf = new Uint8Array(bytes.length);
-        for(let j=0;j<bytes.length;j++) buf[j]=bytes.charCodeAt(j);
-        arrayBuf = buf.buffer;
-        // Populate cache so player works instantly too
-        const blob = new Blob([buf],{type:'audio/mpeg'});
-        ST.audioCache[i] = URL.createObjectURL(blob);
+        // Long stories come back as a file URL; older cached ones inline
+        if(data.audioUrl){ arrayBuf = await (await fetch(data.audioUrl)).arrayBuffer(); ST.audioCache[i] = data.audioUrl; }
+        else {
+          const bytes = atob(data.audioBase64);
+          const buf = new Uint8Array(bytes.length);
+          for(let j=0;j<bytes.length;j++) buf[j]=bytes.charCodeAt(j);
+          arrayBuf = buf.buffer;
+          ST.audioCache[i] = ssB64Url(data.audioBase64);
+        }
         markStoryCached(i);
       }
       zip.file(`${String(i+1).padStart(2,'0')}-${slug}.mp3`, arrayBuf);
@@ -2315,7 +2315,7 @@ async function playFullStory(){
   if(!ST.narrateRetry)ST.narrateRetry={};
   const retries=ST.narrateRetry[storyIdx]||0;
 
-  audioSetStatus('Loading narration…','loading');
+  audioSetStatus('Preparing narration… (the first listen takes up to a minute)','loading');
   updatePlayBtn();
 
   try{
@@ -2327,11 +2327,8 @@ async function playFullStory(){
     });
     const data=await res.json();
     if(data.error)throw new Error(data.error);
-    const bytes=atob(data.audioBase64);
-    const buf=new Uint8Array(bytes.length);
-    for(let i=0;i<bytes.length;i++)buf[i]=bytes.charCodeAt(i);
-    const blob=new Blob([buf],{type:data.mimeType});
-    const url=URL.createObjectURL(blob);
+    const blobUrl=data.audioUrl||ssB64Url(data.audioBase64); // long stories come back as a file URL
+    const url=blobUrl;
     ST.audioCache[storyIdx]=url;
     if(data.durationSeconds) ST.audioDuration[storyIdx]=data.durationSeconds;
     if(data.wordAlignment) ST.audioAlignment[storyIdx]=data.wordAlignment;

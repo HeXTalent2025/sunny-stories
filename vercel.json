@@ -4,7 +4,7 @@
       "maxDuration": 120
     },
     "api/narrate.js": {
-      "maxDuration": 60
+      "maxDuration": 300
     },
     "api/cron-weekly.js": {
       "maxDuration": 300
@@ -35,6 +35,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/audio/:path*",
+      "destination": "https://tjd5m5ojj6a2txyd.public.blob.vercel-storage.com/narration/:path*"
+    },
     {
       "source": "/api/generate",
       "destination": "/api/generate.js"
