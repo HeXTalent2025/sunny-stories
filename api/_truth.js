@@ -86,11 +86,15 @@ Return JSON only:
 {
   "scenes": ["3 or 4 illustration prompts in the order the excerpt unfolds. Each is one wide scene of this real place built from the truth sheet (landform, vegetation, colours, light), with — where it fits — a small child seen from behind or far away, never a close-up face. 30–50 words, concrete, no style words, nothing the sheet rules out, no text or signs."],
   "cover": "one prompt for the reel cover: the place's most recognisable feature (the sheet's signature view), no people, 30–45 words",
+  "shots": ["for each scene, in the same order, the real photo someone could take there to base the illustration on: where to stand and what to point at, under 20 words (e.g. 'Mt Beerwah and Coonowrin from the Mary Cairncross lookout, late afternoon')"],
+  "coverShot": "the same for the cover: the place's classic view, under 20 words",
   "ambience": "the place's real background sound in under 12 words"
 }` }] });
   const sb = lastJson(res.content);
   sb.scenes = (sb.scenes || []).filter(Boolean).slice(0, 4);
   if (sb.scenes.length < 3 || !sb.cover) throw new Error('Storyboard incomplete');
+  sb.shots = sb.scenes.map((_, i) => sb.shots?.[i] || '');
+  sb.coverShot = sb.coverShot || truth.signature || '';
   return sb;
 }
 

@@ -188,7 +188,7 @@ const reelReady = (pack) => Boolean(pack.reelVideo && pack.storybook?.truthAppro
 
 function reelBox(box, loc, pack) {
   const st = pack.storybook || {}, t = st.truth;
-  const pics = [...(st.pics || []).map((p, i) => ({ ...p, name: `Scene ${i + 1}` })), ...(st.coverPic ? [{ ...st.coverPic, name: 'Cover' }] : [])];
+  const pics = [...(st.pics || []).map((p, i) => p && ({ ...p, name: `Scene ${i + 1}` })).filter(Boolean), ...(st.coverPic ? [{ ...st.coverPic, name: 'Cover' }] : [])];
   const failing = pics.filter((p) => !p.pass).length;
   let html = '';
   if (pack.reelVideo) html += `<video class="reel" src="${esc(pack.reelVideo.url)}" poster="${esc(pack.reelVideo.cover)}" controls playsinline preload="none"></video>
@@ -204,16 +204,38 @@ function reelBox(box, loc, pack) {
       <label class="muted" style="display:block;margin-top:8px;font-size:.82rem"><input type="checkbox" data-withtext ${st.withText ? 'checked' : ''}/> Captions, end card and cover text in the video (off = no text in any frame)</label>
       <div class="row"><button data-approve>${st.truthApproved ? 'Save changes' : 'Looks right — approve'}</button><button class="ghost" data-step="truth" data-fresh="1">Research again</button></div>`;
   }
-  if (st.truthApproved) {
-    html += `<div class="label">2 · Pictures (each checked against the sheet)</div>`;
+  if (st.truthApproved && st.scenes) {
+    const slots = [...st.scenes.map((_, i) => ({ slot: i, name: `Scene ${i + 1}`, shot: st.shots?.[i], ref: st.refs?.[i] })), { slot: 'cover', name: 'Cover', shot: st.coverShot, ref: st.coverRef }];
+    html += `<div class="label">2 · Your photos (optional, makes them truer)</div>
+      <div class="muted" style="font-size:.82rem">Upload a photo for any scene and the picture is painted over the real view. Use your own photos (or ones you have the rights to). Leave a scene empty to have it drawn from the sheet.</div>
+      <div style="display:grid;gap:8px;margin-top:8px">${slots.map((x) => `<div style="display:flex;gap:10px;align-items:center;background:var(--soft);border-radius:10px;padding:8px">
+        ${x.ref ? `<img src="${esc(x.ref)}" style="width:54px;height:96px;object-fit:cover;border-radius:6px;flex-shrink:0"/>` : '<div style="width:54px;height:96px;border-radius:6px;border:1px dashed #9fc4d4;flex-shrink:0"></div>'}
+        <div style="flex:1;font-size:.82rem"><b>${x.name}</b> — look for: ${esc(x.shot || '—')}
+          <div class="row" style="margin-top:6px"><label class="ghost" style="cursor:pointer;font-size:.8rem;padding:6px 10px;border-radius:8px;border:1px solid var(--ocean);color:var(--ocean)">${x.ref ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" data-photo="${x.slot}" hidden/></label>${x.ref ? `<button class="ghost" data-photo-remove="${x.slot}" style="font-size:.8rem">Remove</button>` : ''}</div></div></div>`).join('')}</div>`;
+    html += `<div class="label">3 · Pictures (each checked against the sheet)</div>`;
     if (pics.length) html += `<div class="slides">${pics.map((p) => `<div style="flex-shrink:0;width:132px"><a href="${esc(p.url)}" target="_blank"><img src="${esc(p.url)}" style="cursor:zoom-in"/></a>
-      <div style="font-size:.75rem;margin-top:3px">${p.name} · ${p.pass ? '<span style="color:#2e7d32">passed</span>' : `<span style="color:#b3261e">failed</span>: ${esc((p.problems || []).join('; '))}`}${p.tries > 1 ? ` · drawn ${p.tries}×` : ''}</div></div>`).join('')}</div>`;
-    html += `<div class="row"><button ${pics.length ? 'class="ghost"' : ''} data-step="images">${!pics.length ? 'Draw the pictures (1–3 min)' : failing ? `Redraw the ${failing} that failed` : 'Redraw failed'}</button>${pics.length ? '<button class="ghost" data-step="images" data-all="1">New pictures</button>' : ''}</div>`;
-    if (pics.length) html += `<div class="label">3 · Video</div><div class="row"><button data-step="video">${pack.reelVideo ? 'Remake the video' : 'Make the video (about 2 min)'}</button>${failing ? '<button class="ghost" data-step="video" data-accept="1">Use anyway</button>' : ''}</div>`;
+      <div style="font-size:.75rem;margin-top:3px">${p.name}${p.fromPhoto ? ' · from your photo' : ''} · ${p.pass ? '<span style="color:#2e7d32">passed</span>' : `<span style="color:#b3261e">failed</span>: ${esc((p.problems || []).join('; '))}`}${p.tries > 1 ? ` · drawn ${p.tries}×` : ''}</div></div>`).join('')}</div>`;
+    const todo = st.scenes.length + 1 - pics.filter((p) => p.pass).length;
+    html += `<div class="row"><button ${pics.length && !todo ? 'class="ghost"' : ''} data-step="images">${!pics.length ? 'Draw the pictures (1–3 min)' : todo ? `Draw the ${todo} still needed` : 'All drawn'}</button>${pics.length ? '<button class="ghost" data-step="images" data-all="1">New pictures</button>' : ''}</div>`;
+    if (pics.length) html += `<div class="label">4 · Video</div><div class="row"><button data-step="video">${pack.reelVideo ? 'Remake the video' : 'Make the video (about 2 min)'}</button>${failing ? '<button class="ghost" data-step="video" data-accept="1">Use anyway</button>' : ''}</div>`;
+  } else if (st.truthApproved) {
+    html += `<div class="row"><button data-approve>Plan the scenes</button></div>`;
   }
   box.innerHTML = html;
   const truthEdits = () => Object.fromEntries([...box.querySelectorAll('[data-t]')].map((x) => [x.dataset.t, x.value]));
   box.querySelector('[data-approve]')?.addEventListener('click', (e) => reelCall(e.target, { locId: loc.id, step: 'approve', truth: truthEdits(), withText: box.querySelector('[data-withtext]').checked }, 'Saving…'));
+  box.querySelectorAll('[data-photo]').forEach((inp) => inp.addEventListener('change', async () => {
+    const f = inp.files[0]; if (!f) return;
+    const lab = inp.parentElement; lab.firstChild.textContent = 'Uploading…';
+    try {
+      const data = await portraitJpeg(f);
+      const r = await api('/api/reel', { method: 'POST', body: JSON.stringify({ locId: loc.id, step: 'photo', slot: inp.dataset.photo, data }) });
+      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || r.status);
+      toast('Photo added'); load();
+    } catch (e) { toast(e.message); lab.firstChild.textContent = 'Add photo'; }
+  }));
+  box.querySelectorAll('[data-photo-remove]').forEach((b) => b.addEventListener('click', () =>
+    reelCall(b, { locId: loc.id, step: 'photo', slot: b.dataset.photoRemove, remove: true }, 'Removing…')));
   box.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
     const d = b.dataset;
     if (d.all && !confirm('Draw all new pictures for this reel?')) return;
@@ -224,13 +246,25 @@ function reelBox(box, loc, pack) {
   }));
 }
 
+// A phone photo → a 1088×1920 (9:16) JPEG, centre-cropped, small enough to upload quickly.
+async function portraitJpeg(file) {
+  const img = new Image(); const url = URL.createObjectURL(file);
+  await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('Could not read that photo (try a JPEG)')); img.src = url; });
+  const W = 1088, H = 1920, s = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const w = img.naturalWidth * s, h = img.naturalHeight * s;
+  c.getContext('2d').drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+  URL.revokeObjectURL(url);
+  return c.toDataURL('image/jpeg', 0.86);
+}
+
 async function reelCall(btn, body, busy) {
   btn.disabled = true; const was = btn.textContent; btn.textContent = busy;
   try {
     const r = await api('/api/reel', { method: 'POST', body: JSON.stringify(body) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || r.status);
-    toast({ truth: 'Truth sheet ready — please check it', approve: 'Saved', images: 'Pictures done', video: 'Reel made' }[body.step]); load();
+    toast({ truth: 'Truth sheet ready — please check it', approve: 'Saved', photo: 'Photo removed', images: 'Pictures done', video: 'Reel made' }[body.step]); load();
   } catch (e) { toast(e.message); btn.textContent = was; btn.disabled = false; }
 }
 

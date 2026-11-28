@@ -3,14 +3,15 @@
 //   truth   { fresh }                 research the real place → Place Truth Sheet
 //   approve { truth?, withText? }     Jeff's corrections (optional) + approval
 //   images  { redrawAll, freshStoryboard }  scenes + cover from the sheet, each checked and redrawn if wrong
+//   photo   { slot: 0-3 | 'cover', data: base64 JPEG 1088×1920 } or { slot, remove: true }  Jeff's reference photo for a scene
 //   video   { accept }                narration, sound, MP4 and cover (accept: use pictures that failed the check)
 
 import ffmpegStatic from 'ffmpeg-static';
 import { Redis } from '@upstash/redis';
 import { adminFromBasic } from './_guard.js';
 import { byId } from './_content.js';
-import { reelStep } from './_reel.js';
-import { TRUTH_FIELDS } from './_truth.js';
+import { reelStep, keepBlob, slugOf } from './_reel.js';
+import { TRUTH_FIELDS, storyboardFromTruth } from './_truth.js';
 import { getConfig } from './_voice.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
@@ -42,11 +43,33 @@ export default async function handler(req, res) {
       for (const [k] of TRUTH_FIELDS) {
         if (typeof b.truth[k] === 'string' && b.truth[k].trim() !== (st.truth[k] || '')) { st.truth[k] = b.truth[k].trim().slice(0, 1200); changed = true; }
       }
-      if (changed) { st.truth.edited = Date.now(); st.scenes = null; st.pics = null; st.coverPic = null; } // corrected sheet → pictures start again
+      if (changed) { st.truth.edited = Date.now(); st.scenes = null; st.pics = null; st.coverPic = null; st.refs = []; st.coverRef = null; } // corrected sheet → pictures start again
     }
     if (typeof b.withText === 'boolean') st.withText = b.withText;
     st.truthApproved = b.approved !== false;
     st.truthApprovedAt = st.truthApproved ? Date.now() : null;
+    // Plan the scenes now, so the photos to look for can be shown before anything is drawn.
+    if (st.truthApproved && !st.scenes) {
+      try { Object.assign(st, await storyboardFromTruth(loc, pack, st.truth)); st.pics = []; st.coverPic = null; st.refs = []; st.coverRef = null; }
+      catch (e) { console.error('storyboard', e.message); }
+    }
+    await save({ storybook: st });
+    return res.json({ storybook: st });
+  }
+
+  if (step === 'photo') {
+    const st = pack.storybook || {};
+    if (!st.scenes) return res.status(400).json({ error: 'Approve the truth sheet first' });
+    const cover = b.slot === 'cover', i = Number(b.slot);
+    if (!cover && !(i >= 0 && i < st.scenes.length)) return res.status(400).json({ error: 'Which scene?' });
+    let url = null;
+    if (!b.remove) {
+      const bytes = Buffer.from(String(b.data || '').replace(/^data:image\/\w+;base64,/, ''), 'base64');
+      if (bytes.length < 5000 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return res.status(400).json({ error: 'That isn\'t a JPEG photo' });
+      if (bytes.length > 3e6) return res.status(400).json({ error: 'Photo too large' });
+      url = await keepBlob(`reels/${loc.id}-${slugOf(loc.name)}/ref-${cover ? 'cover' : i + 1}-${Date.now()}.jpg`, bytes, 'image/jpeg');
+    }
+    if (cover) { st.coverRef = url; st.coverPic = null; } else { st.refs = st.refs || []; st.refs[i] = url; if (st.pics) st.pics[i] = null; }
     await save({ storybook: st });
     return res.json({ storybook: st });
   }

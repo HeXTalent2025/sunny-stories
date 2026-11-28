@@ -80,11 +80,17 @@ export function captionLines(words, offset = 0) {
 }
 
 // ---------- outside services ----------
-export async function falImage(prompt) {
-  const r = await fetch('https://fal.run/fal-ai/flux/dev', {
+// With a reference photo (Jeff's own, uploaded on /content) the picture is painted over the real view: the shapes of
+// the land stay true and only the style changes. Strength ~0.8 keeps the layout; higher would drift from the photo.
+export const REF_STRENGTH = 0.8;
+export async function falImage(prompt, refUrl) {
+  const common = { prompt: `${prompt}. ${STYLE}`, guidance_scale: 3.5, num_images: 1, enable_safety_checker: true, output_format: 'jpeg' };
+  const r = await fetch(refUrl ? 'https://fal.run/fal-ai/flux/dev/image-to-image' : 'https://fal.run/fal-ai/flux/dev', {
     method: 'POST',
     headers: { Authorization: `Key ${process.env.FAL_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt: `${prompt}. ${STYLE}`, image_size: { width: 1088, height: 1920 }, num_inference_steps: 28, guidance_scale: 3.5, num_images: 1, enable_safety_checker: true, output_format: 'jpeg' }),
+    body: JSON.stringify(refUrl
+      ? { ...common, image_url: refUrl, strength: REF_STRENGTH, num_inference_steps: 40 }
+      : { ...common, image_size: { width: 1088, height: 1920 }, num_inference_steps: 28 }),
   });
   if (!r.ok) throw new Error(`fal ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const d = await r.json();
@@ -206,17 +212,17 @@ const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuff
 const IMG_TRIES = 3;
 
 /** Draws one picture, checks it against the truth sheet, redraws until it passes (or tries run out). */
-async function drawChecked(prompt, truth, path, prev) {
+async function drawChecked(prompt, truth, path, prev, ref) {
   const tries = [];
   for (let t = 0; t < IMG_TRIES; t++) {
     // The illustrator has no "don't" — naming a mistake ("no snow") tends to draw it — so a redraw just restates the place more firmly.
     const fix = tries.length ? ' Show only what is described, exactly as it really looks at this place.' : '';
-    const bytes = await falImage(`${prompt} ${placeAnchor(truth)}${fix}`);
+    const bytes = await falImage(`${prompt} ${placeAnchor(truth)}${fix}`, ref);
     const check = await checkImage(bytes, truth, prompt).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
     tries.push(check);
     if (check.pass || t === IMG_TRIES - 1) {
       const url = await keep(path.replace(/\.jpg$/, `-${Date.now()}.jpg`), bytes, 'image/jpeg');
-      return { url, pass: check.pass, problems: check.problems, tries: tries.length + (prev?.tries || 0) };
+      return { url, pass: check.pass, problems: check.problems, tries: tries.length + (prev?.tries || 0), fromPhoto: Boolean(ref) };
     }
   }
 }
@@ -228,6 +234,8 @@ async function drawChecked(prompt, truth, path, prev) {
  *   video  → narration, sound, MP4 (1080×1920, 30 fps, ~42–45s), cover
  * save(patch) stores progress on the pack; voiceCfg is the site's narration voice.
  */
+export { keep as keepBlob, slugOf };
+
 export async function reelStep(step, loc, pack, save, voiceCfg, opts = {}) {
   const base = `reels/${loc.id}-${slugOf(loc.name)}`;
   const st = pack.storybook || {};
@@ -236,7 +244,7 @@ export async function reelStep(step, loc, pack, save, voiceCfg, opts = {}) {
     const keepEdits = st.truth?.edited && !opts.fresh;
     if (!keepEdits) st.truth = await researchPlace(loc);
     st.truthApproved = false;
-    st.scenes = null; st.cover = null; st.pics = null; st.coverPic = null; // pictures follow the sheet, so they start again
+    st.scenes = null; st.cover = null; st.pics = null; st.coverPic = null; st.refs = []; st.coverRef = null; // pictures follow the sheet, so they start again
     await save({ storybook: st });
     return { storybook: st };
   }
@@ -245,14 +253,14 @@ export async function reelStep(step, loc, pack, save, voiceCfg, opts = {}) {
     if (!st.truth || !st.truthApproved) throw new Error('Approve the Place Truth Sheet first');
     if (!st.scenes || opts.freshStoryboard) {
       Object.assign(st, await storyboardFromTruth(loc, pack, st.truth));
-      st.pics = []; st.coverPic = null; st.sfx = null; st.sfxError = null;
+      st.pics = []; st.coverPic = null; st.refs = []; st.coverRef = null; st.sfx = null; st.sfxError = null;
       await save({ storybook: st });
     }
     st.pics = st.pics || [];
     const redo = (p) => !p || !p.pass || opts.redrawAll;
     await Promise.all([
-      ...st.scenes.map(async (prompt, i) => { if (redo(st.pics[i])) st.pics[i] = await drawChecked(prompt, st.truth, `${base}/scene-${i + 1}.jpg`, st.pics[i]); }),
-      (async () => { if (redo(st.coverPic)) st.coverPic = await drawChecked(st.cover, st.truth, `${base}/cover-art.jpg`, st.coverPic); })(),
+      ...st.scenes.map(async (prompt, i) => { if (redo(st.pics[i])) st.pics[i] = await drawChecked(prompt, st.truth, `${base}/scene-${i + 1}.jpg`, st.pics[i], st.refs?.[i]); }),
+      (async () => { if (redo(st.coverPic)) st.coverPic = await drawChecked(st.cover, st.truth, `${base}/cover-art.jpg`, st.coverPic, st.coverRef); })(),
     ]);
     st.images = st.pics.map((p) => p.url);
     await save({ storybook: st });
