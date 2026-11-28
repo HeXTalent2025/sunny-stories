@@ -83,13 +83,13 @@ export function captionLines(words, offset = 0) {
 // With a reference photo (Jeff's own, uploaded on /content) the picture is painted over the real view: the shapes of
 // the land stay true and only the style changes. Strength ~0.8 keeps the layout; higher would drift from the photo.
 export const REF_STRENGTH = 0.72;
-export async function falImage(prompt, refUrl) {
+export async function falImage(prompt, refUrl, strength = REF_STRENGTH) {
   const common = { prompt: `${prompt}. ${STYLE}`, guidance_scale: 3.5, num_images: 1, enable_safety_checker: true, output_format: 'jpeg' };
   const r = await fetch(refUrl ? 'https://fal.run/fal-ai/flux/dev/image-to-image' : 'https://fal.run/fal-ai/flux/dev', {
     method: 'POST',
     headers: { Authorization: `Key ${process.env.FAL_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(refUrl
-      ? { ...common, image_url: refUrl, strength: REF_STRENGTH, num_inference_steps: 40 }
+      ? { ...common, image_url: refUrl, strength, num_inference_steps: 40 }
       : { ...common, image_size: { width: 1088, height: 1920 }, num_inference_steps: 28 }),
   });
   if (!r.ok) throw new Error(`fal ${r.status}: ${(await r.text()).slice(0, 200)}`);
@@ -221,7 +221,8 @@ async function drawChecked(prompt, truth, path, prev, ref) {
     // From a photo, paint the photo (not the storyboard's imagined scene), so nothing is invented on top of it.
     const ask = ref ? `A gentle picture-book painting of this exact view at ${truth.place}, keeping every landform, the skyline, the trees and the real colours just as they are${fix}`
       : `${prompt} ${placeAnchor(truth)}${fix}`;
-    const bytes = await falImage(ask, ref);
+    // Each redraw from a photo stays closer to it (0.72 → 0.62 → 0.52), so drifting shapes come back.
+    const bytes = await falImage(ask, ref, REF_STRENGTH - 0.1 * t);
     refBytes = ref && !refBytes ? await fetchBytes(ref) : refBytes;
     const check = await checkImage(bytes, truth, prompt, refBytes).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
     tries.push(check);
