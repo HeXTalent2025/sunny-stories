@@ -99,7 +99,8 @@ Return JSON only:
 }
 
 /** What the illustrator is told about the place, beyond the scene itself (positive descriptions only). */
-export const placeAnchor = (t) => `Real place: ${t.place}. Landform: ${t.landform}. Vegetation: ${t.vegetation}. Colours: ${t.colours}. Light: ${t.climate}.`;
+const clip = (s, n) => String(s || '').split(/(?<=[.;])\s/)[0].slice(0, n);
+export const placeAnchor = (t) => `${t.place}. Landform: ${clip(t.landform, 160)}. Plants: ${clip(t.vegetation, 140)}. Colours: ${clip(t.colours, 120)}.`;
 
 /** Step 4 — check one picture against the sheet and the checklist. */
 export async function checkImage(bytes, truth, scene, photo) {
@@ -121,6 +122,7 @@ CHECKLIST:
 - Animals shown actually live there.
 - No generic "Alpine", "Caribbean" or "tropical paradise" look.
 - No text, letters, signs, logos or watermarks anywhere.
+- It must look like a painted children's picture-book illustration (watercolour/gouache), NOT a photograph or photorealistic render: fail it if it looks like a photo.
 
 Judge what IS in the picture, not what is missing. A simplified picture-book scene that leaves out details from the sheet or the scene (a particular plant, an animal, a specific view) is fine and must pass. Plants or features the sheet says grow or exist there anywhere in the place (e.g. eucalypts above a rainforest gorge) are fine. Only fail for something visibly WRONG for this place: snow, water that isn't there, pines/conifers/maples or other foreign trees, built structures that don't exist there (stone walls, buildings), clearly wrong rock shape or colour, wrong animals, or text.
 
@@ -142,6 +144,7 @@ async function checkAgainstPhoto(bytes, truth, photo) {
 - snow, water, buildings or animals added that are not in the photo (a small child or a native bird is fine)
 - the wrong kind of trees (e.g. pines or palms where the photo shows eucalypts)
 - any text, letters, signs, logos or watermarks
+- it still looks like a photograph rather than a painted picture-book illustration
 A painterly, simplified style is expected and is not an error. Reply with JSON only: {"pass": true|false, "problems": ["each clear error, in a few words"]}` },
   ] }] });
   const out = lastJson(res.content);

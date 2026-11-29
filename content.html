@@ -219,7 +219,7 @@ function reelBox(box, loc, pack) {
       ${(t.unsure || []).length ? `<div class="warn">Not sure about: ${esc(t.unsure.join('; '))}</div>` : ''}
       <div style="display:grid;gap:6px;margin-top:8px">${TRUTH.map(([k, l]) => `<label class="muted" style="font-size:.78rem">${l}<textarea data-t="${k}" rows="2" style="width:100%;font:inherit;font-size:.88rem;padding:8px;border-radius:8px;border:1px solid #cfe3ec;margin-top:2px">${esc(t[k])}</textarea></label>`).join('')}</div>
       ${(t.sources || []).length ? `<div class="muted" style="font-size:.78rem;margin-top:6px">Sources: ${t.sources.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener" style="color:var(--ocean)">${esc(new URL(u).hostname.replace(/^www\./, ''))}</a>`).join(' · ')}</div>` : ''}
-      <label class="muted" style="display:block;margin-top:8px;font-size:.82rem"><input type="checkbox" data-withtext ${st.withText ? 'checked' : ''}/> Captions, end card and cover text in the video (off = no text in any frame)</label>
+      <label class="muted" style="display:block;margin-top:8px;font-size:.82rem"><input type="checkbox" data-withtext ${st.withText !== false ? 'checked' : ''}/> Captions, end card and cover text in the video (off = no text in any frame)</label>
       <div class="row"><button data-approve>${st.truthApproved ? 'Save changes' : 'Looks right — approve'}</button><button class="ghost" data-step="truth" data-fresh="1">Research again</button></div>`;
   }
   if (st.truthApproved && st.scenes) {
@@ -263,7 +263,7 @@ function reelBox(box, loc, pack) {
     if (d.accept && !confirm('Use pictures that failed the place check?')) return;
     if (d.step === 'truth' && d.fresh && !confirm('Research the place again? Your corrections and the pictures will be replaced.')) return;
     // Drawing and the video run in the background (via Make reel), so leaving the page doesn't stop them.
-    if ((d.step === 'images' && !d.all) || d.step === 'video') return reelCall(b, { locId: loc.id, step: 'auto' }, 'Starting…');
+    if (d.step === 'images' || d.step === 'video') return reelCall(b, { locId: loc.id, step: 'auto', redrawAll: Boolean(d.all) }, 'Starting…');
     reelCall(b, { locId: loc.id, step: d.step, fresh: Boolean(d.fresh), redrawAll: Boolean(d.all), accept: Boolean(d.accept) },
       { truth: 'Researching the place… (about a minute)', images: 'Drawing and checking… (1–3 min)', video: 'Making the video… (about 2 min)' }[d.step]);
   }));
@@ -321,7 +321,7 @@ function museMarkdown(posts, until) {
     n += files.length;
     const range = files.length ? (files.length === 1 ? `camera-roll file ${a}` : `camera-roll files ${a} to ${a + files.length - 1}`) : '';
     const looks = p.format === 'reel'
-      ? (files.length ? `the video (${pack.reelVideo.seconds}s, illustrations of ${p.location.name}), then its cover image (${pack.storybook?.withText ? `big text: "${pack.hook}"` : `an illustration of ${p.location.name}, no text`})` : 'the reel isn\'t through the place check yet: skip this post for now')
+      ? (files.length ? `the video (${pack.reelVideo.seconds}s, illustrations of ${p.location.name}), then its cover image (${pack.storybook?.withText !== false ? `big text: "${pack.hook}"` : `an illustration of ${p.location.name}, no text`})` : 'the reel isn\'t through the place check yet: skip this post for now')
       : p.format === 'carousel' ? `${files.length} slides; the first says "${pack.slides?.[0]?.heading ?? ''}"`
       : `1 image saying "${pack.slides?.[0]?.heading ?? ''}"`;
     out.push(`## Post ${i + 1} of ${posts.length}: ${LABEL[p.format]} · ${p.location.name}`, '',

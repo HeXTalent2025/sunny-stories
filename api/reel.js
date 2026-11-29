@@ -43,7 +43,8 @@ export default async function handler(req, res) {
     const job = st.job || {};
     const busy = job.running && Date.now() - job.at < 6 * 60e3;
     if (busy && !b.chain) return res.json({ storybook: st, busy: true });
-    const prev = b.chain ? job : { imagesRuns: 0, startedAt: Date.now() };
+    const prev = b.chain ? job : { imagesRuns: 0, startedAt: Date.now(), redrawAll: Boolean(b.redrawAll) };
+    if (!b.chain && typeof b.withText === 'boolean') st.withText = b.withText;
     const next = nextAutoStep(pack, prev);
     st.job = next ? { ...prev, running: true, step: next, at: Date.now(), error: null } : { ...prev, running: false, step: null, done: Date.now(), error: null };
     await save({ storybook: st });
@@ -107,7 +108,7 @@ async function runAuto(loc, key, step, save, req) {
   const job = pack.storybook?.job || {};
   try {
     if (step === 'images' && pack.storybook && !pack.storybook.truthApproved) { pack.storybook.truthApproved = true; pack.storybook.autoApproved = Date.now(); }
-    const out = await reelStep(step, loc, pack, save, await getConfig(redis), step === 'video' ? { accept: true } : {});
+    const out = await reelStep(step, loc, pack, save, await getConfig(redis), step === 'video' ? { accept: true } : { redrawAll: step === 'images' && job.redrawAll && !(job.imagesRuns >= 1) });
     if (step === 'truth') { out.storybook.truthApproved = true; out.storybook.autoApproved = Date.now(); }
     out.storybook.job = { ...job, imagesRuns: (job.imagesRuns || 0) + (step === 'images' ? 1 : 0), at: Date.now() };
     await save(out);

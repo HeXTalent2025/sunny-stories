@@ -84,7 +84,8 @@ export function captionLines(words, offset = 0) {
 // the land stay true and only the style changes. Strength ~0.8 keeps the layout; higher would drift from the photo.
 export const REF_STRENGTH = 0.72;
 export async function falImage(prompt, refUrl, strength = REF_STRENGTH) {
-  const common = { prompt: `${prompt}. ${STYLE}`, guidance_scale: 3.5, num_images: 1, enable_safety_checker: true, output_format: 'jpeg' };
+  // The style goes FIRST: the illustrator only reads so much, and a long place description pushed it out (realistic photos).
+  const common = { prompt: `Children's picture-book illustration, soft watercolour and gouache, painterly, not a photograph. ${prompt.slice(0, 900)}. ${STYLE}`, guidance_scale: 3.5, num_images: 1, enable_safety_checker: true, output_format: 'jpeg' };
   const body = JSON.stringify(refUrl
     ? { ...common, image_url: refUrl, strength, num_inference_steps: 40 }
     : { ...common, image_size: { width: 1088, height: 1920 }, num_inference_steps: 28 });
@@ -253,6 +254,7 @@ export function nextAutoStep(pack, job = {}) {
   if (!st.truth) return 'truth';
   const pics = [...(st.pics || []), st.coverPic];
   if (!st.scenes || !st.pics?.length || pics.some((p) => !p)) return 'images';
+  if (job.redrawAll && !(job.imagesRuns >= 1)) return 'images'; // "New pictures": redraw all once
   if (pics.some((p) => !p.pass) && !(job.imagesRuns >= 1)) return 'images';
   if (!pack.reelVideo || !st.picsAt || pack.reelVideo.made < st.picsAt) return 'video';
   if (st.narrationText && st.narrationText !== pack.excerpt?.text) return 'video'; // the words changed
@@ -308,7 +310,7 @@ export async function reelStep(step, loc, pack, save, voiceCfg, opts = {}) {
       await save({ storybook: st });
     }
     const narr = st.words.at(-1)?.end || 20;
-    const total = st.withText ? Math.max(LEAD + narr + TAIL, MIN_LEN - END_CARD) + END_CARD : Math.max(LEAD + narr + TAIL, MIN_LEN);
+    const total = (st.withText !== false) ? Math.max(LEAD + narr + TAIL, MIN_LEN - END_CARD) + END_CARD : Math.max(LEAD + narr + TAIL, MIN_LEN);
     if (st.ambience && !st.sfx) {
       try { st.sfx = await keep(`${base}/ambience.mp3`, await ambience(st.ambience, total), 'audio/mpeg'); st.sfxError = null; }
       catch (e) { st.sfx = null; st.sfxError = e.message; }
@@ -320,12 +322,12 @@ export async function reelStep(step, loc, pack, save, voiceCfg, opts = {}) {
     const [scenes, audio, sfx, coverArt] = await Promise.all([
       Promise.all(st.pics.map((p) => fetchBytes(p.url))), fetchBytes(st.narration), st.sfx ? fetchBytes(st.sfx) : null, fetchBytes(st.coverPic.url),
     ]);
-    // The brief: no burned-in text, logos or captions in any frame (st.withText brings back captions + end card + cover hook).
+    // Default = the look of the live reels: captions, end card and a headline cover. withText: false = no text in any frame.
     const mp4 = await composeReel({ scenes, audio, words: st.words, sfx,
-      endCard: st.withText ? await endCardPng(loc) : null, captions: st.withText ? captionLines(st.words, LEAD) : null });
+      endCard: (st.withText !== false) ? await endCardPng(loc) : null, captions: (st.withText !== false) ? captionLines(st.words, LEAD) : null });
     const stamp = Date.now();
     const url = await keep(`${base}/reel-${stamp}.mp4`, mp4, 'video/mp4');
-    const cover = await keep(`${base}/cover-${stamp}.png`, st.withText ? await coverPng(coverArt, pack.hook, loc) : await plainCoverPng(coverArt), 'image/png');
+    const cover = await keep(`${base}/cover-${stamp}.png`, (st.withText !== false) ? await coverPng(coverArt, pack.hook, loc) : await plainCoverPng(coverArt), 'image/png');
     if (failing.length) notes.push(`${failing.length} picture(s) used without passing the place check`);
     return { storybook: st, reelVideo: { url, cover, seconds: Math.round(total), made: stamp, notes, fps: FPS } };
   }
