@@ -338,7 +338,10 @@ let MUSE = { posts: [], md: '' };
 async function loadMuse() {
   const until = addDays(monday, 5); // to Saturday of the week on screen
   const box = document.getElementById('muse');
-  const { posts } = await (await api(`/api/content?action=upcoming&until=${until}`)).json();
+  const all = (await (await api(`/api/content?action=upcoming&until=${until}`)).json()).posts;
+  // Only what Muse doesn't have yet (posts already handed over stay out of the files and captions), unless everything is with him.
+  const fresh = all.filter((p) => p.status !== 'scheduled');
+  const posts = fresh.length ? fresh : all;
   MUSE = { posts, md: museMarkdown(posts, until), until };
   const missing = posts.filter((p) => p.format === 'reel' && !reelReady(p.pack || {}));
   const withMuse = posts.length && posts.every((p) => p.status === 'scheduled');
