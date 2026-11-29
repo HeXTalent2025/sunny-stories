@@ -216,6 +216,12 @@ async function keep(path, bytes, type) {
 const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuffer());
 
 const IMG_TRIES = 3;
+// Botanical names the illustrator gets wrong (scribbly gums drawn as birches) → what they look like.
+const plainPlants = (p) => String(p)
+  .replace(/scribbly[- ]gums?|blue gums?|spotted gums?|ironbarks?|stringybarks?|blackbutts?|bloodwoods?|eucalypts?\b/gi, 'eucalyptus gum trees with drooping grey-green leaves')
+  .replace(/paperbarks?|melaleucas?/gi, 'Australian paperbark trees with thick cream papery bark')
+  .replace(/she-?oaks?|casuarinas?/gi, 'casuarina trees with fine drooping needle-like grey-green foliage')
+  .replace(/piccabeen palms?/gi, 'slender rainforest palms');
 
 /** Draws one picture, checks it against the truth sheet, redraws until it passes (or tries run out). */
 async function drawChecked(prompt, truth, path, prev, ref) {
@@ -226,7 +232,7 @@ async function drawChecked(prompt, truth, path, prev, ref) {
     const fix = tries.length ? ' Show only what is described, exactly as it really looks at this place.' : '';
     // From a photo, paint the photo (not the storyboard's imagined scene), so nothing is invented on top of it.
     const ask = ref ? `A gentle picture-book painting of this exact view at ${truth.place}, keeping every landform, the skyline, the trees and the real colours just as they are${fix}`
-      : `${prompt} ${placeAnchor(truth)}${fix}`;
+      : `${plainPlants(prompt)} ${placeAnchor(truth)}${fix}`;
     // Each redraw from a photo stays closer to it (0.72 → 0.62 → 0.52), so drifting shapes come back.
     const bytes = await falImage(ask, ref, REF_STRENGTH - 0.1 * t);
     refBytes = ref && !refBytes ? await fetchBytes(ref) : refBytes;
