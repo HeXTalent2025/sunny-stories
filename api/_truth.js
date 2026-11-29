@@ -100,7 +100,17 @@ Return JSON only:
 
 /** What the illustrator is told about the place, beyond the scene itself (positive descriptions only). */
 const clip = (s, n) => String(s || '').split(/(?<=[.;])\s/)[0].slice(0, n);
-export const placeAnchor = (t) => `${t.place}. Landform: ${clip(t.landform, 160)}. Plants: ${clip(t.vegetation, 140)}. Colours: ${clip(t.colours, 120)}.`;
+// Plain visual words the illustrator knows (botanical names like "scribbly gum" come out as birches and oaks).
+const flora = (v) => {
+  const t = String(v || '').toLowerCase(), bits = [];
+  if (/eucalypt|gum|stringybark|ironbark|bloodwood|mallee/.test(t)) bits.push('Australian eucalyptus gum trees with long drooping grey-green leaves and pale smooth or patchy bark');
+  if (/rainforest|palm|piccabeen|fern/.test(t)) bits.push('lush subtropical Australian rainforest with tall tree ferns, palms, vines and mossy rocks');
+  if (/pandanus/.test(t)) bits.push('pandanus trees with spiky leaves on stilt roots');
+  if (/banksia|heath/.test(t)) bits.push('low Australian coastal heath with banksia flowers');
+  if (/spinifex|desert/.test(t)) bits.push('spinifex grass clumps on red earth');
+  return bits.length ? bits.join(', ') : 'Australian native bush';
+};
+export const placeAnchor = (t) => `${t.place}, Australia. Landform: ${clip(t.landform, 160)}. Plants: ${flora(t.vegetation)}. Colours: ${clip(t.colours, 120)}.`;
 
 /** Step 4 — check one picture against the sheet and the checklist. */
 export async function checkImage(bytes, truth, scene, photo) {
