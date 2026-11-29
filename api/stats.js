@@ -2,6 +2,7 @@
 
 import { Redis } from '@upstash/redis';
 import { adminFromBasic } from './_guard.js';
+import { META_PIXEL_ID } from './_meta.js';
 import { SOURCES, qldDay } from './track.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
@@ -10,6 +11,12 @@ const FUNNEL = ['ViewContent', 'Lead', 'InitiateCheckout', 'Purchase', 'Subscrib
 export default async function handler(req, res) {
   if (!adminFromBasic(req)) return res.status(401).json({ error: 'Sign in' });
   if (req.method === 'POST') return orders(req, res);
+  if (req.query.capi === 'check') { // is the Conversions API token valid for our dataset? (reads only, sends no event)
+    if (!process.env.META_CAPI_TOKEN) return res.json({ ok: false, error: 'META_CAPI_TOKEN not set' });
+    const r = await fetch(`https://graph.facebook.com/v21.0/${META_PIXEL_ID}?fields=id,name&access_token=${encodeURIComponent(process.env.META_CAPI_TOKEN)}`);
+    const d = await r.json().catch(() => ({}));
+    return res.json({ ok: r.ok, dataset: d.id ? { id: d.id, name: d.name } : null, error: d.error?.message || null });
+  }
   const days = Math.min(Math.max(parseInt(req.query.days, 10) || 7, 1), 365);
 
   const today = Date.parse(qldDay());
