@@ -149,7 +149,7 @@ function card(p, formats) {
   el.querySelector('[data-copy]').onclick = async () => { await navigator.clipboard.writeText(caption); toast('Caption copied'); };
   el.querySelector('[data-audio]').onclick = (e) => narrate(e.target, loc, pack);
   el.querySelector('[data-rewrite]').onclick = (e) => rewrite(e.target, p);
-  const rb = el.querySelector('[data-reelbox]'); if (rb) reelBox(rb, loc, pack);
+  const rb = el.querySelector('[data-reelbox]'); if (rb) reelBox(rb, loc, pack, p.status);
   el.querySelector('[data-posted]').onclick = async () => {
     await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'status', locId: loc.id, status: p.status === 'posted' ? 'planned' : 'posted' }) });
     load();
@@ -194,7 +194,13 @@ setInterval(() => {
   RUNNING.clear(); load();
 }, 10000);
 
-function reelBox(box, loc, pack) {
+function reelBox(box, loc, pack, status) {
+  // Already with Muse (or posted): show the reel as it went out, with nothing that would change it.
+  if ((status === 'scheduled' || status === 'posted') && pack.reelVideo) {
+    box.innerHTML = `<video class="reel" src="${esc(pack.reelVideo.url)}" poster="${esc(pack.reelVideo.cover)}" controls playsinline preload="none"></video>
+      <div class="muted">${pack.reelVideo.seconds}s · ${status === 'posted' ? 'posted' : 'with Muse'} — locked so it stays as handed over</div>`;
+    return;
+  }
   const st = pack.storybook || {}, t = st.truth;
   const pics = [...(st.pics || []).map((p, i) => p && ({ ...p, name: `Scene ${i + 1}` })).filter(Boolean), ...(st.coverPic ? [{ ...st.coverPic, name: 'Cover' }] : [])];
   const failing = pics.filter((p) => !p.pass).length;
@@ -343,7 +349,7 @@ async function loadMuse() {
   const fresh = all.filter((p) => p.status !== 'scheduled');
   const posts = fresh.length ? fresh : all;
   MUSE = { posts, md: museMarkdown(posts, until), until };
-  const missing = posts.filter((p) => p.format === 'reel' && !reelReady(p.pack || {}));
+  const missing = posts.filter((p) => p.format === 'reel' && p.status !== 'scheduled' && !reelReady(p.pack || {}));
   const withMuse = posts.length && posts.every((p) => p.status === 'scheduled');
   const files = posts.flatMap(filesOf);
   box.innerHTML = posts.length ? `
