@@ -148,6 +148,7 @@ export function assFile(lines) {
  */
 export async function composeReel({ scenes, audio, words, sfx, endCard, captions }) {
   const dir = await mkdtemp(join(tmpdir(), 'reel-'));
+  const t0 = Date.now(), lap = (m) => console.log(`reel compose ${m} ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   try {
     const narr = words.length ? words[words.length - 1].end : 20;
     const endLen = endCard ? END_CARD : 0;
@@ -199,7 +200,9 @@ export async function composeReel({ scenes, audio, words, sfx, endCard, captions
       '-t', total.toFixed(3), '-filter_complex_threads', '1', '-threads', '2', '-c:v', 'libx264', '-preset', 'veryfast', '-profile:v', 'high', '-level:v', '4.1', '-x264-params', 'rc-lookahead=10:sync-lookahead=0', '-crf', '21', '-pix_fmt', 'yuv420p', '-r', String(FPS), '-tag:v', 'avc1',
       // Stereo 48kHz AAC, the same shape as video recorded on a phone (single-channel audio played silent on an iPhone).
       '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-tag:a', 'mp4a', '-movflags', '+faststart', join(dir, 'out.mp4'));
+    lap('pass1 done');
     await run(args);
+    lap('pass2 done');
     return await readFile(join(dir, 'out.mp4'));
   } finally {
     if (!process.env.REEL_KEEP) await rm(dir, { recursive: true, force: true }).catch(() => {});
@@ -301,6 +304,7 @@ export async function reelStep(step, loc, pack, save, voiceCfg, opts = {}) {
   }
 
   if (step === 'video') {
+    const v0 = Date.now(), vlap = (m) => console.log(`reel video ${loc.name} ${m} ${((Date.now() - v0) / 1000).toFixed(1)}s`);
     const all = [...(st.pics || []), st.coverPic];
     if (!st.pics?.length || all.some((p) => !p)) throw new Error('Draw the pictures first');
     const failing = all.filter((p) => !p.pass);
@@ -325,14 +329,17 @@ export async function reelStep(step, loc, pack, save, voiceCfg, opts = {}) {
     if (!st.sfx && st.sfxError) notes.push(`No background sound: ${/permission/i.test(st.sfxError) ? 'turn on Sound Effects for the ElevenLabs API key' : st.sfxError}`);
     if (narr + LEAD + TAIL > 45) notes.push(`Runs ${Math.round(narr + LEAD + TAIL)}s — the excerpt is longer than the 42–45s target`);
 
+    vlap('narration+sound ready');
     const [scenes, audio, sfx, coverArt] = await Promise.all([
       Promise.all(st.pics.map((p) => fetchBytes(p.url))), fetchBytes(st.narration), st.sfx ? fetchBytes(st.sfx) : null, fetchBytes(st.coverPic.url),
     ]);
     // Default = the look of the live reels: captions, end card and a headline cover. withText: false = no text in any frame.
     const mp4 = await composeReel({ scenes, audio, words: st.words, sfx,
       endCard: (st.withText !== false) ? await endCardPng(loc) : null, captions: (st.withText !== false) ? captionLines(st.words, LEAD) : null });
+    vlap('composed');
     const stamp = Date.now();
     const url = await keep(`${base}/reel-${stamp}.mp4`, mp4, 'video/mp4');
+    vlap('uploaded');
     const cover = await keep(`${base}/cover-${stamp}.png`, (st.withText !== false) ? await coverPng(coverArt, pack.hook, loc) : await plainCoverPng(coverArt), 'image/png');
     if (failing.length) notes.push(`${failing.length} picture(s) used without passing the place check`);
     return { storybook: st, reelVideo: { url, cover, seconds: Math.round(total), made: stamp, notes, fps: FPS } };
