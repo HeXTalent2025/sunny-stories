@@ -114,7 +114,11 @@ export default async function handler(req, res) {
     for (const k of ['hook', 'caption', 'altText']) if (typeof p[k] === 'string') pack[k] = p[k];
     if (Array.isArray(p.hashtags)) pack.hashtags = p.hashtags.map(String);
     if (Array.isArray(p.slides)) pack.slides = p.slides.map((x) => ({ heading: String(x.heading || ''), body: String(x.body || '') }));
-    if (p.excerpt?.text) pack.excerpt = { ...(pack.excerpt || {}), ...p.excerpt };
+    if (p.excerpt?.text && p.excerpt.text !== pack.excerpt?.text) {
+      // A reel already voiced from the old words gets re-voiced (and its video remade) on its next "Make reel".
+      if (pack.storybook?.narration) pack.storybook.narrationText = pack.excerpt?.text || 'old';
+      pack.excerpt = { ...(pack.excerpt || {}), ...p.excerpt };
+    }
     pack.edited = Date.now();
     await redis.set(`content_pack_${loc.id}`, pack);
     return res.json({ pack });
