@@ -110,6 +110,7 @@ export async function ambience(prompt, seconds) {
     method: 'POST',
     headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({ text: `${prompt}, gentle ambient background, no music, no voices`, duration_seconds: Math.min(22, Math.max(5, seconds)), prompt_influence: 0.4 }),
+    signal: AbortSignal.timeout(45000), // never let the background sound hold up the video
   });
   if (!r.ok) throw new Error(`ElevenLabs sound ${r.status}: ${(await r.text()).slice(0, 200)}`);
   return Buffer.from(await r.arrayBuffer());
@@ -216,7 +217,7 @@ async function keep(path, bytes, type) {
   const b = await put(path, bytes, { access: 'public', contentType: type, addRandomSuffix: false, allowOverwrite: true });
   return b.url;
 }
-const fetchBytes = async (url) => Buffer.from(await (await fetch(url)).arrayBuffer());
+const fetchBytes = async (url) => Buffer.from(await (await fetch(url, { signal: AbortSignal.timeout(60000) })).arrayBuffer());
 
 const IMG_TRIES = 3;
 // Botanical names the illustrator gets wrong (scribbly gums drawn as birches) → what they look like.
@@ -321,6 +322,7 @@ export async function reelStep(step, loc, pack, save, voiceCfg, opts = {}) {
     }
     const narr = st.words.at(-1)?.end || 20;
     const total = (st.withText !== false) ? Math.max(LEAD + narr + TAIL, MIN_LEN - END_CARD) + END_CARD : Math.max(LEAD + narr + TAIL, MIN_LEN);
+    vlap('narration ready');
     if (st.ambience && !st.sfx) {
       try { st.sfx = await keep(`${base}/ambience.mp3`, await ambience(st.ambience, total), 'audio/mpeg'); st.sfxError = null; }
       catch (e) { st.sfx = null; st.sfxError = e.message; }
