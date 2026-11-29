@@ -167,16 +167,20 @@
       "destination": "/track.js"
     },
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "source": "/api/costs",
+      "destination": "/api/costs.js"
     },
     {
       "source": "/costs",
       "destination": "/costs.html"
     },
     {
-      "source": "/api/costs",
-      "destination": "/api/costs.js"
+      "source": "/admin",
+      "destination": "/content.html"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
     }
   ]
 }

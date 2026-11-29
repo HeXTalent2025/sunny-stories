@@ -48,7 +48,7 @@ Not bedtime-only — read anywhere, any time.
 - api/_reel.js + api/reel.js → storybook reels. Default: one tap "Make reel" (step 'auto') runs research → auto-approve → pictures (checked) → video in the background via waitUntil, each step calling the next; status in storybook.job; the Sunday cron starts next week's reels. Jeff only opens "Something looks off?" to fix the sheet/photos. Steps (truth → approve [plans scenes + suggested photos] → optional photo uploads per scene/cover [fal flux image-to-image, strength 0.8] → images → video; 1080×1920, 30fps, ~42–45s, no text in frames unless withText): Claude storyboard → fal.ai illustrations → narration (site voice) + ElevenLabs ambience → ffmpeg MP4 + cover, kept in Vercel Blob (BLOB_READ_WRITE_TOKEN)
 - api/slide.js      → carousel/tile slides as 1080×1350 PNGs (satori + resvg, bundled fonts in content/fonts)
 - content/locations.json → the 113 app locations (copy of LOCS in app.html — keep in sync)
-- vercel.json       → routing config (explicit routes for all pages + APIs)
+- vercel.json       → routing config (explicit routes for all pages + APIs). New routes go BEFORE the final "/(.*)" → index.html catch-all. /admin → content.html
 - package.json      → stripe, @upstash/redis, resend
 - CLAUDE.md         → this file
 
