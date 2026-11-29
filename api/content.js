@@ -105,6 +105,21 @@ export default async function handler(req, res) {
     return res.json({ week: monday, posts: placed.length });
   }
 
+  // Hand-edited copy (fact-checked): replaces chosen fields of a written post.
+  if (req.method === 'POST' && action === 'edit') {
+    const loc = byId(req.body.locId);
+    const pack = loc && (await redis.get(`content_pack_${loc.id}`));
+    if (!pack) return res.status(404).json({ error: 'No post written for that location' });
+    const p = req.body.patch || {};
+    for (const k of ['hook', 'caption', 'altText']) if (typeof p[k] === 'string') pack[k] = p[k];
+    if (Array.isArray(p.hashtags)) pack.hashtags = p.hashtags.map(String);
+    if (Array.isArray(p.slides)) pack.slides = p.slides.map((x) => ({ heading: String(x.heading || ''), body: String(x.body || '') }));
+    if (p.excerpt?.text) pack.excerpt = { ...(pack.excerpt || {}), ...p.excerpt };
+    pack.edited = Date.now();
+    await redis.set(`content_pack_${loc.id}`, pack);
+    return res.json({ pack });
+  }
+
   if (req.method === 'POST' && action === 'add') {
     const { date, format, local } = req.body;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '') || !FORMATS[format]) return res.status(400).json({ error: 'date and format needed' });
