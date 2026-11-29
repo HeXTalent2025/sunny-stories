@@ -85,13 +85,18 @@ export function captionLines(words, offset = 0) {
 export const REF_STRENGTH = 0.72;
 export async function falImage(prompt, refUrl, strength = REF_STRENGTH) {
   const common = { prompt: `${prompt}. ${STYLE}`, guidance_scale: 3.5, num_images: 1, enable_safety_checker: true, output_format: 'jpeg' };
-  const r = await fetch(refUrl ? 'https://fal.run/fal-ai/flux/dev/image-to-image' : 'https://fal.run/fal-ai/flux/dev', {
-    method: 'POST',
-    headers: { Authorization: `Key ${process.env.FAL_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify(refUrl
-      ? { ...common, image_url: refUrl, strength, num_inference_steps: 40 }
-      : { ...common, image_size: { width: 1088, height: 1920 }, num_inference_steps: 28 }),
-  });
+  const body = JSON.stringify(refUrl
+    ? { ...common, image_url: refUrl, strength, num_inference_steps: 40 }
+    : { ...common, image_size: { width: 1088, height: 1920 }, num_inference_steps: 28 });
+  // fal allows 10 pictures at once across the account; several reels drawing together wait their turn.
+  let r;
+  for (let attempt = 0; ; attempt++) {
+    r = await fetch(refUrl ? 'https://fal.run/fal-ai/flux/dev/image-to-image' : 'https://fal.run/fal-ai/flux/dev', {
+      method: 'POST', headers: { Authorization: `Key ${process.env.FAL_API_KEY}`, 'Content-Type': 'application/json' }, body,
+    });
+    if (r.status !== 429 || attempt >= 8) break;
+    await new Promise((ok) => setTimeout(ok, 6000 + Math.random() * 6000));
+  }
   if (!r.ok) throw new Error(`fal ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const d = await r.json();
   const url = d.images?.[0]?.url;
