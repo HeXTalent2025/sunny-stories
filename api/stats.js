@@ -11,6 +11,13 @@ const FUNNEL = ['ViewContent', 'Lead', 'InitiateCheckout', 'Purchase', 'Subscrib
 export default async function handler(req, res) {
   if (!adminFromBasic(req)) return res.status(401).json({ error: 'Sign in' });
   if (req.method === 'POST') return orders(req, res);
+  if (req.query.capi === 'test' && /^TEST\w+$/.test(req.query.code || '')) { // sends one test Purchase to Events Manager → Test events only
+    const body = { test_event_code: req.query.code, data: [{ event_name: 'Purchase', event_time: Math.floor(Date.now() / 1000), event_id: `test-${Date.now()}`, action_source: 'website',
+      event_source_url: 'https://sunnystories.co/app', user_data: { client_ip_address: '203.0.113.10', client_user_agent: 'SunnyStories-CAPI-test' },
+      custom_data: { currency: 'AUD', value: 2.99, content_name: 'single story', content_type: 'product' } }] };
+    const r = await fetch(`https://graph.facebook.com/v21.0/${META_PIXEL_ID}/events?access_token=${encodeURIComponent(process.env.META_CAPI_TOKEN || '')}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return res.json({ status: r.status, meta: await r.json().catch(() => null) });
+  }
   if (req.query.capi === 'check') { // is the Conversions API token valid for our dataset? (reads only, sends no event)
     if (!process.env.META_CAPI_TOKEN) return res.json({ ok: false, error: 'META_CAPI_TOKEN not set' });
     const r = await fetch(`https://graph.facebook.com/v21.0/${META_PIXEL_ID}?fields=id,name&access_token=${encodeURIComponent(process.env.META_CAPI_TOKEN)}`);
