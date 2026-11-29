@@ -122,7 +122,9 @@ CHECKLIST:
 - No generic "Alpine", "Caribbean" or "tropical paradise" look.
 - No text, letters, signs, logos or watermarks anywhere.
 
-Reply with JSON only: {"pass": true|false, "problems": ["each clear error, in a few words"]}` },
+Judge what IS in the picture, not what is missing. A simplified picture-book scene that leaves out details from the sheet or the scene (a particular plant, an animal, a specific view) is fine and must pass. Plants or features the sheet says grow or exist there anywhere in the place (e.g. eucalypts above a rainforest gorge) are fine. Only fail for something visibly WRONG for this place: snow, water that isn't there, pines/conifers/maples or other foreign trees, built structures that don't exist there (stone walls, buildings), clearly wrong rock shape or colour, wrong animals, or text.
+
+Reply with JSON only: {"pass": true|false, "problems": ["each clear visible error, in a few words"]}` },
   ] }] });
   const out = lastJson(res.content);
   return { pass: Boolean(out.pass), problems: (out.problems || []).slice(0, 5) };
