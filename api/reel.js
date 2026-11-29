@@ -106,15 +106,27 @@ export default async function handler(req, res) {
 async function runAuto(loc, key, step, save, req) {
   const pack = await redis.get(key);
   const job = pack.storybook?.job || {};
+  const base = process.env.APP_URL || `https://${req.headers.host}`;
+  const chain = () => fetch(`${base}/api/reel`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.ADMIN_API_KEY }, body: JSON.stringify({ locId: loc.id, step: 'auto', chain: true }) });
+  // One video render at a time: renders running together share one CPU and run out of time. Others wait their turn.
+  const LOCK = 'reel_video_lock';
+  if (step === 'video' && !(await redis.set(LOCK, loc.id, { nx: true, ex: 290 }))) {
+    await new Promise((ok) => setTimeout(ok, 20000));
+    const latest = (await redis.get(key)) || pack;
+    await save({ storybook: { ...(latest.storybook || {}), job: { ...job, at: Date.now(), waiting: true } } });
+    await chain();
+    return;
+  }
   try {
     if (step === 'images' && pack.storybook && !pack.storybook.truthApproved) { pack.storybook.truthApproved = true; pack.storybook.autoApproved = Date.now(); }
     const out = await reelStep(step, loc, pack, save, await getConfig(redis), step === 'video' ? { accept: true } : { redrawAll: step === 'images' && job.redrawAll && !(job.imagesRuns >= 1) });
     if (step === 'truth') { out.storybook.truthApproved = true; out.storybook.autoApproved = Date.now(); }
     out.storybook.job = { ...job, imagesRuns: (job.imagesRuns || 0) + (step === 'images' ? 1 : 0), at: Date.now() };
+    if (step === 'video') await redis.del(LOCK);
     await save(out);
-    const base = process.env.APP_URL || `https://${req.headers.host}`;
-    await fetch(`${base}/api/reel`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-key': process.env.ADMIN_API_KEY }, body: JSON.stringify({ locId: loc.id, step: 'auto', chain: true }) });
+    await chain();
   } catch (e) {
+    if (step === 'video') await redis.del(LOCK);
     console.error('reel auto', step, loc.name, e.message);
     const latest = (await redis.get(key)) || pack;
     await save({ storybook: { ...(latest.storybook || {}), job: { ...job, running: false, error: `${step}: ${e.message}`, at: Date.now() } } });
