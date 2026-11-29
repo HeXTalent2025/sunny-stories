@@ -8,6 +8,7 @@
 //   content_status_{locId} 'planned' | 'scheduled' (handed to Muse) | 'posted' | 'skipped'
 
 import LOCATIONS from '../content/locations.json' with { type: 'json' };
+import { trackClaude } from './_costs.js';
 export { LOCATIONS };
 export const byId = (id) => LOCATIONS.find((l) => l.id === Number(id));
 export const isLocal = (l) => l.state === 'SC';
@@ -113,6 +114,7 @@ export async function writePack(loc, format) {
   });
   if (!r.ok) throw new Error(`Anthropic ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const data = await r.json();
+  await trackClaude('content', 'claude-sonnet-4-6', data.usage);
   return { ...parsePack(data.content?.[0]?.text || ''), locId: loc.id, format, createdAt: Date.now() };
 }
 

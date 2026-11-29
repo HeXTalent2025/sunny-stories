@@ -3,6 +3,7 @@
 // and sends a notification email with their passport magic link.
 
 import { Redis } from '@upstash/redis';
+import { trackClaude } from './_costs.js';
 import { Resend } from 'resend';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
@@ -234,6 +235,7 @@ OUTPUT: Respond ONLY with a valid JSON object. No markdown fences, no commentary
   if (!response.ok) throw new Error(`Anthropic ${response.status}: ${await response.text()}`);
 
   const data = await response.json();
+  await trackClaude('stories', 'claude-haiku-4-5', data.usage);
   const text = data.content?.[0]?.text || '';
   return JSON.parse(text.replace(/```json|```/g, '').trim());
 }

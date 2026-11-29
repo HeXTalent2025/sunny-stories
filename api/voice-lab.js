@@ -8,6 +8,7 @@
 import { Redis } from '@upstash/redis';
 import { adminFromBasic } from './_guard.js';
 import { getConfig, synthesize, eleven, ORIGINAL } from './_voice.js';
+import { trackEleven } from './_costs.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
 export const config = { maxDuration: 60 };
@@ -92,6 +93,7 @@ export default async function handler(req, res) {
       if (hit) return res.json({ ...hit, cached: true });
       const id = await ensureInLibrary(voiceId, ownerId, name);
       const out = await synthesize(TEST_EXCERPT, { voiceId: id, model, format: 'mp3_44100_192' });
+      await trackEleven('admin', TEST_EXCERPT.length);
       const result = { audioBase64: out.audioBase64, format: out.format, seconds: out.durationSeconds };
       await redis.set(key, result, { ex: 7 * 86400 });
       return res.json(result);

@@ -14,6 +14,7 @@ import { verifySession, underLimit, isAdmin } from './_guard.js';
 import { put } from '@vercel/blob';
 import { randomUUID } from 'node:crypto';
 import { getConfig, cachePrefix, synthesizeLong } from './_voice.js';
+import { trackEleven } from './_costs.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
 // Who may narrate what. Narration costs ElevenLabs credit, so the text must be one we can vouch for:
@@ -126,6 +127,7 @@ export default async function handler(req, res) {
     // Voiced in pieces at the same time (a whole story in one call could outlast the function), then kept as a file:
     // a long story's audio is too big to send back inside the response.
     const { audio, wordAlignment, durationSeconds } = await synthesizeLong(text, cfg);
+    await trackEleven(isAdmin(req) && !resolved.cacheKey ? 'admin' : resolved.cacheKey?.startsWith('samples') ? 'samples' : 'stories', text.length);
     const name = cacheKey ? `${cacheKey}-${Date.now()}` : `uncached-${randomUUID()}`;
     const blob = await put(`narration/${name}.mp3`, audio, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: true });
     if (cacheKey) await redis.set(cacheKey, { url: blob.url, wordAlignment, durationSeconds }, { ex: 31536000 }).catch((e) => console.error('Redis cache write error (non-fatal):', e));

@@ -13,6 +13,7 @@ import satori from 'satori';
 import { Resvg } from '@resvg/resvg-js';
 import { put } from '@vercel/blob';
 import { synthesize } from './_voice.js';
+import { trackFal, trackEleven } from './_costs.js';
 import { researchPlace, storyboardFromTruth, placeAnchor, checkImage } from './_truth.js';
 
 const W = 1080, H = 1920, FPS = 30;
@@ -100,6 +101,7 @@ export async function falImage(prompt, refUrl, strength = REF_STRENGTH) {
   }
   if (!r.ok) throw new Error(`fal ${r.status}: ${(await r.text()).slice(0, 200)}`);
   const d = await r.json();
+  await trackFal('content', d.images?.[0]?.width || 1088, d.images?.[0]?.height || 1920);
   const url = d.images?.[0]?.url;
   if (!url) throw new Error('fal returned no image');
   return Buffer.from(await (await fetch(url)).arrayBuffer());
@@ -314,6 +316,7 @@ export async function reelStep(step, loc, pack, save, voiceCfg, opts = {}) {
     const voiceKey = `${voiceCfg.voiceId}:${voiceCfg.model}`;
     if (!st.narration || st.narrationVoice !== voiceKey || (st.narrationText && st.narrationText !== pack.excerpt.text)) {
       const out = await synthesize(pack.excerpt.text, voiceCfg);
+      await trackEleven('content', pack.excerpt.text.length);
       st.narration = await keep(`${base}/narration.mp3`, Buffer.from(out.audioBase64, 'base64'), 'audio/mpeg');
       st.words = out.wordAlignment;
       st.narrationVoice = voiceKey;
@@ -324,7 +327,7 @@ export async function reelStep(step, loc, pack, save, voiceCfg, opts = {}) {
     const total = (st.withText !== false) ? Math.max(LEAD + narr + TAIL, MIN_LEN - END_CARD) + END_CARD : Math.max(LEAD + narr + TAIL, MIN_LEN);
     vlap('narration ready');
     if (st.ambience && !st.sfx) {
-      try { st.sfx = await keep(`${base}/ambience.mp3`, await ambience(st.ambience, total), 'audio/mpeg'); st.sfxError = null; }
+      try { st.sfx = await keep(`${base}/ambience.mp3`, await ambience(st.ambience, total), 'audio/mpeg'); st.sfxError = null; await trackEleven('content', 200); }
       catch (e) { st.sfx = null; st.sfxError = e.message; }
       await save({ storybook: st });
     }

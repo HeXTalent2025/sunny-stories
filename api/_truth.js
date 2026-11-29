@@ -2,6 +2,8 @@
 // illustrate only what the sheet allows, then check every picture against it and redraw any that fail.
 // A missing detail is a small fix; a wrong detail in a published reel is a public mistake.
 
+import { trackClaude } from './_costs.js';
+
 const MODEL = 'claude-sonnet-4-6';
 
 async function claude(body) {
@@ -12,7 +14,9 @@ async function claude(body) {
   });
   const text = await r.text();
   if (!r.ok) { const e = new Error(`Anthropic ${r.status}: ${text.slice(0, 300)}`); e.status = r.status; throw e; }
-  return JSON.parse(text);
+  const json = JSON.parse(text);
+  await trackClaude('content', MODEL, json.usage);
+  return json;
 }
 const lastJson = (content) => {
   const t = content.filter((b) => b.type === 'text').map((b) => b.text).join('\n');

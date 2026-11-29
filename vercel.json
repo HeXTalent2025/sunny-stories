@@ -22,6 +22,9 @@
       "maxDuration": 300,
       "memory": 2048,
       "includeFiles": "{node_modules/ffmpeg-static/ffmpeg,content/fonts/**}"
+    },
+    "api/costs.js": {
+      "maxDuration": 30
     }
   },
   "crons": [
@@ -166,6 +169,14 @@
     {
       "source": "/(.*)",
       "destination": "/index.html"
+    },
+    {
+      "source": "/costs",
+      "destination": "/costs.html"
+    },
+    {
+      "source": "/api/costs",
+      "destination": "/api/costs.js"
     }
   ]
 }

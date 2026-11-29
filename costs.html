@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="robots" content="noindex, nofollow"/>
+<title>Costs — Sunny Stories</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg"/>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+  :root { --deep:#306ca4; --ocean:#38a2c2; --bright:#40dbe1; --terra:#d86e59; --soft:#f5fbfd; --section:#eef6fa; --ink:#1a2e3a; --ink-soft:#4a6070; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Plus Jakarta Sans', sans-serif; color: var(--ink); background: var(--soft); line-height: 1.5; }
+  header { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid rgba(48,108,164,.12); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .logo { font-family: 'Fraunces', serif; font-size: 1.25rem; color: var(--deep); }
+  .logo span { color: var(--ocean); }
+  nav a { color: var(--ocean); font-weight: 600; font-size: .88rem; text-decoration: none; margin-left: 12px; }
+  main { max-width: 760px; margin: 0 auto; padding: 18px 14px 60px; }
+  .muted { color: var(--ink-soft); font-size: .85rem; }
+  .range { display: flex; gap: 6px; margin-bottom: 14px; }
+  .range button { font: inherit; font-size: .85rem; font-weight: 600; border: 0; border-radius: 10px; padding: 8px 14px; background: var(--section); color: var(--deep); cursor: pointer; }
+  .range button.on { background: var(--ocean); color: #fff; }
+  .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
+  @media (min-width: 620px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
+  .tile { background: #fff; border-radius: 14px; padding: 14px; box-shadow: 0 1px 3px rgba(26,46,58,.06); }
+  .tile b { display: block; font-family: 'Fraunces', serif; font-size: 1.7rem; color: var(--deep); line-height: 1.1; }
+  .tile span { font-size: .78rem; color: var(--ink-soft); }
+  .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(26,46,58,.06); }
+  .card h2 { font-family: 'Fraunces', serif; font-size: 1.05rem; color: var(--deep); margin-bottom: 4px; }
+  .card p.why { font-size: .82rem; color: var(--ink-soft); margin-bottom: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  td, th { padding: 7px 4px; text-align: left; border-bottom: 1px solid var(--section); }
+  th { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--ocean); }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  .chart { display: flex; align-items: flex-end; gap: 3px; height: 120px; margin-top: 8px; }
+  .chart div { flex: 1; background: var(--bright); border-radius: 3px 3px 0 0; min-height: 2px; position: relative; }
+  .chart div:hover::after { content: attr(data-tip); position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; font-size: .72rem; padding: 3px 7px; border-radius: 6px; white-space: nowrap; }
+  .funnel div { display: flex; justify-content: space-between; padding: 8px 10px; border-radius: 8px; margin-bottom: 5px; font-size: .9rem; }
+  .empty { color: var(--ink-soft); font-size: .88rem; padding: 6px 0; }
+  #login { max-width: 360px; margin: 18vh auto; text-align: center; }
+  #login input { width: 100%; font: inherit; padding: 12px; border-radius: 10px; border: 1px solid #cfe3ec; margin: 14px 0 10px; }
+  #login button { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 10px 18px; background: var(--ocean); color: #fff; }
+  .tile.good b { color: #2e7d32; } .tile.bad b { color: #b3261e; }
+  .settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: .85rem; padding: 5px 0; border-bottom: 1px solid var(--section); }
+  .settings input, .settings select { font: inherit; font-size: .85rem; padding: 6px 8px; border: 1px solid #cfe3ec; border-radius: 8px; width: 110px; }
+  .settings input.name { width: 100%; }
+  .btn { font: inherit; font-weight: 600; border: 0; border-radius: 10px; padding: 9px 16px; background: var(--ocean); color: #fff; cursor: pointer; }
+  .btn.ghost { background: var(--section); color: var(--deep); }
+  .note { background: #fff7e6; color: #7a5200; border-radius: 10px; padding: 9px 12px; font-size: .82rem; margin-bottom: 12px; }
+  .chart div.neg { background: var(--terra); }
+</style>
+</head>
+<body>
+<div id="login" style="display:none">
+  <div class="logo">Sunny <span>Stories</span> · Costs</div>
+  <input id="pw" type="password" placeholder="Admin key" autocomplete="current-password"/>
+  <button onclick="signIn()">Sign in</button>
+</div>
+
+<div id="app" style="display:none">
+  <header>
+    <div class="logo">Sunny <span>Stories</span> · Costs</div>
+    <nav><a href="/lookout">Lookout</a><a href="/content">Content</a></nav>
+  </header>
+  <main>
+    <div class="range">
+      <button data-d="7">7 days</button><button data-d="30" class="on">30 days</button><button data-d="90">90 days</button><button data-d="365">Year</button>
+    </div>
+    <div id="notes"></div>
+    <div class="tiles" id="tiles"></div>
+
+    <div class="card">
+      <h2>Profit by day</h2>
+      <p class="why">Revenue after refunds, minus every cost that day (Stripe fees, Claude, pictures, and your monthly subscriptions spread evenly across the month).</p>
+      <div class="chart" id="chart"></div>
+    </div>
+
+    <div class="card">
+      <h2>Where the money goes</h2>
+      <p class="why" id="whyBreak"></p>
+      <table id="break"></table>
+    </div>
+
+    <div class="card">
+      <h2>Monthly subscriptions</h2>
+      <p class="why">Counted a day at a time, so a 30-day view carries about one month of each.</p>
+      <table id="fixed"></table>
+    </div>
+
+    <div class="card">
+      <h2>ElevenLabs plan this month</h2>
+      <div id="eleven" class="muted"></div>
+    </div>
+
+    <div class="card">
+      <h2>Day by day</h2>
+      <table id="daily"></table>
+    </div>
+
+    <div class="card settings">
+      <h2>Rates and subscriptions</h2>
+      <p class="why">Prices used to work out each cost (USD unless marked). Add or update your subscriptions here — leave an amount at 0 to ignore it.</p>
+      <div id="settings"></div>
+      <div style="display:flex;gap:8px;margin-top:12px"><button class="btn ghost" onclick="addFixed()">Add subscription</button><button class="btn" onclick="saveSettings()">Save</button></div>
+    </div>
+  </main>
+</div>
+
+<script>
+let KEY = sessionStorage.getItem('ss_admin') || '';
+let days = 30, DATA = null;
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const money = (n) => (n < 0 ? '−$' : '$') + Math.abs(Number(n || 0)).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt = (n) => Number(n || 0).toLocaleString('en-AU');
+const GROUP = { stories: 'Stories for paying customers', content: 'Instagram content (posts, reels)', samples: 'Free samples (/stories)', admin: 'Testing (voice lab, admin)' };
+const SVC = { claude: 'Claude (writing)', websearch: 'Web search (place research)', fal: 'Illustrations', eleven: 'ElevenLabs narration' };
+const UNIT = { claude: 'tokens', websearch: 'searches', fal: 'pictures', eleven: 'credits' };
+
+function signIn() { KEY = document.getElementById('pw').value.trim(); sessionStorage.setItem('ss_admin', KEY); load(); }
+document.querySelectorAll('.range button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('.range button').forEach((x) => x.classList.toggle('on', x === b));
+  days = Number(b.dataset.d); load();
+});
+
+async function load() {
+  const res = await fetch(`/api/costs?days=${days}`, { headers: { 'x-admin-key': KEY } });
+  if (res.status === 401) { document.getElementById('app').style.display = 'none'; document.getElementById('login').style.display = 'block'; return; }
+  document.getElementById('login').style.display = 'none'; document.getElementById('app').style.display = 'block';
+  const d = DATA = await res.json();
+  const t = d.totals;
+
+  const notes = [];
+  if (d.stripeError) notes.push(`Couldn't read Stripe: ${esc(d.stripeError)}`);
+  notes.push(`Usage costs are counted from ${esc(d.trackingSince)}, when tracking started. Revenue comes straight from Stripe. USD costs are converted at ${d.fx.rate.toFixed(4)} AUD per USD (${esc(d.fx.source)}).`);
+  document.getElementById('notes').innerHTML = notes.map((n) => `<div class="note">${n}</div>`).join('');
+
+  document.getElementById('tiles').innerHTML = [
+    ['Revenue', money(t.revenue), `${fmt(t.sales)} sale${t.sales === 1 ? '' : 's'}${t.refunds ? ` · ${money(t.refunds)} refunded` : ''}`],
+    ['Total costs', money(t.costs), `usage ${money(t.metered)} · subscriptions ${money(t.fixed)} · Stripe ${money(t.fees)}`],
+    ['Profit', money(t.profit), t.revenue ? `${Math.round((t.profit / t.revenue) * 100)}% of revenue` : 'no sales yet', t.profit >= 0 ? 'good' : 'bad'],
+    ['Cost per sale', d.perSale ? money(d.perSale.storyCosts) : '—', d.perSale ? `writing + narration for one order (${fmt(Math.round(d.perSale.elevenCredits))} ElevenLabs credits)` : 'shows once there are sales'],
+  ].map(([k, v, s, c]) => `<div class="tile ${c || ''}"><span>${k}</span><b>${v}</b><span>${s}</span></div>`).join('');
+
+  const max = Math.max(1, ...d.daily.map((x) => Math.abs(x.profit)));
+  document.getElementById('chart').innerHTML = d.daily.map((x) => `<div class="${x.profit < 0 ? 'neg' : ''}" style="height:${Math.max(2, Math.abs(x.profit) / max * 100)}%" data-tip="${x.date}: ${money(x.profit)}"></div>`).join('');
+
+  document.getElementById('whyBreak').textContent = d.elevenInFixed
+    ? 'What each part of the business used. ElevenLabs narration is covered by your monthly plan, so its value is shown for comparison but not added to the totals (the plan fee is, under subscriptions).'
+    : 'What each part of the business used.';
+  const rows = [];
+  for (const g of d.groups) {
+    const b = d.breakdown[g]; if (!b) continue;
+    const total = Object.entries(b).reduce((s, [svc, v]) => s + (svc === 'eleven' && d.elevenInFixed ? 0 : v.aud), 0);
+    rows.push(`<tr><th colspan="2">${esc(GROUP[g] || g)}</th><th class="n">${money(total)}</th></tr>`);
+    for (const svc of d.services) if (b[svc]) rows.push(`<tr><td>${SVC[svc]}</td><td class="n muted">${fmt(Math.round(b[svc].units))} ${UNIT[svc]}</td><td class="n">${svc === 'eleven' && d.elevenInFixed ? `<span class="muted">(${money(b[svc].aud)} of plan)</span>` : money(b[svc].aud)}</td></tr>`);
+  }
+  document.getElementById('break').innerHTML = rows.join('') || '<tr><td class="empty">No usage recorded in this period yet.</td></tr>';
+
+  document.getElementById('fixed').innerHTML = d.fixedItems.filter((f) => f.amount).map((f) => `<tr><td>${esc(f.name)}</td><td class="n muted">${f.currency} ${money(f.amount).replace('$', '')}/month</td><td class="n">${money(f.periodAud)}</td></tr>`).join('') || '<tr><td class="empty">None set — add them below.</td></tr>';
+
+  const e = d.eleven;
+  document.getElementById('eleven').innerHTML = e.error ? `Couldn't read your plan: ${esc(e.error)}` :
+    `<b>${fmt(e.used)}</b> of ${fmt(e.limit)} credits used (${Math.round(e.used / e.limit * 100)}%) on the ${esc(e.tier)} plan${e.resets ? `, resets ${esc(e.resets)}` : ''}. A 5-minute story uses roughly 4,000–5,000 credits.`;
+
+  document.getElementById('daily').innerHTML = `<tr><th>Day</th><th class="n">Revenue</th><th class="n">Costs</th><th class="n">Profit</th></tr>` +
+    d.daily.slice().reverse().filter((x) => x.revenue || x.metered).map((x) => `<tr><td>${x.date}</td><td class="n">${money(x.revenue)}</td><td class="n">${money(x.costs)}</td><td class="n">${money(x.profit)}</td></tr>`).join('') +
+    `<tr><td colspan="4" class="muted">Days with no sales or usage are left out (each still carries ${money(d.daily[0]?.fixed || 0)} of subscriptions).</td></tr>`;
+
+  renderSettings(d.settings);
+}
+
+function renderSettings(s) {
+  const claude = Object.entries(s.claude).map(([m, [i, o]]) => `<label>${esc(m)} — $ per million tokens in / out <span><input data-cm="${esc(m)}" data-io="0" value="${i}"/> <input data-cm="${esc(m)}" data-io="1" value="${o}"/></span></label>`).join('');
+  document.getElementById('settings').innerHTML = claude +
+    `<label>Web search — $ per 1,000 searches <input id="s_ws" value="${s.webSearchPer1k}"/></label>
+     <label>Illustrations (fal flux dev) — $ per megapixel <input id="s_fal" value="${s.falPerMp}"/></label>
+     <label>ElevenLabs plan — $ per month / credits <span><input id="s_elp" value="${s.elevenPlanUsd}"/> <input id="s_elc" value="${s.elevenPlanCredits}"/></span></label>
+     <label>AUD per USD (blank = live rate) <input id="s_fx" value="${s.usdToAud || ''}"/></label>
+     <h2 style="margin-top:14px;font-size:.95rem">Monthly subscriptions</h2>
+     <div id="fixedRows">${s.fixed.map(fixedRow).join('')}</div>`;
+}
+const fixedRow = (f) => `<label class="fx"><input class="name" value="${esc(f.name)}" placeholder="Name"/><input class="amt" value="${f.amount}"/><select class="cur"><option ${f.currency === 'USD' ? 'selected' : ''}>USD</option><option ${f.currency === 'AUD' ? 'selected' : ''}>AUD</option></select></label>`;
+function addFixed() { document.getElementById('fixedRows').insertAdjacentHTML('beforeend', fixedRow({ name: '', amount: 0, currency: 'USD' })); }
+
+async function saveSettings() {
+  const claude = {};
+  document.querySelectorAll('[data-cm]').forEach((i) => { (claude[i.dataset.cm] ||= [0, 0])[Number(i.dataset.io)] = Number(i.value); });
+  const settings = {
+    claude, webSearchPer1k: document.getElementById('s_ws').value, falPerMp: document.getElementById('s_fal').value,
+    elevenPlanUsd: document.getElementById('s_elp').value, elevenPlanCredits: document.getElementById('s_elc').value,
+    usdToAud: document.getElementById('s_fx').value || null,
+    fixed: [...document.querySelectorAll('.fx')].map((r) => ({ name: r.querySelector('.name').value.trim(), amount: Number(r.querySelector('.amt').value) || 0, currency: r.querySelector('.cur').value })).filter((f) => f.name),
+  };
+  const r = await fetch('/api/costs', { method: 'POST', headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ settings }) });
+  if (r.ok) load(); else alert('Could not save');
+}
+
+if (KEY) load(); else document.getElementById('login').style.display = 'block';
+</script>
+</body>
+</html>

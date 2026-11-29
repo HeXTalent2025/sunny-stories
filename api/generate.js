@@ -3,6 +3,7 @@
 // and the model, token budget and message shape are fixed here rather than trusted from the browser.
 
 import { Redis } from '@upstash/redis';
+import { trackClaude } from './_costs.js';
 import { verifySession, underLimit, isAdmin } from './_guard.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
@@ -67,12 +68,19 @@ export default async function handler(req, res) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
 
+    let streamed = '';
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      res.write(decoder.decode(value, { stream: true }));
+      const chunk = decoder.decode(value, { stream: true });
+      streamed += chunk;
+      res.write(chunk);
     }
     res.end();
+    // Cost: token counts arrive in the stream (message_start = input, message_delta = output).
+    const inTok = Number(/"input_tokens":\s*(\d+)/.exec(streamed)?.[1] || 0);
+    const outTok = Number([...streamed.matchAll(/"output_tokens":\s*(\d+)/g)].at(-1)?.[1] || 0);
+    await trackClaude(isAdmin(req) ? 'admin' : 'stories', MODEL, { input_tokens: inTok, output_tokens: outTok });
   } catch (err) {
     console.error('Generate handler error:', err.message);
     if (!res.headersSent) {

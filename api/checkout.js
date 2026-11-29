@@ -1,4 +1,5 @@
 import Stripe from 'stripe';
+import { trackClaude } from './_costs.js';
 import { Redis } from '@upstash/redis';
 import { utmMetadata } from './_meta.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
@@ -46,6 +47,7 @@ Treat children's toy guns, superhero fighting, sports, mild scary stories, and s
     if (!response.ok) return { safe: true }; // fail open on API error
 
     const data = await response.json();
+    trackClaude('stories', 'claude-haiku-4-5', data.usage);
     const text  = data.content?.[0]?.text?.trim() || '{"safe":true}';
     // Strip any accidental markdown fences
     const clean = text.replace(/^```[a-z]*\n?/i, '').replace(/\n?```$/,'').trim();

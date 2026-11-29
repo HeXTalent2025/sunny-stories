@@ -38,6 +38,8 @@ Not bedtime-only — read anywhere, any time.
 - track.js          → loaded first in <head> on public pages: Lookout visit tracking + Meta Pixel (dataset 2037439683599758, ad account 367145873) + cookie notice (No thanks = Pixel off) + UTM keeping (ssUtm → Stripe metadata); ssTrack() events: Lead (builder step 1 done), InitiateCheckout (Stripe opening), Purchase (value, AUD, product; eventID = Stripe session id), Subscribe
 - api/_meta.js      → Conversions API Purchase from /api/session + /api/subscribe-session (deduped with the Pixel by session id; off until META_CAPI_TOKEN)
 - api/track.js      → Lookout: daily totals in Redis (stats_{day}, visitors_{day}); sources, campaigns, funnel, revenue
+- api/_costs.js     → cost tracking: every Claude / ElevenLabs / fal call adds its cost to costs_{day} (groups: stories, content, samples, admin); rates + monthly subscriptions in cost_settings
+- api/costs.js + costs.html → /costs: Stripe revenue (balance transactions) vs usage costs + subscriptions pro rata, profit, cost per sale, ElevenLabs plan usage (password = ADMIN_API_KEY)
 - api/stats.js + lookout.html → /lookout dashboard (password = ADMIN_API_KEY)
 - content.html      → /content admin: the weekly Instagram content engine (password = ADMIN_API_KEY); Hand to Muse panel = same handoff as On Record (Save all files in posting order post1-…, sunny-stories-week-<monday>.md captions file, Handed to Muse → scheduled → posted)
 - api/content.js    → content engine API + Sunday cron that writes next week's six posts
