@@ -255,6 +255,7 @@ export function nextAutoStep(pack, job = {}) {
   if (!st.scenes || !st.pics?.length || pics.some((p) => !p)) return 'images';
   if (pics.some((p) => !p.pass) && !(job.imagesRuns >= 1)) return 'images';
   if (!pack.reelVideo || !st.picsAt || pack.reelVideo.made < st.picsAt) return 'video';
+  if (st.narrationText && st.narrationText !== pack.excerpt?.text) return 'video'; // the words changed
   return null;
 }
 
@@ -298,11 +299,12 @@ export async function reelStep(step, loc, pack, save, voiceCfg, opts = {}) {
     if (failing.length && !opts.accept) throw new Error(`${failing.length} picture(s) did not pass the place check — redraw them, or choose "Use anyway"`);
     const notes = [];
     const voiceKey = `${voiceCfg.voiceId}:${voiceCfg.model}`;
-    if (!st.narration || st.narrationVoice !== voiceKey) {
+    if (!st.narration || st.narrationVoice !== voiceKey || (st.narrationText && st.narrationText !== pack.excerpt.text)) {
       const out = await synthesize(pack.excerpt.text, voiceCfg);
       st.narration = await keep(`${base}/narration.mp3`, Buffer.from(out.audioBase64, 'base64'), 'audio/mpeg');
       st.words = out.wordAlignment;
       st.narrationVoice = voiceKey;
+      st.narrationText = pack.excerpt.text;
       await save({ storybook: st });
     }
     const narr = st.words.at(-1)?.end || 20;
