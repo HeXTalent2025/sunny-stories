@@ -5,6 +5,11 @@
 import { Redis } from '@upstash/redis';
 import { trackClaude } from './_costs.js';
 import { Resend } from 'resend';
+import { waitUntil } from '@vercel/functions';
+import LOCATIONS from '../content/locations.json' with { type: 'json' };
+import JOURNEY from '../content/journey.json' with { type: 'json' };
+const LOC_BY_ID = new Map(LOCATIONS.map((l) => [l.id, l]));
+const qldDay = (d = new Date()) => new Date(d.getTime() + 10 * 3600_000).toISOString().slice(0, 10);
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
 export const config = { maxDuration: 300 };
@@ -69,6 +74,15 @@ export default async function handler(req, res) {
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   const appUrl = process.env.APP_URL || 'https://sunnystories.co';
+  const christmasRun = req.query?.christmas === '1'; // 7am Christmas Day: first stories for the year gifts
+
+  // One subscriber: run as its own background job (?token=…), so any number of subscribers fits in the time limit.
+  if (req.query?.token) {
+    const token = String(req.query.token);
+    res.json({ queued: token.slice(0, 8) });
+    waitUntil(deliverOne(token, { christmasRun, apiKey, appUrl }).then((r) => console.log('weekly', token.slice(0, 8), JSON.stringify(r))));
+    return;
+  }
 
   // Get all active subscriber tokens
   let tokens;
@@ -78,25 +92,38 @@ export default async function handler(req, res) {
     console.error('Failed to fetch active subscribers:', e);
     return res.status(500).json({ error: 'Could not fetch subscribers' });
   }
+  if (!tokens?.length) return res.json({ delivered: 0, message: 'No active subscribers' });
 
-  if (!tokens?.length) {
-    return res.json({ delivered: 0, message: 'No active subscribers' });
-  }
+  // Hand each subscriber to its own job (each answers at once and works in the background).
+  const base = appUrl.replace(/\/$/, '');
+  const started = await Promise.allSettled(tokens.map((t) => fetch(`${base}/api/cron-weekly?token=${encodeURIComponent(t)}${christmasRun ? '&christmas=1' : ''}`, { headers: { 'x-cron-secret': cronSecret } })));
+  const ok = started.filter((r) => r.status === 'fulfilled' && r.value.ok).length;
+  console.log(`Weekly delivery: started ${ok} of ${tokens.length} subscriber job(s)${christmasRun ? ' (Christmas run)' : ''}`);
+  return res.json({ started: ok, of: tokens.length });
+}
 
-  console.log(`Weekly delivery: processing ${tokens.length} subscriber(s)`);
-
+async function deliverOne(token, { christmasRun, apiKey, appUrl }) {
   const results = { delivered: 0, failed: 0, skipped: 0, errors: [] };
-
-  for (const token of tokens) {
+  // Once per subscriber per day, even if the job is triggered twice.
+  const doneKey = `weekly_done_${token}_${qldDay()}`;
+  if (!(await redis.set(doneKey, 1, { nx: true, ex: 172800 }))) { results.skipped++; return results; }
     try {
       const sub = await redis.get(`sub_${token}`);
-      if (!sub) { results.skipped++; continue; }
-      if (!sub.active) { results.skipped++; continue; }
-      if (!sub.children?.length || !sub.selectedLocations?.length) { results.skipped++; continue; }
+      if (!sub) { results.skipped++; return results; }
+      if (!sub.active) { results.skipped++; return results; }
+      if (!sub.children?.length || (!sub.journey && !sub.selectedLocations?.length)) { results.skipped++; return results; }
+      // "A Year Across Australia" gifts: nothing before their start date (Christmas Day), and the Christmas-morning run only
+      // delivers each gift's first story. After the last stop the gift ends by itself.
+      if (sub.journey) {
+        if (qldDay() < sub.startDate) { results.skipped++; return results; }
+        if (christmasRun && (sub.storyCount || 0) > 0) { results.skipped++; return results; }
+        if ((sub.storyCount || 0) >= JOURNEY.length) { await endJourney(token, sub); results.skipped++; return results; }
+        if (sub.lastDelivery && Date.now() - sub.lastDelivery < 3 * 86400_000) { results.skipped++; return results; } // already had this week's
+      } else if (christmasRun) { results.skipped++; return results; }
 
       // Generate 1 new story for this subscriber
       const story = await generateStory(sub, apiKey);
-      if (!story) { results.skipped++; continue; }
+      if (!story) { await redis.del(doneKey); results.skipped++; return results; }
 
       // Append to their collection
       const existing = await redis.get(`sub_stories_${token}`) || [];
@@ -124,20 +151,21 @@ export default async function handler(req, res) {
         storyCount: updated.length,
         passportCount: passport.length,
         magicLink: `${appUrl}/app?sub_token=${token}`,
+        journey: sub.journey ? { total: JOURNEY.length, giverName: sub.giverName, message: sub.message, giftUrl: `${appUrl}/year?token=${token}`,
+          next: LOC_BY_ID.get(JOURNEY[updated.length])?.name || null } : null,
       });
+      if (sub.journey && updated.length >= JOURNEY.length) await endJourney(token, { ...sub, storyCount: updated.length });
 
       results.delivered++;
       console.log(`Delivered story #${updated.length} to subscriber ${token.slice(0, 8)}`);
 
     } catch(e) {
+      await redis.del(doneKey).catch(() => {});
       results.failed++;
       results.errors.push({ token: token.slice(0, 8), error: e.message });
       console.error(`Failed for ${token.slice(0, 8)}:`, e);
     }
-  }
-
-  console.log(`Weekly delivery complete:`, results);
-  return res.json(results);
+    return results;
 }
 
 // ── Story generation ──────────────────────────────────────────────────────────
@@ -156,7 +184,18 @@ async function generateStory(sub, apiKey) {
   const unvisitedSelected = selectedLocations.filter(l => !visitedNames.includes(l.name));
 
   let location;
-  if (unvisitedSelected.length > 0) {
+  let journeyNote = '';
+  if (sub.journey) {
+    // The year gift follows a set route around Australia, one stop a week.
+    location = LOC_BY_ID.get(JOURNEY[storyCount]) || LOC_BY_ID.get(200);
+    const prev = storyCount > 0 ? LOC_BY_ID.get(JOURNEY[storyCount - 1])?.name : null;
+    const next = LOC_BY_ID.get(JOURNEY[storyCount + 1])?.name || null;
+    journeyNote = storyCount === 0
+      ? `- JOURNEY = ${qldDay() <= '2026-12-26' ? 'This is Christmas morning and the' : 'This is the'} very first story of ${hero.name}'s "Year Across Australia" (a gift from ${sub.giverName || 'someone who loves them'}): 52 stories, one a week, travelling right around Australia and home again. Open with the excitement of a big journey beginning at home. End with a hint that next week's adventure is at ${next}.`
+      : storyCount === JOURNEY.length - 1
+        ? `- JOURNEY = This is the final story (52 of 52) of ${hero.name}'s Year Across Australia: they arrive home after travelling right around the country (last stop: ${prev}). Let them remember a few favourite places from the year and end with a proud, cosy homecoming.`
+        : `- JOURNEY = Story ${storyCount + 1} of 52 in ${hero.name}'s Year Across Australia. They have just travelled here from ${prev}. Mention arriving from there in a line or two, and end with a small hint that next week's adventure is at ${next}.`;
+  } else if (unvisitedSelected.length > 0) {
     // Still have family favourites to explore
     location = unvisitedSelected[storyCount % unvisitedSelected.length];
   } else {
@@ -189,6 +228,7 @@ STORY BRIEF:
 - MAIN INTEREST = ${interests}
 - VIBE = ${vibe || 'adventurous and exciting'}
 - ARC = ${arc.name}: ${arc.brief}
+${journeyNote}
 
 WRITING RULES:
 - ${wordTarget} words total. Write for reading aloud — lyrical, warm, vivid.
@@ -242,13 +282,20 @@ OUTPUT: Respond ONLY with a valid JSON object. No markdown fences, no commentary
 
 // ── Weekly notification email ─────────────────────────────────────────────────
 
-async function sendWeeklyNotification({ email, story, storyCount, passportCount, magicLink }) {
+async function endJourney(token, sub) {
+  await redis.set(`sub_${token}`, { ...sub, active: false, endedAt: Date.now() }, { ex: 94608000 });
+  await redis.srem('sub_active', token);
+}
+
+async function sendWeeklyNotification({ email, story, storyCount, passportCount, magicLink, journey }) {
   const resend = new Resend(process.env.RESEND_API_KEY);
 
   await resend.emails.send({
     from: 'Sunny Stories <stories@sunnystories.co>',
     to: email,
-    subject: `✨ Story #${storyCount} just landed in ${story.hero}'s passport — ${story.title}`,
+    subject: journey
+      ? (storyCount === 1 ? `🎄 Merry Christmas, ${story.hero}! Your Year Across Australia begins — ${story.title}` : `🗺️ Stop ${storyCount} of ${journey.total}: ${story.hero} has arrived at ${story.location}`)
+      : `✨ Story #${storyCount} just landed in ${story.hero}'s passport — ${story.title}`,
     html: `<!DOCTYPE html>
 <html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -270,6 +317,8 @@ async function sendWeeklyNotification({ email, story, storyCount, passportCount,
         <p style="margin:0 0 24px;color:#4a6070;font-size:15px;line-height:1.65;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
           This week's adventure for <strong style="color:#306ca4;">${story.hero}</strong> is ready — a brand new story stamping <strong>${story.location}</strong> into their Australia Story Passport.
         </p>
+        ${journey && storyCount === 1 ? `<p style="margin:0 0 20px;color:#1a2e3a;font-size:15px;line-height:1.65;background:#f5fbfd;border-radius:12px;padding:14px 16px;">🎁 <strong>A gift from ${journey.giverName}</strong>: a whole year of stories, one every Monday, taking ${story.hero} right around Australia and home again.${journey.message ? `<br><em style="color:#4a6070">“${journey.message}”</em>` : ''}</p>` : ''}
+        ${journey && journey.next ? `<p style="margin:0 0 20px;color:#4a6070;font-size:13px;">Stop ${storyCount} of ${journey.total} · Next Monday: <strong>${journey.next}</strong> · <a href="${journey.giftUrl}" style="color:#38a2c2">See the whole route</a></p>` : ''}
         <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
           <tr>
             <td align="center">

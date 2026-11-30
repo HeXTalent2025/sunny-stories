@@ -7,7 +7,7 @@ const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.K
 // ── Content moderation ──────────────────────────────────────────────────────
 // Runs before Stripe session creation so we never take payment for content
 // we can't generate. Uses Claude Haiku — fast, cheap, nuanced.
-async function moderateInputs(children, selectedLocations, vibe, friends = []) {
+export async function moderateInputs(children, selectedLocations, vibe, friends = []) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return { safe: true }; // fail open if key missing
 

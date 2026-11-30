@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="robots" content="noindex"/>
+  <script src="/track.js"></script>
+  <title>A Year Across Australia — a gift from Sunny Stories</title>
+  <meta property="og:title" content="A Year Across Australia 🎁"/>
+  <meta property="og:description" content="52 stories, one every week, travelling right around Australia."/>
+  <meta property="og:image" content="https://sunnystories.co/og-image.png"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg"/>
+  <style>
+    :root { --deep:#306ca4; --ocean:#38a2c2; --terra:#d86e59; --dark:#1a2e3a; --soft:#4a6070; --bg-soft:#f5fbfd; }
+    *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Plus Jakarta Sans',sans-serif; color:var(--dark); min-height:100vh; background:linear-gradient(165deg,#1a3a5c 0%,#2d6a9f 40%,#38a2c2 78%,#7ed6c8 100%); background-attachment:fixed; padding:34px 18px 60px; }
+    .card { max-width:640px; margin:0 auto; background:#fff; border-radius:28px; overflow:hidden; box-shadow:0 24px 70px rgba(0,0,0,.25); }
+    .top { background:var(--deep); color:#fff; text-align:center; padding:34px 26px 30px; position:relative; }
+    .top .bow { font-size:46px; }
+    .top .k { font-size:12px; letter-spacing:.12em; text-transform:uppercase; color:#c8e6f5; font-weight:700; margin-top:6px; }
+    .top h1 { font-family:'Fraunces',serif; font-size:clamp(28px,6vw,40px); line-height:1.1; margin:10px 0 6px; }
+    .top h1 em { color:#ffeebb; font-weight:600; }
+    .top .from { color:#e3f3fa; font-size:16px; }
+    .msg { margin:26px 26px 0; padding:20px 22px; background:#fff8e6; border-radius:18px; font-family:'Fraunces',serif; font-style:italic; font-size:19px; line-height:1.5; position:relative; }
+    .msg::before { content:'“'; position:absolute; left:10px; top:-8px; font-size:54px; color:#ffbbce; font-style:normal; }
+    .msg .sig { display:block; text-align:right; margin-top:8px; font-size:15px; color:var(--soft); }
+    .body { padding:26px; }
+    .count { text-align:center; background:var(--bg-soft); border-radius:18px; padding:20px; }
+    .count .big { font-family:'Fraunces',serif; font-size:30px; color:var(--deep); font-weight:700; }
+    .count p { color:var(--soft); font-size:15px; }
+    .read { display:block; text-align:center; background:var(--ocean); color:#fff; text-decoration:none; font-weight:700; padding:15px; border-radius:40px; margin-top:16px; font-size:16px; }
+    .read:hover { background:var(--deep); }
+    h2 { font-family:'Fraunces',serif; color:var(--deep); font-size:24px; margin:30px 0 4px; }
+    .sub { color:var(--soft); font-size:14px; margin-bottom:16px; }
+    .bar { height:10px; background:#eef6fa; border-radius:10px; overflow:hidden; margin-bottom:16px; }
+    .bar div { height:100%; background:linear-gradient(90deg,var(--ocean),#40dbe1); }
+    .stamps { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:10px; }
+    .stamp { border:2px dashed #d6e8f0; border-radius:14px; padding:10px 6px; text-align:center; color:#9fb3bf; }
+    .stamp .e { font-size:22px; filter:grayscale(1); opacity:.45; }
+    .stamp .w { font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; }
+    .stamp .nm { font-size:12px; font-weight:600; line-height:1.25; }
+    .stamp.done { border:2px solid var(--ocean); color:var(--dark); background:#f0fafd; transform:rotate(-1.5deg); }
+    .stamp.done:nth-child(even) { transform:rotate(1.5deg); }
+    .stamp.done .e { filter:none; opacity:1; }
+    .stamp.done .w { color:var(--ocean); }
+    .stamp.next { border-color:var(--terra); color:var(--dark); }
+    .stamp.next .w { color:var(--terra); }
+    .tools { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:26px; }
+    .tools button, .tools a { background:#fff; border:2px solid var(--ocean); color:var(--ocean); font:inherit; font-weight:700; font-size:14px; padding:10px 18px; border-radius:30px; cursor:pointer; text-decoration:none; }
+    .foot { text-align:center; padding:18px; font-size:13px; color:var(--soft); border-top:1px solid #eef6fa; }
+    .foot a { color:var(--ocean); }
+    #missing { display:none; max-width:480px; margin:60px auto; background:#fff; border-radius:24px; padding:30px; text-align:center; }
+
+    /* Printable gift card: one A4/Letter page */
+    @media print {
+      @page { margin:14mm; }
+      body { background:#fff; padding:0; }
+      .card { box-shadow:none; border:3px solid var(--deep); border-radius:24px; max-width:none; }
+      .top, .msg, .stamp.done, .count { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+      .read, .tools, .bar, #track, [aria-label="Cookie notice"] { display:none !important; }
+      .stamps { grid-template-columns:repeat(8,1fr); gap:5px; }
+      .stamp { padding:5px 2px; }
+      .stamp .nm { font-size:8px; } .stamp .w { font-size:7px; } .stamp .e { font-size:14px; }
+      h2 { margin-top:18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="card" id="card" style="display:none">
+    <div class="top">
+      <div class="bow">🎁</div>
+      <div class="k">A Year Across Australia</div>
+      <h1>For <em id="child"></em></h1>
+      <div class="from" id="from"></div>
+    </div>
+    <div class="msg" id="msg" style="display:none"><span id="msgText"></span><span class="sig" id="sig"></span></div>
+    <div class="body">
+      <div class="count" id="count"></div>
+      <a class="read" id="read" style="display:none">Read this week's story</a>
+      <h2>The journey</h2>
+      <p class="sub" id="routeSub">52 stops, one every week, starting at home and finishing there too.</p>
+      <div class="bar" id="track"><div id="barFill" style="width:0"></div></div>
+      <div class="stamps" id="stamps"></div>
+      <div class="tools">
+        <button type="button" id="printBtn">Print gift card</button>
+        <button type="button" id="shareBtn">Share</button>
+      </div>
+    </div>
+    <div class="foot">Personalised stories by <a href="/">Sunny Stories</a> · sunnystories.co</div>
+  </div>
+
+  <div id="missing"><div style="font-size:40px">🧭</div><h2 style="margin-top:8px">We couldn't find this gift</h2><p style="color:var(--soft);margin-top:8px">Check the link, or email <a href="mailto:hello@sunnystories.co">hello@sunnystories.co</a> and we'll help.</p></div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var q = new URLSearchParams(location.search), token = q.get('token');
+  if (!token) { $('missing').style.display = 'block'; return; }
+  fetch('/api/year?token=' + encodeURIComponent(token)).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(render)
+    .catch(function () { $('missing').style.display = 'block'; });
+
+  function esc(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+
+  function render(d) {
+    document.title = 'A Year Across Australia for ' + d.childName + ' 🎁';
+    $('child').textContent = d.childName;
+    $('from').textContent = 'With love from ' + d.giverName;
+    if (d.message) { $('msg').style.display = 'block'; $('msgText').textContent = d.message; $('sig').textContent = '— ' + d.giverName; }
+
+    var n = d.storyCount || 0, total = d.total || 52;
+    if (n === 0) {
+      var start = new Date(d.startDate + 'T07:00:00+10:00'), days = Math.ceil((start - Date.now()) / 86400000);
+      var when = d.startDate === '2026-12-25' ? 'Christmas morning' : start.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
+      $('count').innerHTML = '<div class="big">' + (days > 1 ? days + ' sleeps to go' : days === 1 ? 'Tomorrow!' : 'Any moment now') + '</div>'
+        + '<p>The first story arrives on ' + esc(when) + ', starting right here at ' + esc(d.stops[0].name) + '.</p>';
+    } else if (n >= total) {
+      $('count').innerHTML = '<div class="big">Home again 🏡</div><p>All ' + total + ' stops visited. What a year, ' + esc(d.childName) + '!</p>';
+    } else {
+      $('count').innerHTML = '<div class="big">Stop ' + n + ' of ' + total + '</div><p>This week: ' + esc(d.stops[n - 1].name) + '. Next Monday: ' + esc(d.stops[n].name) + '.</p>';
+    }
+    if (n > 0) { $('read').style.display = 'block'; $('read').href = d.passportUrl; if (n >= total) $('read').textContent = 'Read the stories again'; }
+    $('barFill').style.width = Math.round(n / total * 100) + '%';
+    $('routeSub').textContent = n ? n + ' of ' + total + ' stamps collected.' : total + ' stops, one every week, starting at home and finishing there too.';
+
+    $('stamps').innerHTML = d.stops.map(function (s, i) {
+      var cls = i < n ? 'done' : i === n ? 'next' : '';
+      var week = i === 0 ? (d.startDate === '2026-12-25' ? 'Christmas' : 'Week 1') : i === total - 1 ? 'Home' : 'Week ' + (i + 1);
+      return '<div class="stamp ' + cls + '"><div class="e">' + s.emoji + '</div><div class="w">' + week + '</div><div class="nm">' + esc(s.name) + '</div></div>';
+    }).join('');
+    $('card').style.display = 'block';
+
+    $('printBtn').onclick = function () { window.print(); };
+    $('shareBtn').onclick = function () {
+      var url = location.origin + '/year?token=' + token;
+      var data = { title: 'A Year Across Australia', text: 'A gift for ' + d.childName + ' 🎁', url: url };
+      if (navigator.share) navigator.share(data).catch(function () {});
+      else navigator.clipboard.writeText(url).then(function () { $('shareBtn').textContent = 'Link copied'; });
+    };
+    if (q.get('print') === '1') setTimeout(function () { window.print(); }, 600);
+  }
+})();
+</script>
+</body>
+</html>

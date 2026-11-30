@@ -1,7 +1,7 @@
 # Sunny Stories
 
 Personalised audio stories for Australian families, set in 113 real places (21 on the Sunshine Coast).
-Single story $2.99 · 10 stories $25 · Story Passport subscription $9.99/mo (a new story every Monday).
+Single story $2.99 · 10 stories $25 · Story Passport subscription $9.99/mo (a new story every Monday) · A Year Across Australia $99 Christmas gift (52 weekly stories, one payment).
 Not bedtime-only — read anywhere, any time.
 
 ## URLs
@@ -25,6 +25,10 @@ Not bedtime-only — read anywhere, any time.
 - legal.html        → privacy policy + terms of service (/legal)
 - gift.html         → gift reveal page (/gift?token=T&name=N) — recipient opens this
 - give.html         → gift marketing page (/give) — use cases, personas, how gifting works
+- christmas.html    → /christmas: "A Year Across Australia" ($99) sales + ad landing page; giver fills in child, note, parent's email → /api/year checkout → back with ?session → confirm → gift link, share, print
+- year.html         → /year?token=T: the gift page (child, giver's note, countdown, 52 passport stamps, read button, print=1 gift card)
+- api/year.js       → POST checkout / confirm (creates sub_{token} with journey:true, plan 'year_gift', startDate = Christmas or today), GET ?token or ?route=1
+- content/journey.json → the 52 location ids of the journey, in order (Mooloolaba → QLD → NT → WA → SA → VIC → TAS → NSW → home)
 - api/generate.js   → Anthropic API proxy (SSE streaming, batches of 4 blueprints)
 - api/checkout.js   → creates Stripe checkout session, saves form data to Redis
 - api/session.js    → verifies payment, retrieves form data from Redis by tempKey
@@ -34,7 +38,7 @@ Not bedtime-only — read anywhere, any time.
 - api/narrate.js    → ElevenLabs narration; only for saved stories, the /stories samples, paid in-session orders or admin
 - api/_voice.js     → narration voice/model/quality (Redis narration_config, chosen in /voice-lab) + the ElevenLabs call
 - api/voice-lab.js + voice-lab.html → /voice-lab: audition Australian voices/models on a story excerpt, switch the site's voice
-- api/cron-weekly.js → Monday subscriber story (needs CRON_SECRET)
+- api/cron-weekly.js → Monday subscriber story (needs CRON_SECRET). Fans out one background run per sub_active token (?token=…, x-cron-secret). Journey gifts: story N = journey.json[N], nothing before startDate, ends itself after 52. ?christmas=1 (cron 21:00 UTC 24 Dec = 7am 25 Dec AEST) sends only first journey stories
 - track.js          → loaded first in <head> on public pages: Lookout visit tracking + Meta Pixel (dataset 2037439683599758, ad account 367145873) + cookie notice (No thanks = Pixel off) + UTM keeping (ssUtm → Stripe metadata); ssTrack() events: Lead (builder step 1 done), InitiateCheckout (Stripe opening), Purchase (value, AUD, product; eventID = Stripe session id), Subscribe
 - api/_meta.js      → Conversions API Purchase from /api/session + /api/subscribe-session (deduped with the Pixel by session id; off until META_CAPI_TOKEN)
 - api/track.js      → Lookout: daily totals in Redis (stats_{day}, visitors_{day}); sources, campaigns, funnel, revenue

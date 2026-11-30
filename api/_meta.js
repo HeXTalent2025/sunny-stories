@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 
 export const META_PIXEL_ID = process.env.META_PIXEL_ID || '2037439683599758';
-const PRODUCT = { single: 'single story', bundle: 'collection', subscription: 'passport' };
+const PRODUCT = { single: 'single story', bundle: 'collection', subscription: 'passport', year_gift: 'a year across australia' };
 const sha = (v) => createHash('sha256').update(String(v).trim().toLowerCase()).digest('hex');
 const cookie = (req, name) => (req.headers.cookie || '').split(/;\s*/).find((c) => c.startsWith(`${name}=`))?.slice(name.length + 1);
 

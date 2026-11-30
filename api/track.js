@@ -13,7 +13,7 @@ import { Redis } from '@upstash/redis';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
 const EVENTS = new Set(['ViewContent', 'Lead', 'InitiateCheckout', 'Purchase', 'Subscribe']);
-const PLAN_CENTS = { single: 299, bundle: 2500, subscription: 999 };
+const PLAN_CENTS = { single: 299, bundle: 2500, subscription: 999, year_gift: 9900 };
 const BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|embedly|whatsapp|vercel/i;
 const TTL = 400 * 86400;
 
