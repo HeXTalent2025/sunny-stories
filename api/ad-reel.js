@@ -63,7 +63,7 @@ const VERSIONS = {
     hook: 'A gift that arrives every week',
     lines: [
       ['gift', 'This Christmas, give a gift that keeps on arriving.'],
-      ['reef', 'Every week for a year, a new story, starring your child. From the Reef,'],
+      ['reef', 'Every week for a year, a new story, starring the child you love. From the Reef,'],
       ['uluru', 'to the red heart of Australia.'],
       ['penguins', 'Past the little penguins,'],
       ['harbour', 'to the harbour lights.'],
@@ -75,8 +75,8 @@ const VERSIONS = {
     hook: 'The present that lasts all year',
     lines: [
       ['gift', 'Most presents are forgotten by January. This one is just getting started.'],
-      ['couch', 'On Christmas morning, the first story arrives, with your child as the hero.'],
-      ['reef', 'Then every Monday, a new adventure.'],
+      ['couch', 'On Christmas morning, the first story arrives, starring the child you love.'],
+      ['reef', 'Then every Monday, a new adventure, from you.'],
       ['uluru', 'Uluru.'],
       ['penguins', 'The penguins.'],
       ['harbour', 'The harbour. Fifty-two stories, right around Australia.'],
@@ -88,7 +88,7 @@ const TEXT_FIX = [[/Fifty-two/g, '52']];
 export const endCard = () => renderPng(el('div', { width: 1080, height: 1920, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(160deg, #1a4a78 0%, #306ca4 55%, #38a2c2 100%)', color: '#fff', padding: 90, boxSizing: 'border-box', textAlign: 'center' },
   el('div', { fontFamily: 'Jakarta', fontSize: 40, color: '#ffeebb', letterSpacing: 4 }, 'THE CHRISTMAS GIFT'),
   el('div', { fontFamily: 'Fraunces', fontSize: 108, lineHeight: 1.05, marginTop: 40, flexDirection: 'column', alignItems: 'center' }, el('div', {}, 'A Year Across'), el('div', { color: '#40dbe1' }, 'Australia')),
-  el('div', { fontFamily: 'Fraunces', fontSize: 58, lineHeight: 1.25, marginTop: 70, maxWidth: 860, justifyContent: 'center' }, '52 weekly stories, starring your child'),
+  el('div', { fontFamily: 'Fraunces', fontSize: 58, lineHeight: 1.25, marginTop: 70, maxWidth: 860, justifyContent: 'center' }, '52 weekly stories, starring the child you love'),
   el('div', { fontFamily: 'Jakarta', fontSize: 46, marginTop: 50, color: 'rgba(255,255,255,0.9)' }, 'Starts Christmas morning · $99'),
   el('div', { fontFamily: 'Jakarta', fontSize: 50, marginTop: 110, background: '#fff', color: '#306ca4', padding: '22px 44px', borderRadius: 60 }, 'sunnystories.co/christmas'),
   el('div', { fontFamily: 'Fraunces', fontSize: 44, marginTop: 70 }, 'Sunny ', el('span', { color: '#40dbe1', marginLeft: 12 }, 'Stories'))));
@@ -109,7 +109,8 @@ export default async function handler(req, res) {
 
   const job = state.job || {};
   if (!b.chain && job.running && Date.now() - job.at < 6 * 60e3) return res.json({ ...state, busy: true });
-  if (!b.chain) state.job = { running: true, redraw: Boolean(b.redraw), remake: Boolean(Object.keys(state.videos || {}).length), drawn: false, at: Date.now(), startedAt: Date.now() };
+  // voiceOnly: new narration on the same pictures (never redraws, even pictures the check was unsure about)
+  if (!b.chain) state.job = { running: true, redraw: Boolean(b.redraw), remake: Boolean(Object.keys(state.videos || {}).length), drawn: Boolean(b.voiceOnly), at: Date.now(), startedAt: Date.now() };
   const step = nextStep(state);
   state.job = step ? { ...state.job, running: true, step, at: Date.now(), error: null } : { ...state.job, running: false, step: null, done: Date.now() };
   await redis.set(KEY, state);
@@ -156,7 +157,10 @@ async function run(step, req) {
       try {
         const v = step.slice(-1);
         const video = await makeVideo(v, state);
-        await save({ videos: { ...((await redis.get(KEY))?.videos || {}), [v]: video }, job: { ...(await redis.get(KEY)).job, at: Date.now() } });
+        const old = (await redis.get(KEY))?.videos || {};
+        // Keep the last version's links (the live ads may still use it).
+        if (old[v]) video.previous = { url: old[v].url, cover: old[v].cover, script: old[v].script, made: old[v].made };
+        await save({ videos: { ...old, [v]: video }, job: { ...(await redis.get(KEY)).job, at: Date.now() } });
       } finally { await redis.del(LOCK); }
     }
     await chain();
