@@ -115,31 +115,99 @@ async function load() {
   loadAdReel();
 }
 
-// ---------- Christmas ad reel (A Year Across Australia): two versions to test ----------
+// ---------- Christmas ad reel (A Year Across Australia): two versions to test, handed to Muse as a pack ----------
+const AD_COPY = {
+  A: {
+    file: 'journey',
+    primary: 'This Christmas, give a gift that keeps on arriving 🎁\n\nA Year Across Australia: a new personalised story every week for a whole year, with your child as the hero. It starts on Christmas morning at home, then travels the Reef, the red centre, the penguins and the harbour, and finds its way home again.\n\n52 narrated stories. One payment of $99. Nothing to renew.',
+    headline: 'A story every week for a year',
+    description: '52 stories · $99 once · starts Christmas morning',
+  },
+  B: {
+    file: 'gift',
+    primary: 'Most presents are forgotten by January. This one is just getting started.\n\nOn Christmas morning the first story arrives, starring the child you love. Then every Monday for a year, a new adventure somewhere real in Australia: Uluru, the penguins, the harbour, and home again. Read together or listen anywhere.\n\nA Year Across Australia. $99, once. Perfect from grandparents, godparents and aunties.',
+    headline: 'The present that lasts all year',
+    description: '52 personalised stories · $99 · no subscription',
+  },
+};
+const adUrl = (v) => `https://sunnystories.co/christmas?utm_source=meta&utm_medium=paid&utm_campaign=year-across-australia&utm_content=${v.toLowerCase()}-${AD_COPY[v].file}`;
+const adFiles = (vids) => ['A', 'B'].filter((v) => vids[v]).flatMap((v) => [
+  { url: vids[v].url, name: `ad-${v}-${AD_COPY[v].file}.mp4`, blob: true },
+  { url: vids[v].cover, name: `ad-${v}-${AD_COPY[v].file}-cover.png`, blob: true },
+]);
+function adMarkdown(vids) {
+  const vs = ['A', 'B'].filter((v) => vids[v]);
+  const out = ['# Sunny Stories: Christmas ad, A Year Across Australia', '',
+    '## How to use this', '',
+    `- Tap Save first: ${vs.length * 2} files go into the camera roll in this order: ${vs.map((v) => `Version ${v} video, then its cover`).join(', then ')}.`,
+    '- Run these as Meta ads (Instagram Reels, Stories and Feed, plus Facebook), from the Sunny Stories ad account (367145873).',
+    '- Objective: Sales, with the conversion event Purchase on the Sunny Stories dataset (Pixel 2037439683599758). The Pixel already reports each sale at $99.',
+    '- One campaign, two ad sets with the same audience and budget, one version in each, so they are a fair test. Budget: $10–15 a day per ad set for 4–5 days, then keep the one with the cheaper Purchase and move the budget to it.',
+    '- Audience: Australia, ages 30–70 (parents, grandparents, godparents); interests such as grandchildren, parenting, children\'s books, Christmas gifts. Advantage+ audience is fine.',
+    '- Placements: Advantage+ placements. The videos are 9:16 (1080×1920) with captions burned in, so they work with the sound off.',
+    '- Use the exact website link listed for each version (it carries the tags that tell us which version made the sale).',
+    '- Turn on the "AI info" / Made with AI label (the illustrations and narration are made with AI).',
+    '- Run until 24 December, so every gift starts on Christmas morning.', ''];
+  vs.forEach((v) => {
+    const c = AD_COPY[v], vid = vids[v];
+    out.push(`## Version ${v}: ${vid.name} (${vid.seconds}s)`, '',
+      `- Files: ad-${v}-${c.file}.mp4 (the video), ad-${v}-${c.file}-cover.png (its thumbnail)`,
+      `- Website link: ${adUrl(v)}`,
+      '- Call to action button: Shop now', '',
+      'Primary text:', '', c.primary, '',
+      `Headline: ${c.headline}`, '',
+      `Description: ${c.description}`, '',
+      'What the narration says (for reference):', '', vid.script, '');
+  });
+  return out.join('\n');
+}
+
 async function loadAdReel() {
   const box = document.getElementById('adReel');
   const d = await (await api('/api/ad-reel')).json().catch(() => ({}));
   const job = d.job || {}, pics = d.pics || {}, vids = d.videos || {};
   const running = job.running && Date.now() - job.at < 7 * 60e3;
   const stepName = { images: 'drawing and checking the pictures', videoA: 'making version A', videoB: 'making version B' }[job.step] || job.step;
-  const dl = (u, name) => `${u}${u.includes('?') ? '&' : '?'}download=1`;
+  const dl = (u) => `${u}${u.includes('?') ? '&' : '?'}download=1`;
+  const vlist = ['A', 'B'].filter((v) => vids[v]);
+  const made = vlist.map((v) => vids[v].made).join(',');
+  const withMuse = d.handed && d.handed.made === made;
   let html = `<div class="label">🎄 Christmas ad reel · A Year Across Australia</div>`;
   html += running ? `<p class="muted">Working: ${esc(stepName)}… (about 5 minutes in all; fine to leave this page)</p>`
-    : `<div class="row"><button data-admake>${vids.A ? 'Remake videos' : 'Make the ad reels'}</button>${vids.A ? '<button class="ghost" data-admake data-redraw="1">New pictures</button>' : ''}</div>`;
+    : `<div class="row"><button class="ghost" data-admake>${vids.A ? 'Remake videos' : 'Make the ad reels'}</button>${vids.A ? '<button class="ghost" data-admake data-redraw="1">New pictures</button>' : ''}</div>`;
   if (job.error) html += `<div class="warn">${esc(job.error)}</div>`;
-  const vlist = ['A', 'B'].filter((v) => vids[v]);
+  if (vlist.length && !running) html += `
+    <h2 style="margin-top:14px">Hand to Muse</h2>
+    <div class="muted">${vlist.length} ad versions, ${vlist.length * 2} files, plus the ad brief (copy, links, budget and test plan).</div>
+    <ol>
+      <li><button data-adsave>Save all files</button> <span class="muted">both videos and their covers, in order</span></li>
+      <li><button data-adshare>Share ad brief</button> <button class="ghost" data-adcopy>Copy as text</button> <span class="muted">ad text, headlines, links, how to run the test</span></li>
+      <li>${withMuse ? '<span class="chip posted">With Muse</span> <button class="ghost" data-adundo>Undo</button>' : '<button class="ghost" data-adhanded>Handed to Muse</button> <span class="muted">once he has them</span>'}</li>
+    </ol>`;
   if (vlist.length) html += `<div style="display:flex;gap:16px;flex-wrap:wrap">${vlist.map((v) => `<div style="flex:1;min-width:180px">
       <strong>Version ${v} · ${esc(vids[v].name)}</strong>
       <video class="reel" style="max-width:100%" src="${esc(vids[v].url)}" poster="${esc(vids[v].cover)}" controls playsinline preload="none"></video>
-      <div class="muted">${vids[v].seconds}s${vids[v].sound ? '' : ' · no background sound'}</div>
-      <div class="row"><a class="ghost" style="text-decoration:none;padding:6px 12px;border-radius:20px;border:1.5px solid var(--ocean);color:var(--ocean);font-weight:600" href="${esc(dl(vids[v].url))}">Save video</a>
-      <a class="ghost" style="text-decoration:none;padding:6px 12px;border-radius:20px;border:1.5px solid var(--ocean);color:var(--ocean);font-weight:600" href="${esc(dl(vids[v].cover))}">Save cover</a></div>
+      <div class="muted">${vids[v].seconds}s${vids[v].sound ? '' : ' · no background sound'} · <a href="${esc(dl(vids[v].url))}" style="color:var(--ocean)">video</a> · <a href="${esc(dl(vids[v].cover))}" style="color:var(--ocean)">cover</a></div>
       <p class="muted" style="font-size:.8rem;margin-top:6px">${esc(vids[v].script)}</p></div>`).join('')}</div>`;
   const bad = Object.entries(pics).filter(([, p]) => !p.pass);
   if (bad.length) html += `<div class="muted" style="margin-top:8px">Pictures the check wasn't sure about: ${bad.map(([k, p]) => `${esc(k)} (${esc((p.problems || []).join(', '))})`).join('; ')}</div>`;
   box.innerHTML = html;
+
+  const md = adMarkdown(vids);
+  box.querySelector('[data-adsave]')?.addEventListener('click', (e) => saveAll(e.target, adFiles(vids)));
+  box.querySelector('[data-adcopy]')?.addEventListener('click', async () => { await navigator.clipboard.writeText(md); toast('Copied'); });
+  box.querySelector('[data-adshare]')?.addEventListener('click', async () => {
+    const file = new File([md], 'sunny-stories-christmas-ad.md', { type: 'text/markdown' });
+    try {
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: file.name }); return; }
+      await navigator.clipboard.writeText(md); toast('Copied (paste it anywhere)');
+    } catch (e) { if (e.name !== 'AbortError') { await navigator.clipboard.writeText(md).catch(() => {}); toast('Copied'); } }
+  });
+  box.querySelector('[data-adhanded]')?.addEventListener('click', async () => { await api('/api/ad-reel', { method: 'POST', body: JSON.stringify({ action: 'handed' }) }); loadAdReel(); });
+  box.querySelector('[data-adundo]')?.addEventListener('click', async () => { await api('/api/ad-reel', { method: 'POST', body: JSON.stringify({ action: 'handed', undo: true }) }); loadAdReel(); });
   box.querySelectorAll('[data-admake]').forEach((b) => b.addEventListener('click', async () => {
     if (b.dataset.redraw && !confirm('Draw all new pictures for both ad reels?')) return;
+    if (!b.dataset.redraw && vids.A && !confirm('Make both videos again?')) return;
     b.disabled = true; b.textContent = 'Starting…';
     await api('/api/ad-reel', { method: 'POST', body: JSON.stringify({ action: 'make', redraw: Boolean(b.dataset.redraw) }) });
     loadAdReel();

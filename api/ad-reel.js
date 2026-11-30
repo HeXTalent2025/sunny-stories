@@ -100,11 +100,16 @@ export default async function handler(req, res) {
   if (req.method === 'GET') return res.json(state);
   if (req.method !== 'POST') return res.status(405).end();
   const b = req.body || {};
+  // Handed to Muse (or undone): marks this pair of videos as with him, so the panel shows it.
+  if (b.action === 'handed') {
+    const made = Object.values(state.videos || {}).map((v) => v.made).join(',');
+    return res.json(await save({ handed: b.undo ? null : { at: Date.now(), made } }));
+  }
   if (b.action !== 'make') return res.status(400).json({ error: 'Unknown action' });
 
   const job = state.job || {};
   if (!b.chain && job.running && Date.now() - job.at < 6 * 60e3) return res.json({ ...state, busy: true });
-  if (!b.chain) state.job = { running: true, redraw: Boolean(b.redraw), drawn: false, at: Date.now(), startedAt: Date.now() };
+  if (!b.chain) state.job = { running: true, redraw: Boolean(b.redraw), remake: Boolean(Object.keys(state.videos || {}).length), drawn: false, at: Date.now(), startedAt: Date.now() };
   const step = nextStep(state);
   state.job = step ? { ...state.job, running: true, step, at: Date.now(), error: null } : { ...state.job, running: false, step: null, done: Date.now() };
   await redis.set(KEY, state);
@@ -117,7 +122,8 @@ function nextStep(state) {
   const need = Object.keys(PICS).filter((k) => !state.pics?.[k] || (!state.pics[k].pass && !job.drawn) || (job.redraw && !job.drawn));
   if (need.length) return 'images';
   const picsAt = Math.max(...Object.values(state.pics).map((p) => p.at || 0));
-  for (const v of Object.keys(VERSIONS)) if (!state.videos?.[v] || state.videos[v].made < picsAt) return `video${v}`;
+  const since = job.remake ? job.startedAt : picsAt; // "Remake videos" makes both again even when the pictures haven't changed
+  for (const v of Object.keys(VERSIONS)) if (!state.videos?.[v] || state.videos[v].made < Math.max(picsAt, since)) return `video${v}`;
   return null;
 }
 
