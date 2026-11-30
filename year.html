@@ -52,6 +52,17 @@
     .tools button, .tools a { background:#fff; border:2px solid var(--ocean); color:var(--ocean); font:inherit; font-weight:700; font-size:14px; padding:10px 18px; border-radius:30px; cursor:pointer; text-decoration:none; }
     .foot { text-align:center; padding:18px; font-size:13px; color:var(--soft); border-top:1px solid #eef6fa; }
     .foot a { color:var(--ocean); }
+    .char { display:flex; gap:16px; align-items:center; margin-top:18px; background:#fff8e6; border-radius:18px; padding:14px; }
+    .char img { width:110px; height:110px; border-radius:14px; object-fit:cover; background:#fff; }
+    .char p { font-size:14px; color:var(--soft); } .char b { color:var(--dark); font-family:'Fraunces',serif; font-size:17px; display:block; margin-bottom:2px; }
+    .upsell { margin-top:22px; border:2px dashed #bbdeff; border-radius:18px; padding:18px; }
+    .upsell h3 { font-family:'Fraunces',serif; color:var(--deep); font-size:19px; }
+    .upsell p { font-size:14px; color:var(--soft); margin:4px 0 12px; }
+    .upsell .seg { display:flex; gap:8px; margin-bottom:10px; } .upsell .seg label { flex:1; border:1.5px solid #d6e8f0; border-radius:12px; padding:9px; text-align:center; cursor:pointer; font-weight:600; }
+    .upsell .seg input { display:none; } .upsell .seg label:has(input:checked) { border-color:var(--ocean); background:#eef8fb; }
+    .upsell select { width:100%; font:inherit; padding:10px; border:1.5px solid #d6e8f0; border-radius:12px; margin-bottom:12px; }
+    .upsell button { width:100%; background:var(--ocean); color:#fff; border:0; font:inherit; font-weight:700; padding:13px; border-radius:30px; cursor:pointer; }
+    .upsell .err { color:var(--terra); font-size:13px; margin-top:8px; }
     #missing { display:none; max-width:480px; margin:60px auto; background:#fff; border-radius:24px; padding:30px; text-align:center; }
 
     /* Printable gift card: one A4/Letter page */
@@ -60,7 +71,7 @@
       body { background:#fff; padding:0; }
       .card { box-shadow:none; border:3px solid var(--deep); border-radius:24px; max-width:none; }
       .top, .msg, .stamp.done, .count { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
-      .read, .tools, .bar, #track, [aria-label="Cookie notice"] { display:none !important; }
+      .read, .tools, .bar, #track, #upsell, [aria-label="Cookie notice"] { display:none !important; }
       .stamps { grid-template-columns:repeat(8,1fr); gap:5px; }
       .stamp { padding:5px 2px; }
       .stamp .nm { font-size:8px; } .stamp .w { font-size:7px; } .stamp .e { font-size:14px; }
@@ -80,10 +91,12 @@
     <div class="body">
       <div class="count" id="count"></div>
       <a class="read" id="read" style="display:none">Read this week's story</a>
+      <div id="charBox"></div>
       <h2>The journey</h2>
       <p class="sub" id="routeSub">52 stops, one every week, starting at home and finishing there too.</p>
       <div class="bar" id="track"><div id="barFill" style="width:0"></div></div>
       <div class="stamps" id="stamps"></div>
+      <div id="upsell"></div>
       <div class="tools">
         <button type="button" id="printBtn">Print gift card</button>
         <button type="button" id="shareBtn">Share</button>
@@ -99,8 +112,24 @@
   var $ = function (id) { return document.getElementById(id); };
   var q = new URLSearchParams(location.search), token = q.get('token');
   if (!token) { $('missing').style.display = 'block'; return; }
-  fetch('/api/year?token=' + encodeURIComponent(token)).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(render)
-    .catch(function () { $('missing').style.display = 'block'; });
+  var artSession = q.get('art_session'), tries = 0;
+  function load() {
+    fetch('/api/year?token=' + encodeURIComponent(token)).then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(render)
+      .catch(function () { $('missing').style.display = 'block'; });
+  }
+  if (artSession) {
+    // Back from paying for illustrations
+    (function confirmArt() {
+      fetch('/api/year', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'artConfirm', sessionId: artSession }) })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
+        .then(function (x) {
+          if (!x.ok && x.status === 402 && tries++ < 6) return setTimeout(confirmArt, 2500);
+          if (x.ok && window.ssTrack) ssTrack('Purchase', { plan: 'year_art', id: artSession, value: typeof x.d.amount === 'number' ? x.d.amount : 20 });
+          history.replaceState(null, '', '/year?token=' + token);
+          load();
+        }).catch(load);
+    })();
+  } else load();
 
   function esc(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
 
@@ -130,6 +159,27 @@
       var week = i === 0 ? (d.startDate === '2026-12-25' ? 'Christmas' : 'Week 1') : i === total - 1 ? 'Home' : 'Week ' + (i + 1);
       return '<div class="stamp ' + cls + '"><div class="e">' + s.emoji + '</div><div class="w">' + week + '</div><div class="nm">' + esc(s.name) + '</div></div>';
     }).join('');
+    // The storybook character (illustrated gifts), or the offer to add illustrations
+    if (d.illustrated) {
+      $('charBox').innerHTML = d.character
+        ? '<div class="char"><img src="' + esc(d.character) + '" alt="' + esc(d.childName) + '\'s storybook character"/><div><b>Meet storybook ' + esc(d.childName) + '</b><p>Every story has a picture on each page, with ' + esc(d.childName) + ' at that week\'s stop.</p></div></div>'
+        : '<div class="char"><div style="font-size:40px">🎨</div><div><b>Drawing ' + esc(d.childName) + '\'s storybook character…</b><p>It will be here in a minute or two. Every story then has a picture on each page.</p></div></div>';
+      if (!d.character) setTimeout(load, 20000);
+    } else if (n < total) {
+      $('upsell').innerHTML = '<div class="upsell"><h3>Add illustrations · $20</h3><p>A watercolour picture on every page, in the same style as our reels, with ' + esc(d.childName) + ' and the things they love at each stop' + (n ? ', from the next story on' : '') + '.</p>'
+        + (d.gender ? '' : '<div class="seg"><label><input type="radio" name="ug" value="girl"/>Girl</label><label><input type="radio" name="ug" value="boy"/>Boy</label></div>')
+        + '<select id="uHair"><option value="">Hair colour (optional)</option><option value="blonde">Blonde</option><option value="light-brown">Light brown</option><option value="dark-brown">Dark brown</option><option value="black">Black</option><option value="red">Red</option></select>'
+        + '<button type="button" id="uBtn">Add illustrations · $20</button><div class="err" id="uErr"></div></div>';
+      $('uBtn').onclick = function () {
+        var g = (document.querySelector('[name=ug]:checked') || {}).value || d.gender;
+        if (!g) { $('uErr').textContent = 'Please choose girl or boy.'; return; }
+        var b = this; b.disabled = true; b.textContent = 'Opening secure checkout…';
+        fetch('/api/year', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'addArt', token: token, gender: g, hair: $('uHair').value, utm: window.ssUtm ? window.ssUtm() : null }) })
+          .then(function (r) { return r.json(); })
+          .then(function (x) { if (!x.url) throw new Error(x.error || 'Something went wrong'); if (window.ssTrack) ssTrack('InitiateCheckout', { plan: 'year_art', value: 20 }); location.href = x.url; })
+          .catch(function (e) { $('uErr').textContent = e.message; b.disabled = false; b.textContent = 'Add illustrations · $20'; });
+      };
+    }
     $('card').style.display = 'block';
 
     $('printBtn').onclick = function () { window.print(); };
@@ -139,7 +189,7 @@
       if (navigator.share) navigator.share(data).catch(function () {});
       else navigator.clipboard.writeText(url).then(function () { $('shareBtn').textContent = 'Link copied'; });
     };
-    if (q.get('print') === '1') setTimeout(function () { window.print(); }, 600);
+    if (q.get('print') === '1' && !render.printed) { render.printed = true; setTimeout(function () { window.print(); }, 600); }
   }
 })();
 </script>

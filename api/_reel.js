@@ -15,6 +15,8 @@ import { put } from '@vercel/blob';
 import { synthesize } from './_voice.js';
 import { trackFal, trackEleven } from './_costs.js';
 import { researchPlace, storyboardFromTruth, placeAnchor, checkImage } from './_truth.js';
+import { STYLE, styled, plainPlants } from './_style.js';
+export { STYLE };
 
 const W = 1080, H = 1920, FPS = 30;
 const MIN_LEN = 42; // the brief: about 42–45 seconds
@@ -22,7 +24,6 @@ const LEAD = 0.6, TAIL = 1.0, END_CARD = 2.6, TURN = 0.35; // TURN: fade through
 const PAPER = '0xf5fbfd';
 const C = { deep: '#306ca4', ocean: '#38a2c2', bright: '#40dbe1', terracotta: '#d86e59' };
 
-export const STYLE = 'soft watercolour and gouache children\'s picture-book illustration, gentle warm light, colours true to the real place, textured paper grain, painterly, whimsical but geographically accurate to the real place, vertical composition, no text, no letters, no words, no signs, no logos, no watermark';
 
 // ---------- fonts and text pictures ----------
 const fontFile = (name) => readFile(new URL(`../content/fonts/${name}.woff`, import.meta.url));
@@ -86,7 +87,7 @@ export function captionLines(words, offset = 0) {
 export const REF_STRENGTH = 0.72;
 export async function falImage(prompt, refUrl, strength = REF_STRENGTH) {
   // The style goes FIRST: the illustrator only reads so much, and a long place description pushed it out (realistic photos).
-  const common = { prompt: `Children's picture-book illustration, soft watercolour and gouache, painterly, not a photograph. ${prompt.slice(0, 900)}. ${STYLE}`, guidance_scale: 3.5, num_images: 1, enable_safety_checker: true, output_format: 'jpeg' };
+  const common = { prompt: styled(prompt), guidance_scale: 3.5, num_images: 1, enable_safety_checker: true, output_format: 'jpeg' };
   const body = JSON.stringify(refUrl
     ? { ...common, image_url: refUrl, strength, num_inference_steps: 40 }
     : { ...common, image_size: { width: 1088, height: 1920 }, num_inference_steps: 28 });
@@ -225,12 +226,6 @@ async function keep(path, bytes, type) {
 const fetchBytes = async (url) => Buffer.from(await (await fetch(url, { signal: AbortSignal.timeout(60000) })).arrayBuffer());
 
 const IMG_TRIES = 3;
-// Botanical names the illustrator gets wrong (scribbly gums drawn as birches) → what they look like.
-const plainPlants = (p) => String(p)
-  .replace(/scribbly[- ]gums?|blue gums?|spotted gums?|ironbarks?|stringybarks?|blackbutts?|bloodwoods?|eucalypts?\b/gi, 'eucalyptus gum trees with drooping grey-green leaves')
-  .replace(/paperbarks?|melaleucas?/gi, 'Australian paperbark trees with thick cream papery bark')
-  .replace(/she-?oaks?|casuarinas?/gi, 'casuarina trees with fine drooping needle-like grey-green foliage')
-  .replace(/piccabeen palms?/gi, 'slender rainforest palms');
 
 /** Draws one picture, checks it against the truth sheet, redraws until it passes (or tries run out). */
 async function drawChecked(prompt, truth, path, prev, ref) {

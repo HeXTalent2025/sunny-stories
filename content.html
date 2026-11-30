@@ -68,6 +68,7 @@
       <button id="planBtn" onclick="planWeek()">Write this week</button>
     </div>
     <div class="card" id="adReel"></div>
+    <div class="card" id="journeyArt"></div>
     <div class="card muse" id="muse"></div>
     <div class="progress"><div id="progressBar" style="width:0"></div></div>
     <p class="muted" style="margin:8px 0 16px">Six posts a week (Mon–Sat): two Sunshine Coast, four from around Australia, written every Sunday evening. Reels are made here in three steps on each card: check the place, draw the pictures, make the video. Tap a slide to save it.</p>
@@ -113,6 +114,7 @@ async function load() {
   loadProgress();
   loadMuse();
   loadAdReel();
+  loadJourneyArt();
 }
 
 // ---------- Christmas ad reel (A Year Across Australia): two versions to test, handed to Muse as a pack ----------
@@ -214,6 +216,30 @@ async function loadAdReel() {
   }));
   clearTimeout(loadAdReel.t);
   if (running) loadAdReel.t = setTimeout(loadAdReel, 10000);
+}
+
+// ---------- Story pictures for A Year Across Australia (illustrated gifts): arriving + goodbye for each stop ----------
+async function loadJourneyArt() {
+  const box = document.getElementById('journeyArt');
+  const d = await (await api('/api/journey-art')).json().catch(() => null);
+  if (!d || !d.stops) { box.innerHTML = ''; return; }
+  const job = d.job || {}, running = job.running && Date.now() - job.at < 7 * 60e3;
+  const open = box.dataset.open === '1';
+  box.innerHTML = `<div class="label">🎨 Story pictures · A Year Across Australia (illustrated gifts)</div>
+    <div class="muted">${d.done} of ${d.total} stops drawn (an arriving and a goodbye picture each, shared by every illustrated gift).${running ? ` Drawing now: ${esc((job.working || []).join(', '))}…` : ''}</div>
+    ${job.error ? `<div class="warn">${esc(job.error)}</div>` : ''}
+    <div class="row" style="margin-top:8px">${!running && d.done < d.total ? `<button data-jmake>Draw the ${d.total - d.done} still to do</button>` : ''}<button class="ghost" data-jopen>${open ? 'Hide pictures' : 'Show pictures'}</button></div>
+    ${open ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px">${d.stops.map((s) => `<div>
+      <div style="display:flex;gap:4px">${[s.arrive, s.goodbye].map((u) => u ? `<img src="${esc(u)}" style="width:50%;aspect-ratio:1;object-fit:cover;border-radius:8px">` : '<div style="width:50%;aspect-ratio:1;background:#eef6fa;border-radius:8px"></div>').join('')}</div>
+      <div class="muted" style="font-size:.75rem">${esc(s.name)}${s.arrive && !s.ok ? ' · check unsure' : ''} ${s.arrive ? `<a href="#" data-jredraw="${s.id}" style="color:var(--ocean)">redraw</a>` : ''}</div></div>`).join('')}</div>` : ''}`;
+  box.querySelector('[data-jopen]').onclick = () => { box.dataset.open = open ? '' : '1'; loadJourneyArt(); };
+  box.querySelector('[data-jmake]')?.addEventListener('click', async (e) => { e.target.disabled = true; e.target.textContent = 'Starting…'; await api('/api/journey-art', { method: 'POST', body: JSON.stringify({ action: 'make' }) }); loadJourneyArt(); });
+  box.querySelectorAll('[data-jredraw]').forEach((a) => a.addEventListener('click', async (e) => {
+    e.preventDefault(); if (!confirm('Draw this stop again?')) return;
+    await api('/api/journey-art', { method: 'POST', body: JSON.stringify({ action: 'redraw', locId: Number(a.dataset.jredraw) }) }); toast('Redrawing — about 2 minutes');
+  }));
+  clearTimeout(loadJourneyArt.t);
+  if (running) loadJourneyArt.t = setTimeout(loadJourneyArt, 15000);
 }
 
 async function loadProgress() {

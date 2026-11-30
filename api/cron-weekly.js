@@ -8,6 +8,7 @@ import { Resend } from 'resend';
 import { waitUntil } from '@vercel/functions';
 import LOCATIONS from '../content/locations.json' with { type: 'json' };
 import JOURNEY from '../content/journey.json' with { type: 'json' };
+import { makeCharacter, storyPictures, friendFor } from './_storyart.js';
 const LOC_BY_ID = new Map(LOCATIONS.map((l) => [l.id, l]));
 const qldDay = (d = new Date()) => new Date(d.getTime() + 10 * 3600_000).toISOString().slice(0, 10);
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
@@ -125,6 +126,16 @@ async function deliverOne(token, { christmasRun, apiKey, appUrl }) {
       const story = await generateStory(sub, apiKey);
       if (!story) { await redis.del(doneKey); results.skipped++; return results; }
 
+      // Illustrated gifts (+$20): a picture for each of the 3 pages — the place arriving, this child's big moment, goodbye.
+      if (sub.journey && sub.illustrated) {
+        try {
+          if (!sub.character?.url) { sub.character = await makeCharacter(token, sub.children[0]); await redis.set(`sub_${token}`, sub, { ex: 94608000 }); }
+          const loc = LOC_BY_ID.get(JOURNEY[sub.storyCount || 0]) || LOC_BY_ID.get(200);
+          const art = await storyPictures(redis, token, sub, story, loc, friendFor(sub, sub.storyCount || 0));
+          if (art) story.art = art;
+        } catch (e) { console.error('story art', token.slice(0, 8), e.message); }
+      }
+
       // Append to their collection
       const existing = await redis.get(`sub_stories_${token}`) || [];
       const updated = [...existing, story];
@@ -150,6 +161,7 @@ async function deliverOne(token, { christmasRun, apiKey, appUrl }) {
         story,
         storyCount: updated.length,
         passportCount: passport.length,
+        picture: story.art?.[1] || story.art?.[0] || null,
         magicLink: `${appUrl}/app?sub_token=${token}`,
         journey: sub.journey ? { total: JOURNEY.length, giverName: sub.giverName, message: sub.message, giftUrl: `${appUrl}/year?token=${token}`,
           next: LOC_BY_ID.get(JOURNEY[updated.length])?.name || null } : null,
@@ -195,6 +207,7 @@ async function generateStory(sub, apiKey) {
       : storyCount === JOURNEY.length - 1
         ? `- JOURNEY = This is the final story (52 of 52) of ${hero.name}'s Year Across Australia: they arrive home after travelling right around the country (last stop: ${prev}). Let them remember a few favourite places from the year and end with a proud, cosy homecoming.`
         : `- JOURNEY = Story ${storyCount + 1} of 52 in ${hero.name}'s Year Across Australia. They have just travelled here from ${prev}. Mention arriving from there in a line or two, and end with a small hint that next week's adventure is at ${next}.`;
+    journeyNote += `\n- PAGES = page 1: arriving and first impressions of the place; page 2: the big moment of the adventure; page 3: winding down at the end of the day${storyCount < JOURNEY.length - 1 ? ' and the hint of next week' : ''}.`;
   } else if (unvisitedSelected.length > 0) {
     // Still have family favourites to explore
     location = unvisitedSelected[storyCount % unvisitedSelected.length];
@@ -214,6 +227,10 @@ async function generateStory(sub, apiKey) {
 
   const interests = hero.interests?.join(', ') || 'exploring';
   const heroAge = hero.age || 6;
+  const pronouns = hero.gender === 'boy' ? ', a boy — use he/him' : hero.gender === 'girl' ? ', a girl — use she/her' : '';
+  const friend = sub.journey ? friendFor(sub, storyCount) : null;
+  const friendNote = friend ? `\n- FRIEND = ${friend.name}${friend.gender === 'boy' ? ' (a boy, he/him)' : friend.gender === 'girl' ? ' (a girl, she/her)' : ''}, ${hero.name}'s friend, joins this adventure as a supporting character (${hero.name} is still the hero).` : '';
+  const pictureField = sub.illustrated ? `,\n  "picture": "one sentence for the illustrator: what ${hero.name} is doing in the big moment of page 2, where exactly at ${location.name}, and the thing from their interest that is in the scene (visual only, no names of people, no text)"` : '';
   const locDetail = `${location.name} (${location.area || 'Australia'})${location.desc ? ': ' + location.desc : ''}`;
   const wordTarget = storyLength >= 5 ? '550–700' : '300–400';
   const pageCount = 3;
@@ -223,12 +240,12 @@ async function generateStory(sub, apiKey) {
 Generate exactly 1 children's story using this brief:
 
 STORY BRIEF:
-- HERO = ${hero.name} (age ${heroAge})
+- HERO = ${hero.name} (age ${heroAge}${pronouns})
 - LOCATION = ${locDetail}
 - MAIN INTEREST = ${interests}
 - VIBE = ${vibe || 'adventurous and exciting'}
 - ARC = ${arc.name}: ${arc.brief}
-${journeyNote}
+${journeyNote}${friendNote}
 
 WRITING RULES:
 - ${wordTarget} words total. Write for reading aloud — lyrical, warm, vivid.
@@ -252,10 +269,10 @@ OUTPUT: Respond ONLY with a valid JSON object. No markdown fences, no commentary
   "location": "${location.name}",
   "area": "${location.area || 'Australia'}",
   "hero": "${hero.name}",
-  "costar": null,
+  "costar": ${friend ? `"${friend.name}"` : 'null'},
   "interest": "${interests}",
   "sceneColor": "linear-gradient(135deg, #38a2c2, #306ca4)",
-  "pages": ["page 1 text", "page 2 text", "page 3 text"]
+  "pages": ["page 1 text", "page 2 text", "page 3 text"]${pictureField}
 }`;
 
   const response = await fetch('https://api.anthropic.com/v1/messages', {
@@ -287,7 +304,7 @@ async function endJourney(token, sub) {
   await redis.srem('sub_active', token);
 }
 
-async function sendWeeklyNotification({ email, story, storyCount, passportCount, magicLink, journey }) {
+async function sendWeeklyNotification({ email, story, storyCount, passportCount, magicLink, journey, picture }) {
   const resend = new Resend(process.env.RESEND_API_KEY);
 
   await resend.emails.send({
@@ -310,6 +327,7 @@ async function sendWeeklyNotification({ email, story, storyCount, passportCount,
         <div style="color:#c8e6f5;font-size:13px;margin-top:4px;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">Story #${storyCount} · ${passportCount} place${passportCount !== 1 ? 's' : ''} explored</div>
       </td>
     </tr>
+    ${picture ? `<tr><td style="padding:0"><img src="${picture}" width="560" alt="" style="display:block;width:100%;max-width:560px;height:auto;border:0"></td></tr>` : ''}
     <tr>
       <td style="padding:32px 40px;">
         <h2 style="margin:0 0 6px;font-size:22px;color:#1a2e3a;font-weight:700;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">${story.title}</h2>

@@ -1,7 +1,7 @@
 # Sunny Stories
 
 Personalised audio stories for Australian families, set in 113 real places (21 on the Sunshine Coast).
-Single story $2.99 · 10 stories $25 · Story Passport subscription $9.99/mo (a new story every Monday) · A Year Across Australia $99 Christmas gift (52 weekly stories, one payment).
+Single story $2.99 · 10 stories $25 · Story Passport subscription $9.99/mo (a new story every Monday) · A Year Across Australia $99 Christmas gift (52 weekly stories, one payment; +$20 illustrations).
 Not bedtime-only — read anywhere, any time.
 
 ## URLs
@@ -28,6 +28,11 @@ Not bedtime-only — read anywhere, any time.
 - christmas.html    → /christmas: "A Year Across Australia" ($99) sales + ad landing page; giver fills in child, note, parent's email → /api/year checkout → back with ?session → confirm → gift link, share, print
 - year.html         → /year?token=T: the gift page (child, giver's note, countdown, 52 passport stamps, read button, print=1 gift card)
 - api/year.js       → POST checkout / confirm (creates sub_{token} with journey:true, plan 'year_gift', startDate = Christmas or today), GET ?token or ?route=1
+- api/_style.js     → THE illustration style (STYLE, styled(), plainPlants) shared by post reels, ad reels and illustrated stories — change it here only
+- api/_storyart.js  → illustrated Year gifts: 3 pictures per story = [arriving (shared), this child's big moment (personal), goodbye (shared)]; character drawn once per gift (sub.character, FLUX dev) and every personal picture made from it (FLUX Kontext, $0.04) so the child stays the same; friends join ~every 3rd story
+- api/journey-art.js → admin: draws the shared arriving/goodbye pictures for all 51 stops (journey_art_{locId}, checked against the Place Truth Sheet); panel on /content; action 'test' makes a sample character + personal picture
+- Year gift form asks boy/girl (required, sets he/she and the pictures), up to 4 friends (name + boy/girl), optional illustrations (+$20, sub.illustrated, optional hair colour); /year offers "Add illustrations · $20" later (action addArt → artConfirm, plan 'year_art')
+- Story pages show s.art[i] above page i (app.html pageArt)
 - content/journey.json → the 52 location ids of the journey, in order (Mooloolaba → QLD → NT → WA → SA → VIC → TAS → NSW → home)
 - api/generate.js   → Anthropic API proxy (SSE streaming, batches of 4 blueprints)
 - api/checkout.js   → creates Stripe checkout session, saves form data to Redis

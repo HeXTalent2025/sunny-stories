@@ -79,6 +79,20 @@
     .pay:hover { background:var(--deep); }
     .pay:disabled { opacity:.6; cursor:wait; }
     .err { color:var(--terra); font-size:14px; margin-top:12px; min-height:1em; }
+    .seg { display:flex; gap:8px; }
+    .seg label { flex:1; margin:0; border:1.5px solid #d6e8f0; border-radius:12px; padding:11px; text-align:center; cursor:pointer; font-weight:600; font-size:15px; }
+    .seg input { display:none; }
+    .seg label:has(input:checked) { border-color:var(--ocean); background:#eef8fb; color:var(--deep); }
+    .friend-row { display:grid; grid-template-columns:1fr 120px 34px; gap:8px; margin-top:8px; }
+    .friend-row button { border:0; background:none; font-size:20px; color:var(--soft); cursor:pointer; }
+    .addlink { background:none; border:0; color:var(--ocean); font:inherit; font-weight:700; cursor:pointer; padding:6px 0; }
+    .art { margin-top:20px; border:2px solid #d6e8f0; border-radius:18px; padding:14px; display:grid; grid-template-columns:92px 1fr; gap:14px; align-items:center; cursor:pointer; }
+    .art.on { border-color:var(--ocean); background:#f2fafd; }
+    .art img { width:92px; height:92px; object-fit:cover; border-radius:12px; }
+    .art .t { font-weight:700; } .art .t span { color:var(--terra); }
+    .art p { font-size:13px; color:var(--soft); margin-top:2px; }
+    .art input { width:auto; margin-right:6px; }
+    #hairWrap { display:none; }
     .fine { font-size:12px; color:var(--soft); margin-top:12px; text-align:center; }
 
     .faq details { border-bottom:1px solid var(--bg-sec); padding:16px 0; max-width:760px; }
@@ -177,6 +191,7 @@
           <li><b>A gift page</b> with your note and the whole route, plus a <b>printable gift card</b></li>
           <li><b>Christmas morning start</b> for gifts ordered by 24 December</li>
           <li><b>No subscription.</b> One payment; it simply ends after story 52</li>
+          <li><b>Add illustrations for $20:</b> a watercolour picture on every page, with the child at each stop</li>
         </ul>
       </div>
       <form id="giftForm" novalidate>
@@ -186,8 +201,27 @@
           <div><label for="cName">First name</label><input id="cName" maxlength="30" autocomplete="off" required/></div>
           <div><label for="cAge">Age</label><select id="cAge"></select></div>
         </div>
+        <label>Boy or girl?</label>
+        <div class="seg" id="cGender">
+          <label><input type="radio" name="g" value="girl"/>Girl</label>
+          <label><input type="radio" name="g" value="boy"/>Boy</label>
+        </div>
         <label for="cLoves">What do they love? <span>(optional)</span></label>
         <input id="cLoves" maxlength="120" placeholder="e.g. dinosaurs, swimming, their dog Biscuit"/>
+
+        <label>Friends to bring along <span>(optional, up to 4: they'll join some of the adventures)</span></label>
+        <div id="friends"></div>
+        <button type="button" class="addlink" id="addFriend">+ Add a friend</button>
+
+        <div class="art" id="artBox">
+          <img src="https://tjd5m5ojj6a2txyd.public.blob.vercel-storage.com/ads/year-across-australia/home-1796006470585.jpg" alt="A sample storybook picture: a child in a yellow hat running along a Sunshine Coast beach at sunset"/>
+          <div><div class="t"><input type="checkbox" id="cArt"/>Add illustrations <span>+$20</span></div>
+          <p>A storybook picture on every page, in the same watercolour style as our reels, with <b id="artName">your child</b> and the things they love at each stop.</p></div>
+        </div>
+        <div id="hairWrap">
+          <label for="cHair">Hair colour, for the pictures <span>(optional)</span></label>
+          <select id="cHair"><option value="">Choose…</option><option value="blonde">Blonde</option><option value="light-brown">Light brown</option><option value="dark-brown">Dark brown</option><option value="black">Black</option><option value="red">Red</option></select>
+        </div>
 
         <div class="divider">From you</div>
         <label for="gName">Your name, as it'll appear on the gift</label>
@@ -255,6 +289,28 @@
   fetch('/api/year?route=1').then(function (r) { return r.json(); }).then(function (d) { stops = d.stops || []; drawStamps(); }).catch(function () {});
   $('moreBtn').onclick = function () { showing = stops.length; drawStamps(); };
 
+  // Friends
+  function friendRow(name, g) {
+    var d = document.createElement('div'); d.className = 'friend-row';
+    d.innerHTML = '<input maxlength="30" placeholder="Friend\'s first name"/><select><option value="">Boy or girl</option><option value="girl">Girl</option><option value="boy">Boy</option></select><button type="button" aria-label="Remove">×</button>';
+    d.querySelector('button').onclick = function () { d.remove(); $('addFriend').style.display = ''; };
+    $('friends').appendChild(d);
+    if ($('friends').children.length >= 4) $('addFriend').style.display = 'none';
+    d.querySelector('input').focus();
+  }
+  $('addFriend').onclick = function () { friendRow(); };
+
+  // Illustrations add-on
+  function price() { return $('cArt').checked ? 119 : 99; }
+  function syncArt() {
+    $('artBox').classList.toggle('on', $('cArt').checked);
+    $('hairWrap').style.display = $('cArt').checked ? 'block' : 'none';
+    $('payBtn').textContent = 'Continue to payment · $' + price();
+  }
+  $('artBox').addEventListener('click', function (e) { if (e.target.id !== 'cArt') $('cArt').checked = !$('cArt').checked; syncArt(); });
+  $('cName').addEventListener('input', function () { $('artName').textContent = this.value.trim() || 'your child'; });
+  if (new URLSearchParams(location.search).get('art') === '1') { $('cArt').checked = true; syncArt(); }
+
   // Lead: the child's name and the giver's name are in.
   var leadSent = false;
   function maybeLead() { if (!leadSent && $('cName').value.trim() && $('gName').value.trim() && window.ssTrack) { leadSent = true; ssTrack('Lead', { plan: 'year_gift' }); } }
@@ -265,11 +321,15 @@
     var err = $('err'); err.textContent = '';
     var body = {
       action: 'checkout',
-      child: { name: $('cName').value.trim(), age: +age.value, interests: $('cLoves').value.trim() },
+      child: { name: $('cName').value.trim(), age: +age.value, interests: $('cLoves').value.trim(),
+        gender: (document.querySelector('#cGender input:checked') || {}).value || '', hair: $('cArt').checked ? $('cHair').value : '' },
+      friends: Array.prototype.map.call($('friends').children, function (r) { return { name: r.querySelector('input').value.trim(), gender: r.querySelector('select').value }; }).filter(function (f) { return f.name; }),
+      illustrated: $('cArt').checked,
       giverName: $('gName').value.trim(), message: $('gMsg').value.trim(), parentEmail: $('pEmail').value.trim(),
       utm: window.ssUtm ? window.ssUtm() : null,
     };
     if (!body.child.name) { err.textContent = "Please add the child's first name."; return; }
+    if (!body.child.gender) { err.textContent = 'Please choose boy or girl.'; return; }
     if (!body.giverName) { err.textContent = 'Please add who the gift is from.'; return; }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.parentEmail)) { err.textContent = "Please add the parent's email."; return; }
     maybeLead();
@@ -278,10 +338,10 @@
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!d.url) throw new Error(d.error || 'Something went wrong. Please try again.');
-        if (window.ssTrack) ssTrack('InitiateCheckout', { plan: 'year_gift' });
+        if (window.ssTrack) ssTrack('InitiateCheckout', { plan: 'year_gift', value: price() });
         location.href = d.url;
       })
-      .catch(function (x) { err.textContent = x.message; btn.disabled = false; btn.textContent = 'Continue to payment · $99'; });
+      .catch(function (x) { err.textContent = x.message; btn.disabled = false; btn.textContent = 'Continue to payment · $' + price(); });
   });
 
   // Back from Stripe
@@ -300,7 +360,7 @@
           var d = x.d;
           if (window.ssTrack) ssTrack('Purchase', { plan: 'year_gift', id: session, value: typeof d.amount === 'number' ? d.amount : 99 });
           $('doneTitle').textContent = d.childName + "'s Year Across Australia is ready";
-          $('doneText').textContent = 'The first story arrives on ' + niceDate(d.startDate) + '. Here is the gift page to share, or print the card to wrap.';
+          $('doneText').textContent = 'The first story arrives on ' + niceDate(d.startDate) + '. Here is the gift page to share, or print the card to wrap.' + (d.illustrated ? ' ' + d.childName + "'s storybook character is being drawn now; it appears on the gift page in a minute or two." : '');
           $('doneLink').textContent = d.giftUrl; $('doneLink').style.display = 'block'; $('doneBtns').style.display = 'flex';
           $('openGift').href = d.giftUrl; $('printBtn').href = d.giftUrl + '&print=1';
           $('shareBtn').onclick = function () {

@@ -54,8 +54,8 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', notice); else notice();
 
-  var PLAN_VALUE = { single: 2.99, bundle: 25, subscription: 9.99, year_gift: 99 };
-  var PRODUCT = { single: 'single story', bundle: 'collection', subscription: 'passport', year_gift: 'a year across australia' };
+  var PLAN_VALUE = { single: 2.99, bundle: 25, subscription: 9.99, year_gift: 99, year_art: 20 };
+  var PRODUCT = { single: 'single story', bundle: 'collection', subscription: 'passport', year_gift: 'a year across australia', year_art: 'illustrations' };
 
   // ssTrack('Purchase', { plan: 'single', id: 'cs_...', value: 2.99 }) — Meta (if on) + Lookout.
   // An `id` makes the event fire once only (and is the Meta event ID, matching the server-side Conversions API event).
