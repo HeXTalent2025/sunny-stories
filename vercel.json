@@ -25,6 +25,11 @@
     },
     "api/costs.js": {
       "maxDuration": 30
+    },
+    "api/ad-reel.js": {
+      "maxDuration": 300,
+      "memory": 2048,
+      "includeFiles": "{node_modules/ffmpeg-static/ffmpeg,content/fonts/**}"
     }
   },
   "crons": [
@@ -193,6 +198,10 @@
     {
       "source": "/year",
       "destination": "/year.html"
+    },
+    {
+      "source": "/api/ad-reel",
+      "destination": "/api/ad-reel.js"
     },
     {
       "source": "/(.*)",

@@ -149,21 +149,24 @@ export function assFile(lines) {
  * Builds the MP4. scenes: JPEG buffers; audio: narration MP3; words: word timings (seconds from audio start);
  * sfx: optional ambient MP3; endCard: PNG; captions: caption lines { text, start, end } (seconds in the final video).
  */
-export async function composeReel({ scenes, audio, words, sfx, endCard, captions }) {
+export async function composeReel({ scenes, audio, words, sfx, endCard, captions, minLen = MIN_LEN, endLen: endCardLen = END_CARD, cuts = null }) {
   const dir = await mkdtemp(join(tmpdir(), 'reel-'));
   const t0 = Date.now(), lap = (m) => console.log(`reel compose ${m} ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   try {
     const narr = words.length ? words[words.length - 1].end : 20;
-    const endLen = endCard ? END_CARD : 0;
-    const body = Math.max(LEAD + narr + TAIL, MIN_LEN - endLen); // scenes run under the narration, held to reach ~42s
+    const endLen = endCard ? endCardLen : 0;
+    const body = Math.max(LEAD + narr + TAIL, minLen - endLen); // scenes run under the narration, held to reach ~42s
     const n = scenes.length;
-    const seg = body / n; // each scene's length
+    // cuts: optional scene start times (seconds, first = 0) so pictures change with the words; otherwise equal lengths.
+    const starts = cuts?.length === n ? cuts : Array.from({ length: n }, (_, i) => (body / n) * i);
+    const segOf = (i) => (i < n - 1 ? starts[i + 1] : body) - starts[i];
     const total = body + endLen;
 
     // Pass 1 — one short clip per scene (panned) and one for the end card, made one at a time to keep memory low.
     const SW = Math.round(W * 1.15 / 2) * 2, SH = Math.round(H * 1.15 / 2) * 2;
     const clip = ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-pix_fmt', 'yuv420p', '-threads', '2'];
     for (let i = 0; i < n; i++) {
+      const seg = segOf(i);
       await writeFile(join(dir, `s${i}.jpg`), scenes[i]);
       const dx = i % 2 ? `(iw-ow)*(1-t/${seg.toFixed(3)})` : `(iw-ow)*t/${seg.toFixed(3)}`;
       const dy = `(ih-oh)*${i % 2 ? '0.35' : '0.65'}`;
@@ -172,7 +175,7 @@ export async function composeReel({ scenes, audio, words, sfx, endCard, captions
         ...clip, join(dir, `v${i}.mp4`)]);
     }
     if (endCard) await writeFile(join(dir, 'end.png'), endCard);
-    if (endCard) await run(['-y', '-hide_banner', '-loglevel', 'error', '-loop', '1', '-framerate', String(FPS), '-t', END_CARD.toFixed(3), '-i', join(dir, 'end.png'),
+    if (endCard) await run(['-y', '-hide_banner', '-loglevel', 'error', '-loop', '1', '-framerate', String(FPS), '-t', endCardLen.toFixed(3), '-i', join(dir, 'end.png'),
       '-vf', `fps=${FPS},setsar=1,format=yuv420p,fade=t=in:st=0:d=${TURN}:color=${PAPER}`, ...clip, join(dir, 'end.mp4')]);
 
     // Pass 2 — the clips one after another (a single input, so only one is decoded at a time), captions over them, sound.
@@ -258,7 +261,7 @@ async function drawChecked(prompt, truth, path, prev, ref) {
  *   video  → narration, sound, MP4 (1080×1920, 30 fps, ~42–45s), cover
  * save(patch) stores progress on the pack; voiceCfg is the site's narration voice.
  */
-export { keep as keepBlob, slugOf };
+export { keep as keepBlob, slugOf, png as renderPng, h as el, fetchBytes, LEAD, TAIL };
 
 /** What the one-tap "Make reel" still has to do for this pack (null = the reel is up to date). */
 export function nextAutoStep(pack, job = {}) {
