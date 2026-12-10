@@ -16,11 +16,13 @@ import { waitUntil } from '@vercel/functions';
 import { reelStep, keepBlob, slugOf, nextAutoStep } from './_reel.js';
 import { TRUTH_FIELDS, storyboardFromTruth } from './_truth.js';
 import { getConfig } from './_voice.js';
+import { kickQueue } from './_queue.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
 export const config = { maxDuration: 300 };
 
 export default async function handler(req, res) {
+  if (adminFromBasic(req)) waitUntil(kickQueue(redis, process.env.APP_URL || `https://${req.headers.host}`));
   if (!adminFromBasic(req)) return res.status(401).json({ error: 'Sign in' });
   if (req.method !== 'POST') return res.status(405).end();
   if (ffmpegStatic) process.env.FFMPEG_PATH = ffmpegStatic;

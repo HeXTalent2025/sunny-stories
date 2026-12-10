@@ -12,6 +12,8 @@
 // Signed in with the browser's password prompt: any username, password = ADMIN_API_KEY.
 
 import { Redis } from '@upstash/redis';
+import { waitUntil } from '@vercel/functions';
+import { kickQueue } from './_queue.js';
 import { adminFromBasic } from './_guard.js';
 import { LOCATIONS, byId, mondayOf, addDays, planWeek, writePack, FORMATS, addPost, settleScheduled } from './_content.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
@@ -37,6 +39,8 @@ export default async function handler(req, res) {
     res.setHeader('WWW-Authenticate', 'Basic realm="Sunny Stories content"');
     return res.status(401).json({ error: 'Sign in' });
   }
+
+  if (req.method === 'GET') waitUntil(kickQueue(redis, process.env.APP_URL || `https://${req.headers.host}`));
 
   if (req.method === 'GET' && action === 'week') {
     const monday = req.query.monday || mondayOf();
