@@ -20,6 +20,19 @@
   button, .btn { font: inherit; font-size: .88rem; font-weight: 600; border: 0; border-radius: 10px; padding: 9px 14px; cursor: pointer; background: var(--ocean); color: #fff; text-decoration: none; }
   button.ghost { background: var(--section); color: var(--deep); }
   button:disabled { opacity: .5; cursor: wait; }
+  .ig-head { display:flex; align-items:center; gap:16px; }
+  .ig-avatar { width:64px; height:64px; border-radius:50%; flex:none; box-shadow:0 0 0 2px #fff, 0 0 0 4px var(--ocean); }
+  .ig-feed { list-style:none; margin:12px 0 0; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; border-radius:6px; overflow:hidden; }
+  .ig-feed li { position:relative; aspect-ratio:3/4; background:#eef6fa; }
+  .ig-feed a, .ig-feed img { display:block; width:100%; height:100%; }
+  .ig-feed img { object-fit:cover; }
+  .ig-feed .ph { display:flex; align-items:flex-end; height:100%; padding:8px; box-sizing:border-box; font-size:.72rem; font-weight:600; color:var(--deep); background:linear-gradient(160deg,#bbdeff,#eef6fa); }
+  .ig-feed li.is-next::after { content:""; position:absolute; inset:0; box-shadow:inset 0 0 0 3px #d86e59; pointer-events:none; }
+  .ig-feed li.is-planned img { filter:saturate(.95); }
+  .ig-day { position:absolute; left:5px; bottom:5px; padding:1px 7px; border-radius:999px; background:rgba(26,46,58,.75); color:#fff; font-size:.66rem; font-weight:600; line-height:1.6; }
+  .ig-day.is-due { background:#d86e59; }
+  .ig-kind { position:absolute; top:6px; right:7px; color:#fff; font-size:.8rem; text-shadow:0 1px 3px rgba(0,0,0,.5); }
+  .ig-split { grid-column:1/-1; aspect-ratio:auto !important; background:none !important; font-size:.72rem; color:var(--soft,#4a6070); padding:6px 2px; }
   .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(26,46,58,.06); }
   .card h2 { font-family: 'Fraunces', serif; font-size: 1.2rem; color: var(--deep); margin: 2px 0 6px; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -67,6 +80,7 @@
       <span style="flex:1"></span>
       <button id="planBtn" onclick="planWeek()">Write this week</button>
     </div>
+    <div class="card" id="feedPreview"></div>
     <div class="card" id="adReel"></div>
     <div class="card" id="journeyArt"></div>
     <div class="card muse" id="muse"></div>
@@ -115,6 +129,41 @@ async function load() {
   loadMuse();
   loadAdReel();
   loadJourneyArt();
+  loadFeed();
+}
+
+// ---------- Feed preview: the live grid on @sunnystoriesco plus everything planned, newest first ----------
+async function loadFeed() {
+  const box = document.getElementById('feedPreview');
+  const d = await (await api('/api/content?action=feed')).json().catch(() => null);
+  if (!d?.posts) { box.innerHTML = ''; return; }
+  const today = new Date(Date.now() + 10 * 3600e3).toISOString().slice(0, 10);
+  const planned = d.posts.filter((p) => !p.live && p.status !== 'posted');
+  const posted = d.posts.filter((p) => p.live || p.status === 'posted');
+  const next = [...planned].reverse().find((p) => p.date >= today);
+  const open = box.dataset.open !== '0';
+  const tile = (p) => {
+    const isPlanned = !p.live && p.status !== 'posted';
+    const due = isPlanned && p.date <= today;
+    const day = isPlanned ? `<span class="ig-day${due ? ' is-due' : ''}">${p.date === today ? 'Today' : due ? 'Due' : nice(p.date)}</span>` : '';
+    const kind = p.format === 'reel' ? '▶' : p.format === 'carousel' ? '❐' : '';
+    const img = p.cover ? `<img src="${esc(p.cover)}" alt="" loading="lazy">` : p.hasSlides ? `<img data-slide="${p.locId}" alt="" loading="lazy">` : `<div class="ph">${esc(p.name)}${p.format === 'reel' ? ' · reel being made' : ''}</div>`;
+    const href = p.link || '#';
+    return `<li class="${isPlanned ? 'is-planned' : ''}${next && p.locId === next.locId ? ' is-next' : ''}" title="${esc(p.name)} · ${esc(p.date)}${p.hook ? ' · ' + esc(p.hook) : ''}"><a href="${esc(href)}" ${p.link ? 'target="_blank" rel="noopener"' : `data-week="${esc(p.date)}"`} aria-label="${esc(p.name)}, ${isPlanned ? 'planned for ' + esc(p.date) : 'posted'}">${img}${day}${kind ? `<span class="ig-kind" aria-hidden="true">${kind}</span>` : ''}</a></li>`;
+  };
+  box.innerHTML = `<div class="label">📱 Feed preview · @sunnystoriesco</div>
+    <div class="ig-head" style="margin-top:8px"><img class="ig-avatar" src="/logo.svg" alt="">
+      <div><strong>sunnystoriesco</strong><div class="muted"><strong>${posted.length}</strong> posts · <strong>${planned.length}</strong> planned</div>
+      <div class="muted" style="font-size:.8rem">${next ? `Next up ${nice(next.date)}: ${esc(next.name)}` : 'Nothing planned yet.'}</div></div>
+      <span style="flex:1"></span><button class="ghost" data-fopen>${open ? 'Hide' : 'Show'}</button></div>
+    ${open ? `<ul class="ig-feed">${planned.map(tile).join('')}${planned.length ? '<li class="ig-split">▲ planned · live now ▼</li>' : ''}${posted.map(tile).join('')}</ul>
+    <div class="muted" style="font-size:.75rem;margin-top:6px">Live posts open on Instagram. Planned posts open their week below. Live thumbnails come from our own files, so a post edited in Instagram may look slightly different.</div>` : ''}`;
+  box.querySelector('[data-fopen]').onclick = () => { box.dataset.open = open ? '0' : ''; loadFeed(); };
+  box.querySelectorAll('[data-week]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); monday = mondayOf(new Date(a.dataset.week + 'T02:00:00Z')); load(); window.scrollTo({ top: document.querySelector('.bar').offsetTop, behavior: 'smooth' }); }));
+  // Carousel/tile thumbnails are drawn by /api/slide (behind the admin key).
+  for (const img of box.querySelectorAll('img[data-slide]')) {
+    api(`/api/slide?loc=${img.dataset.slide}&n=1`).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b) img.src = URL.createObjectURL(b); }).catch(() => {});
+  }
 }
 
 // ---------- Christmas ad reel (A Year Across Australia): two versions to test, handed to Muse as a pack ----------
@@ -449,7 +498,9 @@ function museMarkdown(posts, until) {
     `- Tap the Save button first: every file goes into the camera roll in posting order (${all.length} files). Photos renames files, so match them by order and by the description below.`,
     '- Post in the order below on the date shown (where several share a date, post them in order a few minutes apart), to Instagram (@sunnystoriesco), and share each one to the Facebook page.',
     '- Reels: choose the cover image listed (in Instagram: Edit cover → Add from camera roll), and turn on the "AI info" label (the narration and the illustrations are made with AI).',
-    '- Carousels: keep the slides in the order saved. Add the alt text under Advanced settings → Accessibility.',
+    '- Carousels and tiles: keep the slides in the order saved. Add each image\'s alt text under Advanced settings → Accessibility. Reels take no custom alt text.',
+    '- Tag the location listed for each post where Instagram offers it.',
+    '- Mondays are the anchor: a new Australian place every Monday, as the bio promises.',
     '- Link in bio: sunnystories.co', '',
   ];
   posts.forEach((p, i) => {
@@ -465,14 +516,16 @@ function museMarkdown(posts, until) {
       `- Files: ${range ? `${range}: ${looks}` : looks}`,
       ...(p.format === 'reel' && files.length ? ['- Cover: the last of those files (the image). AI info label: on.'] : []),
       '', 'Caption:', '', `${pack.caption || '(still being written)'}\n\n${(pack.hashtags || []).join(' ')}`.trim(), '',
-      ...(pack.altText ? ['Alt text:', pack.altText, ''] : []));
+      ...(pack.locationTag ? [`Location tag: ${pack.locationTag}`, ''] : []),
+      ...(pack.slideAlt?.length ? ['Alt text (one per image, in order):', ...pack.slideAlt.map((t, k) => `${k + 1}. ${t}`), ''] : pack.altText && p.format !== 'reel' ? ['Alt text:', pack.altText, ''] : []),
+      ...(pack.saveReason || pack.shareReason ? [`Why it earns a save: ${pack.saveReason || '—'}`, `Why it gets shared: ${pack.shareReason || '—'}`, ''] : []));
   });
   return out.join('\n');
 }
 
 let MUSE = { posts: [], md: '' };
 async function loadMuse() {
-  const until = addDays(monday, 5); // to Saturday of the week on screen
+  const until = addDays(mondayOf(), 41); // everything planned for the next six weeks, as one pack
   const box = document.getElementById('muse');
   const all = (await (await api(`/api/content?action=upcoming&until=${until}`)).json()).posts;
   // Only what Muse doesn't have yet (posts already handed over stay out of the files and captions), unless everything is with him.
@@ -491,7 +544,7 @@ async function loadMuse() {
       <li><button data-share>Share captions file</button> <button class="ghost" data-copymd>Copy as text</button> <span class="muted">captions, which files make each post, and what to do</span></li>
       <li>${withMuse ? '<span class="chip posted">With Muse</span> <span class="muted">each moves to Posted once its day passes.</span> <button class="ghost" data-undo>Undo</button>'
         : '<button class="ghost" data-handed>Handed to Muse</button> <span class="muted">once they\'re scheduled there</span>'}</li>
-    </ol>` : '<h2>Hand to Muse</h2><div class="muted">Nothing left to post up to the end of this week.</div>';
+    </ol>` : '<h2>Hand to Muse</h2><div class="muted">Nothing planned that Muse doesn\'t already have.</div>';
   box.querySelector('[data-save]')?.addEventListener('click', (e) => saveAll(e.target, files));
   box.querySelector('[data-share]')?.addEventListener('click', shareMd);
   box.querySelector('[data-copymd]')?.addEventListener('click', async () => { await navigator.clipboard.writeText(MUSE.md); toast('Copied'); });
@@ -523,7 +576,7 @@ async function saveAll(btn, files) {
 }
 
 async function shareMd() {
-  const name = `sunny-stories-week-${addDays(MUSE.until, -5)}.md`;
+  const name = `sunny-stories-posts-${MUSE.posts[0]?.date || 'next'}-to-${MUSE.posts.at(-1)?.date || ''}.md`;
   const file = new File([MUSE.md], name, { type: 'text/markdown' });
   try {
     if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }

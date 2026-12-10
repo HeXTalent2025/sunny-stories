@@ -71,11 +71,17 @@ export async function pickLocations(redis, week = WEEK) {
 const STATE_NAMES = { NT: 'Northern Territory', NSW: 'New South Wales', VIC: 'Victoria', QLD: 'Queensland', WA: 'Western Australia', SA: 'South Australia', TAS: 'Tasmania', ACT: 'ACT', SC: 'Sunshine Coast, QLD' };
 
 export function packPrompt(loc, format) {
-  return `You write Instagram posts for Sunny Stories (sunnystories.co, @sunnystoriesco): personalised audio stories for Australian kids, starring the child by name, set in real Australian places, narrated in a warm Australian accent. Founded by Jeff, a Sunshine Coast dad who built it for his own kids.
+  return `You write Instagram posts for Sunny Stories (sunnystories.co, @sunnystoriesco): personalised audio stories for Australian kids, the child is the hero, a new real Australian place every week, narrated in a warm Australian voice. The audience is parents and gift-givers (grandparents, godparents, aunties) in Australia.
 
-VOICE: warm, lyrical, locally proud. The place first, the product second. Never salesy, never "bedtime-only". Australian spelling. No exclamation-mark spam, no emoji walls (one or two at most).
+GROWTH RULES (these decide whether the post earns followers):
+1. The post must work on its own: someone who never buys anything should still enjoy it, save it or share it. It is not an ad.
+2. Give it a SAVE reason (a fact worth keeping, a little list, a "save this for the school holidays" moment) and a SHARE reason (something a parent would send to another parent).
+3. Sell soft: at most ONE gentle line at the very end of the caption pointing to the link in bio. "from $2.99" may appear only in that closing line, nowhere else, and never on a slide.
+4. Never invent anything: use only the facts below. No numbers, dates, records or claims that are not in them. No reviews, testimonials, quotes or "families love" claims. No real child's name or photo; the child is "your child" in the abstract.
 
-THE PLACE (use only these facts — do not invent numbers, dates or claims):
+VOICE: warm, specific, locally proud. Short lines. Australian English and spelling. One or two emoji at most. No exclamation-mark spam.
+
+THE PLACE (the only facts you may use):
 ${loc.name} — ${loc.area}, ${STATE_NAMES[loc.state] || loc.state}
 Tags: ${loc.tags.join(', ')}
 ${loc.desc}
@@ -84,16 +90,22 @@ FORMAT: ${FORMATS[format]}
 
 Write one post pack as JSON only (no markdown fences):
 {
-  "hook": "the first line of the caption, under 12 words, makes a parent stop scrolling",
-  "caption": "4–7 short lines: hook, what kids discover at this place (one or two facts from above), a line imagining their child as the hero of a story set here, then a soft call to action — a story set here for your child, one from $2.99, link in bio. Use line breaks.",
-  "hashtags": ["12–18 tags: the place, the region, Australian family travel, kids audio stories, #SunnyStories"],
+  "hook": "the first line of the caption and the cover line, under 10 words: the surprising true fact or the line a parent recognises",
+  "caption": "3–6 short lines with line breaks: the hook; what kids find here (one or two facts from above); the save or share nudge in plain words (e.g. 'Save this for the holidays' or 'Send this to a mum who…'); then one soft closing line, e.g. 'A story set here, starring your child, from $2.99. Link in bio.'",
+  "hashtags": ["10–14 tags: the place, the state, kids / family travel in Australia, audio stories, #SunnyStories"],
   "slides": ${format === 'carousel'
-    ? '[5 slides, each {"heading": "under 8 words", "body": "under 30 words"}: 1 = the hook as a big title; 2 and 3 = things kids discover here (from the facts); 4 = the hero idea, e.g. "Now imagine they\'re the hero of a story set here"; 5 = "A story set here, starring your child" with sunnystories.co]'
+    ? '[6 slides, each {"heading": "under 8 words", "body": "under 26 words"}: 1 = the hook as a big title; 2–5 = one true thing kids find or can do here per slide (a little list worth saving); 6 = "Now imagine they\'re the hero of a story set here." with sunnystories.co (no price)]'
     : format === 'tile'
-      ? '[exactly 1 slide {"heading": "one surprising, true fact from above, under 14 words", "body": "one line linking it to a story set here, under 20 words"}]'
+      ? '[exactly 1 slide {"heading": "one surprising, true fact from above, under 14 words", "body": "one line, under 18 words, that makes a parent want to send it to someone (no price)"}]'
       : '[]'},
-  "excerpt": { "hero": "a common Australian first name", "age": 5, "text": "70–90 words (for a reel this is narrated over the pictures, about 30 seconds) in the voice of a Sunny Stories story: the child arriving at this place, one real sensory detail from above, ending on a small moment of wonder. Reads like literature, not marketing." },
-  "altText": "one sentence describing the post image for screen readers"
+  "slideAlt": ${format === 'reel' ? '[]' : '["one sentence of alt text per slide, describing what the slide shows and says, in slide order"]'},
+  "excerpt": { "hero": "a common Australian first name", "age": 5, "text": "${format === 'reel'
+    ? '60–80 words narrated over the pictures. The FIRST sentence is the hook, a striking true fact or image from above, said in the first two seconds. Then the child arriving, one real sensory detail from above, ending on a small moment of wonder. Reads like literature, not marketing.'
+    : '60–80 words in the voice of a Sunny Stories story: the child arriving at this place, one real sensory detail from above, ending on a small moment of wonder.'}" },
+  "altText": "${format === 'reel' ? '' : 'one sentence describing the first image for screen readers'}",
+  "saveReason": "one short line: why someone would save this post",
+  "shareReason": "one short line: who would send it to whom, and why",
+  "locationTag": "the Instagram location to tag, e.g. the place's official name and town"
 }`;
 }
 
@@ -103,6 +115,9 @@ export function parsePack(text) {
   if (!pack.hook || !pack.caption || !pack.excerpt?.text) throw new Error('Pack missing hook, caption or excerpt');
   pack.slides = Array.isArray(pack.slides) ? pack.slides.filter((s) => s && (s.heading || s.body)) : [];
   pack.hashtags = (pack.hashtags || []).map((h) => (String(h).startsWith('#') ? h : `#${h}`));
+  pack.slideAlt = Array.isArray(pack.slideAlt) ? pack.slideAlt.map(String).slice(0, pack.slides.length) : [];
+  // Prices only in the closing line of the caption, never on a slide.
+  for (const sl of pack.slides) for (const k of ['heading', 'body']) if (/\$\s?\d/.test(sl[k] || '')) sl[k] = sl[k].replace(/[,.]?\s*(from|only|just)?\s*\$\s?\d+(\.\d\d)?/gi, '').trim();
   return pack;
 }
 

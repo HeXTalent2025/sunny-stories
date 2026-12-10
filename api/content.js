@@ -56,6 +56,23 @@ export default async function handler(req, res) {
     return res.json(LOCATIONS.map((l, i) => ({ id: l.id, name: l.name, state: l.state, emoji: l.emoji, status: statuses[i] || null })));
   }
 
+  // Feed preview: the live Instagram grid (as it really is) plus everything planned, newest first.
+  if (req.method === 'GET' && action === 'feed') {
+    const live = await Promise.all(LIVE_FEED.map(async (p) => ({ ...p, live: true, location: byId(p.locId), pack: await redis.get(`content_pack_${p.locId}`) })));
+    const weeks = [];
+    for (let m = '2026-12-07'; m <= addDays(mondayOf(), 63); m = addDays(m, 7)) weeks.push(m);
+    const plans = (await Promise.all(weeks.map((m) => redis.get(`content_week_${m}`)))).flat().filter(Boolean);
+    const liveIds = new Set(LIVE_FEED.map((p) => p.locId));
+    const planned = (await Promise.all(plans.filter((p) => !liveIds.has(p.locId)).map(async (p, order) => ({
+      order,
+      ...p, location: byId(p.locId), pack: await redis.get(`content_pack_${p.locId}`), status: await redis.get(`content_status_${p.locId}`),
+    })))).filter((p) => p.status !== 'skipped');
+    const slim = (p) => ({ locId: p.locId, date: p.date, format: p.format, live: Boolean(p.live), status: p.live ? 'posted' : p.status, link: p.link || null,
+      order: p.order ?? 0, name: p.location?.name, hook: p.pack?.hook || null, cover: p.pack?.reelVideo?.cover || null, hasSlides: Boolean(p.pack?.slides?.length) });
+    const all = [...live.map(slim), ...planned.map(slim)].sort((x, y) => y.date.localeCompare(x.date) || y.order - x.order);
+    return res.json({ posts: all });
+  }
+
   if (req.method === 'POST' && action === 'plan') {
     const monday = req.body.monday || addDays(mondayOf(), 7);
     return res.json(await planWeek(redis, monday, { force: Boolean(req.body.force) }));
@@ -139,6 +156,24 @@ export default async function handler(req, res) {
 
   return res.status(400).json({ error: 'Unknown action' });
 }
+
+// What's live on @sunnystoriesco right now (read off the account, Thu 10 Dec 2026), oldest first.
+// The Daintree tile (5 Dec) was never posted, so it isn't here.
+const LIVE_FEED = [
+  { locId: 204, format: 'reel', date: '2026-11-28', link: 'https://www.instagram.com/reel/DgRhOmCMyYv/' },
+  { locId: 1, format: 'carousel', date: '2026-11-28', link: 'https://www.instagram.com/p/DgRhn70jLKd/' },
+  { locId: 200, format: 'reel', date: '2026-11-28', link: 'https://www.instagram.com/reel/DgRjzaDM5dG/' },
+  { locId: 10, format: 'tile', date: '2026-11-28', link: 'https://www.instagram.com/p/DgRlFh5jBc3/' },
+  { locId: 201, format: 'carousel', date: '2026-11-28', link: 'https://www.instagram.com/p/DgRmXuiDJcF/' },
+  { locId: 30, format: 'reel', date: '2026-11-28', link: 'https://www.instagram.com/reel/DgRmi_Gsp9_/' },
+  { locId: 50, format: 'tile', date: '2026-11-28', link: 'https://www.instagram.com/p/DgRm57YDAS9/' },
+  { locId: 203, format: 'reel', date: '2026-11-29', link: 'https://www.instagram.com/reel/DgUrFjjiP8Z/' },
+  { locId: 2, format: 'carousel', date: '2026-11-30', link: 'https://www.instagram.com/p/DgWPYgLAhwE/' },
+  { locId: 205, format: 'reel', date: '2026-12-01', link: 'https://www.instagram.com/reel/DgYiciFC0dM/' },
+  { locId: 11, format: 'tile', date: '2026-12-02', link: 'https://www.instagram.com/p/DgbqUU7D0bP/' },
+  { locId: 206, format: 'carousel', date: '2026-12-03', link: 'https://www.instagram.com/p/Dgd9b6AjNfI/' },
+  { locId: 31, format: 'reel', date: '2026-12-04', link: 'https://www.instagram.com/reel/DggiPi5u-Gv/' },
+].map((p, i) => ({ ...p, order: i }));
 
 const todayQld = () => new Date(Date.now() + 10 * 3600_000).toISOString().slice(0, 10);
 
