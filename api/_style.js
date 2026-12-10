@@ -7,6 +7,9 @@ export const styled = (scene) => `${STYLE_PREFIX} ${scene.slice(0, 900)}. ${STYL
 // Botanical names the illustrator gets wrong (scribbly gums drawn as birches) → what they look like.
 export const plainPlants = (p) => String(p)
   .replace(/scribbly[- ]gums?|blue gums?|spotted gums?|ironbarks?|stringybarks?|blackbutts?|bloodwoods?|eucalypts?\b/gi, 'eucalyptus gum trees with drooping grey-green leaves')
-  .replace(/paperbarks?|melaleucas?/gi, 'Australian paperbark trees with thick cream papery bark')
+  .replace(/paperbarks?|melaleucas?/gi, 'gnarled, twisted Australian paperbark trees with thick shaggy cream-and-grey bark peeling in soft layers')
   .replace(/she-?oaks?|casuarinas?/gi, 'casuarina trees with fine drooping needle-like grey-green foliage')
-  .replace(/piccabeen palms?/gi, 'slender rainforest palms');
+  .replace(/piccabeen palms?/gi, 'slender rainforest palms')
+  .replace(/(macdonnell ranges )?cycads?( palms?)?/gi, 'short stocky cycads, knee to head high, with a stiff crown of dark-green fern-like fronds springing from a rough black stump')
+  .replace(/coastal heath(land)?/gi, 'low scrubby coastal heath of rounded grey-green bushes')
+  .replace(/white-bellied sea[- ]eagles?/gi, 'a white-bellied sea eagle with a white head and chest and grey wings');

@@ -225,7 +225,7 @@ async function keep(path, bytes, type) {
 }
 const fetchBytes = async (url) => Buffer.from(await (await fetch(url, { signal: AbortSignal.timeout(60000) })).arrayBuffer());
 
-const IMG_TRIES = 3;
+const IMG_TRIES = 4;
 
 /** Draws one picture, checks it against the truth sheet, redraws until it passes (or tries run out). */
 async function drawChecked(prompt, truth, path, prev, ref) {
@@ -233,7 +233,8 @@ async function drawChecked(prompt, truth, path, prev, ref) {
   let refBytes = null;
   for (let t = 0; t < IMG_TRIES; t++) {
     // The illustrator has no "don't" — naming a mistake ("no snow") tends to draw it — so a redraw just restates the place more firmly.
-    const fix = tries.length ? ' Show only what is described, exactly as it really looks at this place.' : '';
+    // On a redraw, restate what the real place has, in plain words (the trees, the water, the colours), so the illustrator's habits (birches, pines, blue water) give way.
+    const fix = tries.length ? ` Show only what is described, exactly as it really looks at this place. The only trees and plants here: ${plainPlants(truth.vegetation || '').slice(0, 220)}. The water: ${String(truth.water || '').slice(0, 120)}. The colours: ${String(truth.colours || '').slice(0, 120)}.` : '';
     // From a photo, paint the photo (not the storyboard's imagined scene), so nothing is invented on top of it.
     const ask = ref ? `A gentle picture-book painting of this exact view at ${truth.place}, keeping every landform, the skyline, the trees and the real colours just as they are${fix}`
       : `${plainPlants(prompt)} ${placeAnchor(truth)}${fix}`;
