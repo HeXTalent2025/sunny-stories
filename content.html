@@ -33,6 +33,27 @@
   .ig-day.is-due { background:#d86e59; }
   .ig-kind { position:absolute; top:6px; right:7px; color:#fff; font-size:.8rem; text-shadow:0 1px 3px rgba(0,0,0,.5); }
   .ig-split { grid-column:1/-1; aspect-ratio:auto !important; background:none !important; font-size:.72rem; color:var(--soft,#4a6070); padding:6px 2px; }
+  .tabs { position: sticky; top: 58px; z-index: 4; display: flex; gap: 6px; overflow-x: auto; margin: 0 -14px 14px; padding: 10px 14px; background: var(--soft); scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { flex: none; background: #fff; color: var(--ink-soft); border: 1px solid rgba(48,108,164,.15); border-radius: 999px; padding: 7px 12px; }
+  .tabs button[aria-selected="true"] { background: var(--deep); color: #fff; border-color: var(--deep); }
+  .tabs .n { display: inline-block; min-width: 1.4em; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: rgba(48,108,164,.1); font-size: .75rem; }
+  .tabs button[aria-selected="true"] .n { background: rgba(255,255,255,.22); }
+  .pane-lede { color: var(--ink-soft); font-size: .88rem; margin: 0 2px 12px; }
+  .wk { margin: 18px 2px 8px; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
+  .row-post { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; color: var(--ink); border: 1px solid rgba(48,108,164,.1); border-radius: 14px; padding: 8px; margin-bottom: 8px; font-weight: 500; }
+  .row-post:hover { border-color: rgba(48,108,164,.3); }
+  .row-post .th { width: 48px; height: 64px; flex: none; border-radius: 8px; object-fit: cover; background: linear-gradient(160deg,#bbdeff,#eef6fa); }
+  .row-post .t { flex: 1; min-width: 0; }
+  .row-post .t b { display: block; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-post .t span { font-size: .78rem; color: var(--ink-soft); }
+  .row-post .flag { flex: none; font-size: .72rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--section); color: var(--deep); }
+  .row-post .flag.warn { background: #fdecea; color: #b4412f; }
+  .row-post .flag.ok { background: #e7f6ec; color: #2c7a4b; }
+  .row-post .chev { flex: none; color: var(--ink-soft); transition: transform .2s; }
+  .row-post[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  .row-open { margin: -4px 0 14px; }
+  .empty { background: #fff; border-radius: 14px; padding: 18px; color: var(--ink-soft); font-size: .9rem; }
   .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(26,46,58,.06); }
   .card h2 { font-family: 'Fraunces', serif; font-size: 1.2rem; color: var(--deep); margin: 2px 0 6px; }
   .chips { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -73,20 +94,51 @@
     <div class="muted"><span id="progressText"></span> · <a href="/lookout" style="color:var(--ocean);font-weight:600;text-decoration:none">Lookout</a> · <a href="/costs" style="color:var(--ocean);font-weight:600;text-decoration:none">Costs</a> · <a href="/voice-lab" style="color:var(--ocean);font-weight:600;text-decoration:none">Voice lab</a></div>
   </header>
   <main>
-    <div class="bar">
-      <button class="ghost" onclick="shiftWeek(-7)">‹ Prev</button>
-      <strong id="weekLabel"></strong>
-      <button class="ghost" onclick="shiftWeek(7)">Next ›</button>
-      <span style="flex:1"></span>
-      <button id="planBtn" onclick="planWeek()">Write this week</button>
-    </div>
-    <div class="card" id="feedPreview"></div>
-    <div class="card" id="adReel"></div>
-    <div class="card" id="journeyArt"></div>
-    <div class="card muse" id="muse"></div>
-    <div class="progress"><div id="progressBar" style="width:0"></div></div>
-    <p class="muted" style="margin:8px 0 16px">Six posts a week (Mon–Sat): two Sunshine Coast, four from around Australia, written every Sunday evening. Reels are made here in three steps on each card: check the place, draw the pictures, make the video. Tap a slide to save it.</p>
-    <div id="posts"></div>
+    <nav class="tabs" role="tablist" aria-label="Content">
+      <button role="tab" data-tab="next">Next up <span class="n" id="n-next"></span></button>
+      <button role="tab" data-tab="muse">With Muse <span class="n" id="n-muse"></span></button>
+      <button role="tab" data-tab="posted">Posted <span class="n" id="n-posted"></span></button>
+      <button role="tab" data-tab="feed">Feed</button>
+      <button role="tab" data-tab="tools">Tools</button>
+    </nav>
+
+    <section data-pane="next">
+      <p class="pane-lede">Written and ready, not with Muse yet. Hand them over together, then they move to <b>With Muse</b>.</p>
+      <div class="card muse" id="muse"></div>
+      <div id="list-next"></div>
+    </section>
+
+    <section data-pane="muse" hidden>
+      <p class="pane-lede">Muse has these. Each one moves to <b>Posted</b> once its day has passed.</p>
+      <div id="list-muse"></div>
+    </section>
+
+    <section data-pane="posted" hidden>
+      <p class="pane-lede">What's gone up on @sunnystoriesco, newest first. Tap a post to see what went out.</p>
+      <div id="list-posted"></div>
+    </section>
+
+    <section data-pane="feed" hidden>
+      <div class="card" id="feedPreview"></div>
+    </section>
+
+    <section data-pane="tools" hidden>
+      <div class="card">
+        <div class="label">Week editor</div>
+        <p class="muted" style="margin-bottom:10px">Write or rewrite a whole week, and make or fix reels one post at a time.</p>
+        <div class="bar">
+          <button class="ghost" onclick="shiftWeek(-7)">‹ Prev</button>
+          <strong id="weekLabel"></strong>
+          <button class="ghost" onclick="shiftWeek(7)">Next ›</button>
+          <span style="flex:1"></span>
+          <button id="planBtn" onclick="planWeek()">Write this week</button>
+        </div>
+        <div class="progress"><div id="progressBar" style="width:0"></div></div>
+      </div>
+      <div id="posts"></div>
+      <div class="card" id="adReel"></div>
+      <div class="card" id="journeyArt"></div>
+    </section>
   </main>
 </div>
 <div class="toast" id="toast"></div>
@@ -126,6 +178,7 @@ async function load() {
   box.innerHTML = posts.length ? '' : '<div class="card"><p>Nothing written for this week yet.</p></div>';
   for (const p of posts) box.appendChild(card(p, formats));
   loadProgress();
+  loadAll();
   loadMuse();
   loadAdReel();
   loadJourneyArt();
@@ -149,7 +202,7 @@ async function loadFeed() {
     const kind = p.format === 'reel' ? '▶' : p.format === 'carousel' ? '❐' : '';
     const img = p.cover ? `<img src="${esc(p.cover)}" alt="" loading="lazy">` : p.hasSlides ? `<img data-slide="${p.locId}" alt="" loading="lazy">` : `<div class="ph">${esc(p.name)}${p.format === 'reel' ? ' · reel being made' : ''}</div>`;
     const href = p.link || '#';
-    return `<li class="${isPlanned ? 'is-planned' : ''}${next && p.locId === next.locId ? ' is-next' : ''}" title="${esc(p.name)} · ${esc(p.date)}${p.hook ? ' · ' + esc(p.hook) : ''}"><a href="${esc(href)}" ${p.link ? 'target="_blank" rel="noopener"' : `data-week="${esc(p.date)}"`} aria-label="${esc(p.name)}, ${isPlanned ? 'planned for ' + esc(p.date) : 'posted'}">${img}${day}${kind ? `<span class="ig-kind" aria-hidden="true">${kind}</span>` : ''}</a></li>`;
+    return `<li data-loc="${p.locId}" class="${isPlanned ? 'is-planned' : ''}${next && p.locId === next.locId ? ' is-next' : ''}" title="${esc(p.name)} · ${esc(p.date)}${p.hook ? ' · ' + esc(p.hook) : ''}"><a href="${esc(href)}" ${p.link ? 'target="_blank" rel="noopener"' : `data-week="${esc(p.date)}"`} aria-label="${esc(p.name)}, ${isPlanned ? 'planned for ' + esc(p.date) : 'posted'}">${img}${day}${kind ? `<span class="ig-kind" aria-hidden="true">${kind}</span>` : ''}</a></li>`;
   };
   box.innerHTML = `<div class="label">📱 Feed preview · @sunnystoriesco</div>
     <div class="ig-head" style="margin-top:8px"><img class="ig-avatar" src="/logo.svg" alt="">
@@ -157,9 +210,9 @@ async function loadFeed() {
       <div class="muted" style="font-size:.8rem">${next ? `Next up ${nice(next.date)}: ${esc(next.name)}` : 'Nothing planned yet.'}</div></div>
       <span style="flex:1"></span><button class="ghost" data-fopen>${open ? 'Hide' : 'Show'}</button></div>
     ${open ? `<ul class="ig-feed">${planned.map(tile).join('')}${planned.length ? '<li class="ig-split">▲ planned · live now ▼</li>' : ''}${posted.map(tile).join('')}</ul>
-    <div class="muted" style="font-size:.75rem;margin-top:6px">Live posts open on Instagram. Planned posts open their week below. Live thumbnails come from our own files, so a post edited in Instagram may look slightly different.</div>` : ''}`;
+    <div class="muted" style="font-size:.75rem;margin-top:6px">Live posts open on Instagram. Planned posts open in Next up or With Muse. Live thumbnails come from our own files, so a post edited in Instagram may look slightly different.</div>` : ''}`;
   box.querySelector('[data-fopen]').onclick = () => { box.dataset.open = open ? '0' : ''; loadFeed(); };
-  box.querySelectorAll('[data-week]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); monday = mondayOf(new Date(a.dataset.week + 'T02:00:00Z')); load(); window.scrollTo({ top: document.querySelector('.bar').offsetTop, behavior: 'smooth' }); }));
+  box.querySelectorAll('[data-week]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); openPost(Number(a.closest('li').dataset.loc)); }));
   // Carousel/tile thumbnails are drawn by /api/slide (behind the admin key).
   for (const img of box.querySelectorAll('img[data-slide]')) {
     api(`/api/slide?loc=${img.dataset.slide}&n=1`).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b) img.src = URL.createObjectURL(b); }).catch(() => {});
@@ -306,7 +359,7 @@ function card(p, formats) {
   const caption = `${pack.caption || ''}\n\n${(pack.hashtags || []).join(' ')}`.trim();
   el.innerHTML = `
     <div class="chips">
-      <span class="chip">${DAYS[p.day]} · ${nice(p.date)}</span>
+      <span class="chip">${DAYS[p.day] ? DAYS[p.day] + ' · ' : ''}${nice(p.date)}</span>
       <span class="chip">${esc(formats[p.format] || p.format)}</span>
       <span class="chip ${local ? 'local' : ''}">${local ? 'Sunshine Coast' : esc(loc.state)}</span>
       ${p.status === 'posted' ? '<span class="chip posted">Posted</span>' : ''}
@@ -529,11 +582,9 @@ async function loadMuse() {
   const box = document.getElementById('muse');
   const all = (await (await api(`/api/content?action=upcoming&until=${until}`)).json()).posts;
   // Only what Muse doesn't have yet (posts already handed over stay out of the files and captions), unless everything is with him.
-  const fresh = all.filter((p) => p.status !== 'scheduled');
-  const posts = fresh.length ? fresh : all;
+  const posts = all.filter((p) => p.status !== 'scheduled');
   MUSE = { posts, md: museMarkdown(posts, until), until };
   const missing = posts.filter((p) => p.format === 'reel' && p.status !== 'scheduled' && !reelReady(p.pack || {}));
-  const withMuse = posts.length && posts.every((p) => p.status === 'scheduled');
   const files = posts.flatMap(filesOf);
   box.innerHTML = posts.length ? `
     <h2>Hand to Muse</h2>
@@ -542,14 +593,12 @@ async function loadMuse() {
     <ol>
       <li><button data-save>Save all files</button> <span class="muted">every image and video, in posting order</span></li>
       <li><button data-share>Share captions file</button> <button class="ghost" data-copymd>Copy as text</button> <span class="muted">captions, which files make each post, and what to do</span></li>
-      <li>${withMuse ? '<span class="chip posted">With Muse</span> <span class="muted">each moves to Posted once its day passes.</span> <button class="ghost" data-undo>Undo</button>'
-        : '<button class="ghost" data-handed>Handed to Muse</button> <span class="muted">once they\'re scheduled there</span>'}</li>
-    </ol>` : '<h2>Hand to Muse</h2><div class="muted">Nothing planned that Muse doesn\'t already have.</div>';
+      <li><button class="ghost" data-handed>Handed to Muse</button> <span class="muted">once they're scheduled there; they move to With Muse</span></li>
+    </ol>` : '<h2>Hand to Muse</h2><div class="muted">Nothing new to hand over. Everything written is with Muse.</div>';
   box.querySelector('[data-save]')?.addEventListener('click', (e) => saveAll(e.target, files));
   box.querySelector('[data-share]')?.addEventListener('click', shareMd);
   box.querySelector('[data-copymd]')?.addEventListener('click', async () => { await navigator.clipboard.writeText(MUSE.md); toast('Copied'); });
   box.querySelector('[data-handed]')?.addEventListener('click', async () => { await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'muse', until }) }); load(); });
-  box.querySelector('[data-undo]')?.addEventListener('click', async () => { await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'muse', until, undo: true }) }); load(); });
   box.querySelector('[data-missing]')?.addEventListener('click', async (e) => {
     const b = e.target; b.disabled = true; b.textContent = 'Starting…';
     for (const p of missing) {
@@ -598,6 +647,114 @@ async function planWeek() {
   const failed = (d.results || []).filter((x) => !x.ok);
   if (failed.length) toast(`${failed.length} post(s) failed — tap Rewrite on them`);
   btn.disabled = false; load();
+}
+
+// ---------- Tabs: Next up (to hand to Muse) · With Muse · Posted · Feed · Tools ----------
+const TABS = ['next', 'muse', 'posted', 'feed', 'tools'];
+function showTab(t) {
+  if (!TABS.includes(t)) t = 'next';
+  document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+  document.querySelectorAll('[data-pane]').forEach((s) => { s.hidden = s.dataset.pane !== t; });
+  if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t);
+}
+document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { showTab(b.dataset.tab); window.scrollTo({ top: 0 }); }));
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+showTab(location.hash.slice(1));
+
+let ALL = { posts: [], formats: {}, today: '' };
+const weekOf = (ymd) => mondayOf(new Date(ymd + 'T02:00:00Z'));
+const dayShort = (ymd) => new Date(ymd + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+function groupOf(p, today) {
+  if (p.live || p.status === 'posted') return 'posted';
+  if (p.status === 'scheduled') return 'muse';
+  return 'next';
+}
+
+async function loadAll() {
+  const d = await (await api('/api/content?action=all')).json().catch(() => null);
+  if (!d?.posts) return;
+  ALL = d;
+  const g = { next: [], muse: [], posted: [] };
+  for (const p of d.posts) g[groupOf(p, d.today)].push(p);
+  g.next.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
+  g.muse.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
+  g.posted.sort((a, b) => b.date.localeCompare(a.date) || b.order - a.order);
+  for (const k of Object.keys(g)) document.getElementById('n-' + k).textContent = g[k].length;
+
+  renderList('list-next', g.next, { weeks: true, empty: 'Nothing written that Muse doesn\'t have. Write a week in Tools.' });
+  renderList('list-muse', g.muse, { weeks: true, empty: 'Nothing with Muse right now.', undo: g.muse.length });
+  renderList('list-posted', g.posted, { empty: 'Nothing posted yet.' });
+}
+
+function rowFlag(p, today) {
+  if (p.live) return '<span class="flag ok">Live ↗</span>';
+  if (p.status === 'posted') return p.date < '2026-12-10' ? '<span class="flag warn">Never went up?</span>' : '<span class="flag ok">Posted</span>';
+  if (p.date < today) return '<span class="flag warn">Overdue</span>';
+  if (p.format === 'reel' && !reelReady(p.pack || {})) return '<span class="flag warn">Reel not ready</span>';
+  if (p.date === today) return '<span class="flag">Today</span>';
+  return '';
+}
+
+function renderList(id, posts, { weeks, empty, undo } = {}) {
+  const box = document.getElementById(id);
+  box.innerHTML = '';
+  if (!posts.length) { box.innerHTML = `<div class="empty">${esc(empty)}</div>`; return; }
+  let wk = '';
+  for (const p of posts) {
+    if (weeks && weekOf(p.date) !== wk) {
+      wk = weekOf(p.date);
+      const h = document.createElement('div'); h.className = 'wk';
+      h.textContent = wk === mondayOf() ? 'This week' : wk === addDays(mondayOf(), 7) ? 'Next week' : `Week of ${nice(wk)}`;
+      box.appendChild(h);
+    }
+    box.appendChild(row(p));
+  }
+  if (undo) {
+    const b = document.createElement('button'); b.className = 'ghost'; b.style.marginTop = '8px';
+    b.textContent = 'Undo hand-over (back to Next up)';
+    b.onclick = async () => {
+      if (!confirm('Move these back to Next up?')) return;
+      const until = posts.at(-1).date;
+      await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'muse', until, undo: true }) }); load();
+    };
+    box.appendChild(b);
+  }
+}
+
+function row(p) {
+  const wrap = document.createElement('div');
+  wrap.id = 'post-' + p.locId;
+  const pack = p.pack || {}, loc = p.location;
+  const cover = pack.reelVideo?.cover;
+  const kind = { reel: 'Reel', carousel: 'Carousel', tile: 'Tile' }[p.format] || ALL.formats[p.format] || p.format;
+  const b = document.createElement('button');
+  b.className = 'row-post'; b.setAttribute('aria-expanded', 'false');
+  b.innerHTML = `${cover ? `<img class="th" src="${esc(cover)}" alt="" loading="lazy">` : pack.slides?.length ? '<img class="th" data-th alt="" loading="lazy">' : '<span class="th"></span>'}
+    <span class="t"><b>${esc(loc.emoji || '')} ${esc(loc.name)}</b><span>${dayShort(p.date)} · ${esc(kind)}${pack.hook ? ' · ' + esc(pack.hook) : ''}</span></span>
+    ${rowFlag(p, ALL.today)}<span class="chev" aria-hidden="true">›</span>`;
+  const th = b.querySelector('[data-th]');
+  if (th) api(`/api/slide?loc=${p.locId}&n=1`).then((r) => (r.ok ? r.blob() : null)).then((x) => { if (x) th.src = URL.createObjectURL(x); }).catch(() => {});
+  const open = document.createElement('div'); open.className = 'row-open'; open.hidden = true;
+  b.onclick = () => {
+    const show = open.hidden;
+    open.hidden = !show; b.setAttribute('aria-expanded', String(show));
+    if (show && !open.firstChild) {
+      if (p.link) { const a = document.createElement('a'); a.href = p.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open on Instagram ↗'; a.style.cssText = 'display:inline-block;margin:0 4px 8px;color:var(--ocean);font-weight:600'; open.appendChild(a); }
+      if (p.pack) open.appendChild(card(p, ALL.formats));
+    }
+  };
+  wrap.append(b, open);
+  return wrap;
+}
+
+function openPost(locId) {
+  const p = ALL.posts.find((x) => x.locId === locId); if (!p) return;
+  showTab(groupOf(p, ALL.today));
+  const el = document.getElementById('post-' + locId); if (!el) return;
+  const btn = el.querySelector('.row-post');
+  if (btn.getAttribute('aria-expanded') !== 'true') btn.click();
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 load();

@@ -90,6 +90,27 @@ export default async function handler(req, res) {
     return res.json({ pack });
   }
 
+  // Every post from the first week on, for the Next up / With Muse / Posted lists on /content.
+  if (req.method === 'GET' && action === 'all') {
+    const weeks = [];
+    for (let m = '2026-11-23'; m <= addDays(mondayOf(), 70); m = addDays(m, 7)) weeks.push(m);
+    const plans = (await Promise.all(weeks.map((m) => redis.get(`content_week_${m}`)))).flat().filter(Boolean).map((p, order) => ({ ...p, order }));
+    // A place planned twice (moved to a later week) shows once, on its latest day.
+    const latest = new Map();
+    for (const p of plans) if (!latest.has(p.locId) || latest.get(p.locId).date <= p.date) latest.set(p.locId, p);
+    const liveBy = new Map(LIVE_FEED.map((p) => [p.locId, p]));
+    const posts = await Promise.all([...latest.values()].map(async (p) => {
+      const live = liveBy.get(p.locId);
+      const status = await redis.get(`content_status_${p.locId}`);
+      return { ...(live ? { ...p, date: live.date, format: live.format } : p), live: Boolean(live), link: live?.link || null,
+        location: byId(p.locId), pack: await redis.get(`content_pack_${p.locId}`), status: live ? 'posted' : status };
+    }));
+    // Live posts that were never in a week plan (none today, but keep them visible if it happens).
+    for (const l of LIVE_FEED) if (!latest.has(l.locId)) posts.push({ ...l, live: true, status: 'posted', location: byId(l.locId), pack: await redis.get(`content_pack_${l.locId}`) });
+    await settleScheduled(redis, posts.filter((p) => !p.live));
+    return res.json({ today: todayQld(), posts: posts.filter((p) => p.status !== 'skipped' && p.location), formats: FORMATS, liveFrom: '2026-11-28' });
+  }
+
   if (req.method === 'GET' && action === 'upcoming') {
     return res.json({ posts: await upcoming(req.query.until), formats: FORMATS });
   }
