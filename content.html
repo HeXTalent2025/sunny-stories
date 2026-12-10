@@ -377,6 +377,7 @@ function card(p, formats) {
       <button class="ghost" data-audio>Narrate excerpt (MP3)</button>
       <button class="ghost" data-rewrite>Rewrite</button>
       <button class="ghost" data-posted>${p.status === 'posted' ? 'Mark not posted' : 'Mark posted'}</button>
+      ${p.status !== 'posted' && !p.live && p.date < mondayOf() ? '<button class="ghost" data-skip>Skip it</button>' : ''}
     </div>`;
   el.querySelector('[data-copy]').onclick = async () => { await navigator.clipboard.writeText(caption); toast('Caption copied'); };
   el.querySelector('[data-audio]').onclick = (e) => narrate(e.target, loc, pack);
@@ -386,6 +387,11 @@ function card(p, formats) {
     await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'status', locId: loc.id, status: p.status === 'posted' ? 'planned' : 'posted' }) });
     load();
   };
+  el.querySelector('[data-skip]')?.addEventListener('click', async () => {
+    if (!confirm(`Skip ${loc.name}? It leaves the lists and the place can be used again later.`)) return;
+    await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'status', locId: loc.id, status: 'skipped' }) });
+    load();
+  });
   const strip = el.querySelector('[data-slides]');
   if (strip) pack.slides.forEach((_, i) => {
     const img = document.createElement('img'); img.alt = pack.altText || loc.name; strip.appendChild(img);
@@ -702,10 +708,11 @@ function renderList(id, posts, { weeks, empty, undo } = {}) {
   if (!posts.length) { box.innerHTML = `<div class="empty">${esc(empty)}</div>`; return; }
   let wk = '';
   for (const p of posts) {
-    if (weeks && weekOf(p.date) !== wk) {
-      wk = weekOf(p.date);
+    const key = p.status !== 'scheduled' && !p.live && p.status !== 'posted' && p.date < ALL.today ? 'missed' : weekOf(p.date);
+    if (weeks && key !== wk) {
+      wk = key;
       const h = document.createElement('div'); h.className = 'wk';
-      h.textContent = wk === mondayOf() ? 'This week' : wk === addDays(mondayOf(), 7) ? 'Next week' : `Week of ${nice(wk)}`;
+      h.textContent = wk === 'missed' ? 'Missed its day · mark posted if it went up, or skip it' : wk === mondayOf() ? 'This week' : wk === addDays(mondayOf(), 7) ? 'Next week' : `Week of ${nice(wk)}`;
       box.appendChild(h);
     }
     box.appendChild(row(p));
