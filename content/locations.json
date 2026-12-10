@@ -81,7 +81,7 @@
    "Garden of Eden",
    "Red Sandstone"
   ],
-  "desc": "Kings Canyon's rim walk reveals a dramatic landscape of red sandstone domes called the Lost City, where the ancient rock has been sculpted into hundreds of rounded beehive shapes by millions of years of erosion. Deep inside the canyon a hidden gorge called the Garden of Eden holds a permanent waterhole shaded by cycad palms — plants so ancient that dinosaurs once sheltered beneath them. The canyon walls plunge 270 metres straight down to the sandy floor below."
+  "desc": "Kings Canyon's rim walk reveals a dramatic landscape of red sandstone domes called the Lost City, where the ancient rock has been sculpted into hundreds of rounded beehive shapes by millions of years of erosion. Deep inside the canyon a hidden gorge called the Garden of Eden holds a permanent waterhole shaded by cycad palms — plants so ancient that dinosaurs once sheltered beneath them. The canyon walls rise about 100 metres above Kings Creek."
  },
  {
   "id": 7,
@@ -179,7 +179,7 @@
    "Pylon Lookout",
    "Harbour"
   ],
-  "desc": "The Sydney Harbour Bridge is the world's largest (not tallest) steel arch bridge — 134 metres above the harbour at its highest point and built with six million hand-driven rivets. The Pylon Lookout inside one of the four grey pylons lets children climb 200 steps to a glass-floored platform at the very top. Guided BridgeClimb takes adventurous visitors all the way over the arch, and on New Year's Eve more than 12,000 fireworks are launched directly from the bridge itself."
+  "desc": "The Sydney Harbour Bridge is the world's largest (not tallest) steel arch bridge — 134 metres above the harbour at its highest point and built with six million hand-driven rivets. The Pylon Lookout inside one of the four grey pylons lets children climb 200 steps to a glass-floored platform at the very top. Guided BridgeClimb takes adventurous visitors all the way over the arch, and on New Year's Eve the bridge is the centrepiece of Sydney's famous fireworks."
  },
  {
   "id": 15,
@@ -193,7 +193,7 @@
    "Dolphins",
    "Snorkelling"
   ],
-  "desc": "Jervis Bay holds the Guinness World Record for the whitest beach sand on Earth — the silica crystals are so pure and reflective that they look like fresh snow underfoot and stay cool even in summer heat. A large pod of around 100 bottlenose dolphins lives permanently in the bay and regularly swims alongside kayaks and small boats. Hyams Beach, the most famous strip, has water so clear that children can see starfish on the sand five metres below the surface."
+  "desc": "Jervis Bay is famous for some of the whitest sand in Australia — the silica crystals are so pure and reflective that they look like fresh snow underfoot and stay cool even in summer heat. A large pod of around 100 bottlenose dolphins lives permanently in the bay and regularly swims alongside kayaks and small boats. Hyams Beach, the most famous strip, has water so clear that children can see starfish on the sand five metres below the surface."
  },
  {
   "id": 16,
@@ -585,7 +585,7 @@
    "Waterfalls",
    "Twin Falls"
   ],
-  "desc": "Springbrook National Park's most famous feature is Natural Bridge — a waterfall that drops through a collapsed cave ceiling into a pool where, on any night of the year, thousands of glow worms illuminate the cave walls and ceiling with cold blue-green light while the waterfall roars in the dark. Twin Falls and Purlingbrook Falls cascade through the ancient rainforest, and the Best of All Lookout reveals a panorama stretching from Gold Coast's high-rises to the distant Pacific Ocean. Ancient Antarctic beech trees up to 4,000 years old grow in contorted shapes along the higher ridges."
+  "desc": "Springbrook National Park's most famous feature is Natural Bridge — a waterfall that drops through a collapsed cave ceiling into a pool where, on any night of the year, thousands of glow worms illuminate the cave walls and ceiling with cold blue-green light while the waterfall roars in the dark. Twin Falls and Purlingbrook Falls cascade through the ancient rainforest, and the Best of All Lookout reveals a panorama stretching from Gold Coast's high-rises to the distant Pacific Ocean. Ancient Antarctic beech trees grow in contorted shapes along the higher ridges."
  },
  {
   "id": 56,
@@ -711,7 +711,7 @@
    "Sunset",
    "22km Beach"
   ],
-  "desc": "Cable Beach at Broome stretches 22 kilometres of rust-red sand meeting crystal-blue Indian Ocean water, and at low tide the Staircase to the Moon appears — the rising full moon reflects in the exposed mudflats of Roebuck Bay creating a golden ladder of light reaching into the sky. Camel trains walk along the beach at sunset while children sit in wooden saddles watching the sun turn the red cliffs behind the beach into burning orange. The beach is named for the first telegraph cable laid from Broome to Singapore in 1889."
+  "desc": "Cable Beach at Broome stretches 22 kilometres of white sand meeting crystal-blue Indian Ocean water, and on the other side of town, on some full-moon nights at low tide, the Staircase to the Moon appears over Roebuck Bay — the rising moon reflects on the exposed mudflats like a golden ladder of light. Camel trains walk along the beach at sunset while children sit in wooden saddles watching the sun sink into the Indian Ocean. The beach is named for the first telegraph cable laid from Broome to Java in 1889."
  },
  {
   "id": 75,
@@ -1146,7 +1146,7 @@
    "Patrolled",
    "Mt Coolum Backdrop"
   ],
-  "desc": "Coolum Beach has a rare and beautiful setting — a long patrolled surf beach with the distinctive dome of Mount Coolum, a 208-metre volcanic plug, rising right behind the dunes as an instant landmark that means children always know which way is home. The surf here is consistent and beginner-friendly on the inside break, and the town's surf school operates year-round from the beach with experienced local coaches who specialise in teaching nervous children. The main street ends at a grassy beachfront park with an adventure playground and BBQs, and the headland walk north of the flags leads to a blowhole that shoots spray five metres into the air on south swells."
+  "desc": "Coolum Beach has a rare and beautiful setting — a long patrolled surf beach with the distinctive dome of Mount Coolum, a 208-metre volcanic plug, rising right behind the dunes as an instant landmark that means children always know which way is home. The surf here is consistent and beginner-friendly on the inside break, and surf schools run lessons for beginners right on the beach. The main street ends at a grassy beachfront park with an adventure playground and BBQs,."
  },
  {
   "id": 209,
@@ -1158,9 +1158,9 @@
   "tags": [
    "Crocoseum",
    "Kangaroo Feeding",
-   "Roo-lah-lah Waterpark"
+   "Laughing Frog Water Park"
   ],
-  "desc": "Australia Zoo is the wildlife park that the Irwin family built around their love of animals — 700 species of wildlife spread across 100 acres of bushland including the famous Crocoseum stadium, where keeper shows with crocodiles, snakes, and giant lizards put on extraordinary displays of the animals' speed, strength, and intelligence. Children hand-feed eastern grey kangaroos from small cups in the free-roaming paddock, photograph wombats and Tasmanian devils in naturalistic enclosures, and in summer the Roo-lah-lah Water Park provides a full day's play in wave pools and water slides. The zoo is also a working wildlife hospital that treats more than 1,000 injured native animals every year."
+  "desc": "Australia Zoo is the wildlife park that the Irwin family built around their love of animals — more than 1,200 animals across about 110 acres of bushland open to visitors including the famous Crocoseum stadium, where keeper shows with crocodiles, snakes, and giant lizards put on extraordinary displays of the animals' speed, strength, and intelligence. Children hand-feed eastern grey kangaroos from small cups in the free-roaming paddock, photograph wombats and Tasmanian devils in naturalistic enclosures, and the Laughing Frog Water Park has a splash play area where a giant frog tips buckets of water on the children below. Next door, the Australia Zoo Wildlife Hospital treats thousands of sick and injured native animals every year."
  },
  {
   "id": 210,
@@ -1538,7 +1538,7 @@
    "Mirror Water",
    "Wilderness"
   ],
-  "desc": "The Noosa Everglades — one of only two everglades systems in the world, the other being in Florida — is a slow-moving tea-coloured river winding through vast freshwater sedge swamps where the water is so still that the paperbark trees, rainbow bee-eaters, and dramatic clouds above are reflected in perfect mirror images below. Canoe and kayak tours glide silently through the narrow channels while pelicans cruise overhead and eels move through the tannin-dark water beneath the hull. Freshwater turtles bask on submerged logs and osprey nest in the tops of the tallest paperbark trees."
+  "desc": "The Noosa Everglades is a slow-moving tea-coloured river winding through vast freshwater sedge swamps where the water is so still that the paperbark trees, rainbow bee-eaters, and dramatic clouds above are reflected in perfect mirror images below. Canoe and kayak tours glide silently through the narrow channels while pelicans cruise overhead and eels move through the tannin-dark water beneath the hull. Freshwater turtles bask on submerged logs and osprey nest in the tops of the tallest paperbark trees."
  },
  {
   "id": 218,
