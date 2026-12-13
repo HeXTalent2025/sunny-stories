@@ -51,6 +51,7 @@ Not bedtime-only — read anywhere, any time.
 - api/costs.js + costs.html → /costs: Stripe revenue (balance transactions) vs usage costs + subscriptions pro rata, profit, cost per sale, ElevenLabs plan usage (password = ADMIN_API_KEY)
 - api/stats.js + lookout.html → /lookout dashboard (password = ADMIN_API_KEY)
 - content.html      → /content admin: the weekly Instagram content engine (password = ADMIN_API_KEY); Hand to Muse panel = same handoff as On Record (Save all files in posting order post1-…, sunny-stories-week-<monday>.md captions file, Handed to Muse → scheduled → posted)
+- api/_muse.js      → the Muse handover in one place: files per post in posting order (post1-mon14dec-reel.mp4 …), the captions file, and a .zip of both kept in Blob (muse_zip_last). Reels whose pictures fail the place check never go in. No prices on Instagram (noPrice in _content.js strips them). Crons: Thursday 7pm QLD writes next week; Saturday 9am QLD (?action=cron-muse) builds next week's zip and emails the link (CONTENT_EMAIL, default jeff@hextalent.com.au)
 - api/content.js    → content engine API + Sunday cron that writes next week's six posts
 - api/_content.js   → week rhythm, location rotation, post-pack prompt (Claude)
 - api/_truth.js     → reel place accuracy: web research → Place Truth Sheet (Jeff approves on /content) → storyboard from the sheet → Claude-vision check of every picture, redraw on failure

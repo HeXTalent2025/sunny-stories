@@ -356,7 +356,7 @@ function card(p, formats) {
   const el = document.createElement('div'); el.className = 'card';
   const loc = p.location, pack = p.pack || {};
   const local = loc.state === 'SC';
-  const caption = `${pack.caption || ''}\n\n${(pack.hashtags || []).join(' ')}`.trim();
+  const caption = `${pack.caption || ''}\n\n${(pack.hashtags || []).join(' ')}`.trim().replace(/[,;]?\s*(from|only|just|for)?\s*\$\s?\d+(\.\d\d)?/gi, '').replace(/\s+\./g, '.');
   el.innerHTML = `
     <div class="chips">
       <span class="chip">${DAYS[p.day] ? DAYS[p.day] + ' · ' : ''}${nice(p.date)}</span>
@@ -535,84 +535,44 @@ async function reelCall(btn, body, busy) {
   } catch (e) { toast(e.message); btn.textContent = was; btn.disabled = false; }
 }
 
-// ---------- Muse: the same handoff as On Record ----------
-// "Save all files" puts every image and video into the camera roll in posting order (post1-…, post2-…); the captions
-// file (sunny-stories-week-<date>.md) lists the posts in that same order with what to do for each.
-const DAY3 = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', timeZone: 'UTC' });
-const dayLong = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-const LABEL = { carousel: 'Carousel', tile: 'Single image', reel: 'Storybook reel' };
-
-function filesOf(p, i) {
-  const pack = p.pack || {}, tag = `post${i + 1}-${DAY3(p.date)}-${p.format}`;
-  if (p.format === 'reel') return reelReady(pack) ? [{ url: pack.reelVideo.url, name: `${tag}.mp4`, blob: true }, { url: pack.reelVideo.cover, name: `post${i + 1}-cover.png`, blob: true }] : [];
-  return (pack.slides || []).map((_, n) => ({ url: `/api/slide?loc=${p.locId}&n=${n + 1}`, name: `${tag}-${n + 1}.png` }));
-}
-
-function museMarkdown(posts, until) {
-  let n = 0;
-  const first = posts[0]?.date, all = posts.flatMap(filesOf);
-  const out = [
-    `# Sunny Stories: posts from ${dayLong(first)} to ${dayLong(posts.at(-1).date)}`, '',
-    '## How to use this', '',
-    `- Tap the Save button first: every file goes into the camera roll in posting order (${all.length} files). Photos renames files, so match them by order and by the description below.`,
-    '- Post in the order below on the date shown (where several share a date, post them in order a few minutes apart), to Instagram (@sunnystoriesco), and share each one to the Facebook page.',
-    '- Reels: choose the cover image listed (in Instagram: Edit cover → Add from camera roll), and turn on the "AI info" label (the narration and the illustrations are made with AI).',
-    '- Carousels and tiles: keep the slides in the order saved. Add each image\'s alt text under Advanced settings → Accessibility. Reels take no custom alt text.',
-    '- Tag the location listed for each post where Instagram offers it.',
-    '- Mondays are the anchor: a new Australian place every Monday, as the bio promises.',
-    '- Link in bio: sunnystories.co', '',
-  ];
-  posts.forEach((p, i) => {
-    const pack = p.pack || {}, files = filesOf(p, i), a = n + 1;
-    n += files.length;
-    const range = files.length ? (files.length === 1 ? `camera-roll file ${a}` : `camera-roll files ${a} to ${a + files.length - 1}`) : '';
-    const looks = p.format === 'reel'
-      ? (files.length ? `the video (${pack.reelVideo.seconds}s, illustrations of ${p.location.name}), then its cover image (${pack.storybook?.withText !== false ? `big text: "${pack.hook}"` : `an illustration of ${p.location.name}, no text`})` : 'the reel isn\'t through the place check yet: skip this post for now')
-      : p.format === 'carousel' ? `${files.length} slides; the first says "${pack.slides?.[0]?.heading ?? ''}"`
-      : `1 image saying "${pack.slides?.[0]?.heading ?? ''}"`;
-    out.push(`## Post ${i + 1} of ${posts.length}: ${LABEL[p.format]} · ${p.location.name}`, '',
-      `- When: ${dayLong(p.date)}${posts.filter((x) => x.date === p.date).length > 1 ? ` (${posts.filter((x) => x.date === p.date).length} posts this day — this is number ${posts.filter((x) => x.date === p.date).indexOf(p) + 1})` : ''}`,
-      `- Files: ${range ? `${range}: ${looks}` : looks}`,
-      ...(p.format === 'reel' && files.length ? ['- Cover: the last of those files (the image). AI info label: on.'] : []),
-      '', 'Caption:', '', `${pack.caption || '(still being written)'}\n\n${(pack.hashtags || []).join(' ')}`.trim(), '',
-      ...(pack.locationTag ? [`Location tag: ${pack.locationTag}`, ''] : []),
-      ...(pack.slideAlt?.length ? ['Alt text (one per image, in order):', ...pack.slideAlt.map((t, k) => `${k + 1}. ${t}`), ''] : pack.altText && p.format !== 'reel' ? ['Alt text:', pack.altText, ''] : []),
-      ...(pack.saveReason || pack.shareReason ? [`Why it earns a save: ${pack.saveReason || '—'}`, `Why it gets shared: ${pack.shareReason || '—'}`, ''] : []));
-  });
-  return out.join('\n');
-}
-
+// ---------- Muse: files + captions together, before each week starts ----------
+// The server decides which posts go (not with Muse yet, every file made), names the files in posting order and writes
+// the captions file, so "Save all files", the captions file and the .zip always match.
 let MUSE = { posts: [], md: '' };
 async function loadMuse() {
-  const until = addDays(mondayOf(), 41); // everything planned for the next six weeks, as one pack
+  const until = addDays(mondayOf(), 13); // to the end of next week: every week is handed over before it starts
   const box = document.getElementById('muse');
-  const all = (await (await api(`/api/content?action=upcoming&until=${until}`)).json()).posts;
-  // Only what Muse doesn't have yet (posts already handed over stay out of the files and captions), unless everything is with him.
-  const posts = all.filter((p) => p.status !== 'scheduled');
-  MUSE = { posts, md: museMarkdown(posts, until), until };
-  const missing = posts.filter((p) => p.format === 'reel' && p.status !== 'scheduled' && !reelReady(p.pack || {}));
-  const files = posts.flatMap(filesOf);
+  const d = await (await api(`/api/content?action=upcoming&until=${until}`)).json();
+  const fresh = d.posts.filter((p) => p.status !== 'scheduled');
+  const posts = fresh.filter((p) => d.pack.includes(p.locId));
+  const missing = fresh.filter((p) => !d.pack.includes(p.locId));
+  const reelsMissing = missing.filter((p) => p.format === 'reel');
+  const today = new Date(Date.now() + 10 * 3600e3).toISOString().slice(0, 10);
+  const zipOk = d.zip && posts.length && posts.every((p) => d.zip.locIds.includes(p.locId)) && d.zip.locIds.length === posts.length;
+  MUSE = { posts, md: d.md, until };
+  const files = d.files;
+  const mb = (n) => `${(n / 1e6).toFixed(1)} MB`;
   box.innerHTML = posts.length ? `
     <h2>Hand to Muse</h2>
-    <div class="muted">${posts.length} post${posts.length > 1 ? 's' : ''} still to go up, ${nice(posts[0].date)} to ${nice(posts.at(-1).date)} — ${files.length} files.</div>
-    ${missing.length ? `<div class="warn">${missing.length} reel${missing.length > 1 ? 's' : ''} not made with the place check yet (${esc(missing.map((p) => p.location.name).join(', '))}). <button data-missing>Make ${missing.length > 1 ? 'them all' : 'it'}</button> <span>runs in the background, about 5 min each</span></div>` : ''}
+    <div class="muted">${posts.length} post${posts.length > 1 ? 's' : ''}, ${nice(posts[0].date)} to ${nice(posts.at(-1).date)} · ${files.length} files + captions.${posts[0].date <= today ? ` <b style="color:#b4412f">Post 1 is for today.</b>` : ''}</div>
+    ${missing.length ? `<div class="warn">Not in this pack yet: ${esc(missing.map((p) => `${p.location.name} (${nice(p.date)})`).join(', '))}. ${reelsMissing.length ? 'Reels that fail the place check stay out until they pass.' : ''}</div>` : ''}
     <ol>
-      <li><button data-save>Save all files</button> <span class="muted">every image and video, in posting order</span></li>
-      <li><button data-share>Share captions file</button> <button class="ghost" data-copymd>Copy as text</button> <span class="muted">captions, which files make each post, and what to do</span></li>
-      <li><button class="ghost" data-handed>Handed to Muse</button> <span class="muted">once they're scheduled there; they move to With Muse</span></li>
-    </ol>` : '<h2>Hand to Muse</h2><div class="muted">Nothing new to hand over. Everything written is with Muse.</div>';
+      <li>${zipOk ? `<a class="btn" href="${esc(d.zip.url)}" download style="display:inline-block;background:var(--ocean);color:#fff;border-radius:999px;padding:9px 16px;font-weight:700;text-decoration:none">Download pack (.zip)</a> <button class="ghost" data-ziplink>Copy link</button> <span class="muted">${mb(d.zip.bytes)}, every file in posting order + the captions file</span> <button class="ghost" data-zip>Make again</button>`
+        : '<button data-zip>Make the Muse pack (.zip)</button> <span class="muted">every file in posting order + the captions file, one link (about a minute)</span>'}</li>
+      <li><button class="ghost" data-save>Save all files</button> <button class="ghost" data-share>Share captions file</button> <button class="ghost" data-copymd>Copy captions</button> <span class="muted">if you'd rather send them from your phone</span></li>
+      <li><button class="ghost" data-handed>Handed to Muse</button> <span class="muted">once Muse has the pack; these ${posts.length} move to With Muse</span></li>
+    </ol>` : `<h2>Hand to Muse</h2><div class="muted">Muse has everything up to ${nice(until)}.</div>${missing.length ? `<div class="warn">Waiting on: ${esc(missing.map((p) => `${p.location.name} (${nice(p.date)})`).join(', '))}</div>` : ''}`;
   box.querySelector('[data-save]')?.addEventListener('click', (e) => saveAll(e.target, files));
   box.querySelector('[data-share]')?.addEventListener('click', shareMd);
   box.querySelector('[data-copymd]')?.addEventListener('click', async () => { await navigator.clipboard.writeText(MUSE.md); toast('Copied'); });
-  box.querySelector('[data-handed]')?.addEventListener('click', async () => { await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'muse', until }) }); load(); });
-  box.querySelector('[data-missing]')?.addEventListener('click', async (e) => {
-    const b = e.target; b.disabled = true; b.textContent = 'Starting…';
-    for (const p of missing) {
-      const r = await api('/api/reel', { method: 'POST', body: JSON.stringify({ locId: p.locId, step: 'auto' }) });
-      if (!r.ok) toast(`${p.location.name}: ${(await r.json().catch(() => ({}))).error || r.status}`);
-    }
-    toast('Started — they carry on in the background'); load();
+  box.querySelector('[data-ziplink]')?.addEventListener('click', async () => { await navigator.clipboard.writeText(d.zip.url); toast('Link copied'); });
+  box.querySelector('[data-zip]')?.addEventListener('click', async (e) => {
+    const b = e.target; b.disabled = true; b.textContent = 'Packing files…';
+    const r = await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'museZip', until }) });
+    if (!r.ok) toast((await r.json().catch(() => ({}))).error || `Failed (${r.status})`);
+    loadMuse();
   });
+  box.querySelector('[data-handed]')?.addEventListener('click', async () => { await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'muse', until, locIds: posts.map((p) => p.locId) }) }); load(); });
 }
 
 async function saveAll(btn, files) {
@@ -698,6 +658,7 @@ function rowFlag(p, today) {
   if (p.status === 'posted') return p.date < '2026-12-10' ? '<span class="flag warn">Never went up?</span>' : '<span class="flag ok">Posted</span>';
   if (p.date < today) return '<span class="flag warn">Overdue</span>';
   if (p.format === 'reel' && !reelReady(p.pack || {})) return '<span class="flag warn">Reel not ready</span>';
+  if (p.format === 'reel' && ![...(p.pack.storybook?.pics || []), p.pack.storybook?.coverPic].every((x) => x?.pass)) return '<span class="flag warn">Fails place check</span>';
   if (p.date === today) return '<span class="flag">Today</span>';
   return '';
 }

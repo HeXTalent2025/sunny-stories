@@ -76,7 +76,7 @@ export function packPrompt(loc, format) {
 GROWTH RULES (these decide whether the post earns followers):
 1. The post must work on its own: someone who never buys anything should still enjoy it, save it or share it. It is not an ad.
 2. Give it a SAVE reason (a fact worth keeping, a little list, a "save this for the school holidays" moment) and a SHARE reason (something a parent would send to another parent).
-3. Sell soft: at most ONE gentle line at the very end of the caption pointing to the link in bio. "from $2.99" may appear only in that closing line, nowhere else, and never on a slide.
+3. Sell soft: at most ONE gentle line at the very end of the caption pointing to the link in bio. No prices, dollar amounts, "free", offers or discounts anywhere: not in the caption, not on a slide, not in the excerpt.
 4. Never invent anything: use only the facts below. No numbers, dates, records or claims that are not in them. No reviews, testimonials, quotes or "families love" claims. No real child's name or photo; the child is "your child" in the abstract.
 
 VOICE: warm, specific, locally proud. Short lines. Australian English and spelling. One or two emoji at most. No exclamation-mark spam.
@@ -91,7 +91,7 @@ FORMAT: ${FORMATS[format]}
 Write one post pack as JSON only (no markdown fences):
 {
   "hook": "the first line of the caption and the cover line, under 10 words: the surprising true fact or the line a parent recognises",
-  "caption": "3–6 short lines with line breaks: the hook; what kids find here (one or two facts from above); the save or share nudge in plain words (e.g. 'Save this for the holidays' or 'Send this to a mum who…'); then one soft closing line, e.g. 'A story set here, starring your child, from $2.99. Link in bio.'",
+  "caption": "3–6 short lines with line breaks: the hook; what kids find here (one or two facts from above); the save or share nudge in plain words (e.g. 'Save this for the holidays' or 'Send this to a mum who…'); then one soft closing line, e.g. 'A story set here, starring your child. Link in bio.'",
   "hashtags": ["10–14 tags: the place, the state, kids / family travel in Australia, audio stories, #SunnyStories"],
   "slides": ${format === 'carousel'
     ? '[6 slides, each {"heading": "under 8 words", "body": "under 26 words"}: 1 = the hook as a big title; 2–5 = one true thing kids find or can do here per slide (a little list worth saving); 6 = "Now imagine they\'re the hero of a story set here." with sunnystories.co (no price)]'
@@ -109,6 +109,11 @@ Write one post pack as JSON only (no markdown fences):
 }`;
 }
 
+/** House rule: no prices on Instagram. Drops "from $2.99"-style phrases (the sentence keeps its full stop). */
+export function noPrice(text) {
+  return String(text || '').replace(/[,;]?\s*(from|only|just|for)?\s*\$\s?\d+(\.\d\d)?/gi, '').replace(/\s+\./g, '.');
+}
+
 export function parsePack(text) {
   const clean = String(text).replace(/^```[a-z]*\n?/i, '').replace(/\n?```\s*$/, '').trim();
   const pack = JSON.parse(clean.slice(clean.indexOf('{'), clean.lastIndexOf('}') + 1));
@@ -117,6 +122,7 @@ export function parsePack(text) {
   pack.hashtags = (pack.hashtags || []).map((h) => (String(h).startsWith('#') ? h : `#${h}`));
   pack.slideAlt = Array.isArray(pack.slideAlt) ? pack.slideAlt.map(String).slice(0, pack.slides.length) : [];
   // Prices only in the closing line of the caption, never on a slide.
+  pack.caption = noPrice(pack.caption);
   for (const sl of pack.slides) for (const k of ['heading', 'body']) if (/\$\s?\d/.test(sl[k] || '')) sl[k] = sl[k].replace(/[,.]?\s*(from|only|just)?\s*\$\s?\d+(\.\d\d)?/gi, '').trim();
   return pack;
 }

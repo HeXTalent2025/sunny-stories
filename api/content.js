@@ -1,7 +1,7 @@
 // Admin API for the content engine (the /content page uses it).
 //   GET  ?action=week[&monday=YYYY-MM-DD]  the week's six posts with their packs
 //   GET  ?action=locations                  every location and whether it has been posted
-//   GET  ?action=cron                       Vercel cron (Sunday): plan next week
+//   GET  ?action=cron                       Vercel cron (Thursday 7pm QLD): write next week; ?action=cron-muse (Saturday 9am QLD): Muse pack + email
 //   POST {action:'plan', monday?, force?}   plan a week now
 //   POST {action:'rewrite', locId, format}  rewrite one post's pack
 //   POST {action:'status', locId, status}   'posted' | 'skipped' | 'planned'
@@ -14,6 +14,8 @@
 import { Redis } from '@upstash/redis';
 import { waitUntil } from '@vercel/functions';
 import { kickQueue } from './_queue.js';
+import { Resend } from 'resend';
+import { museMarkdown, filesOf, postReady, buildMuseZip, dayLong } from './_muse.js';
 import { adminFromBasic } from './_guard.js';
 import { LOCATIONS, byId, mondayOf, addDays, planWeek, writePack, FORMATS, addPost, settleScheduled } from './_content.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
@@ -26,6 +28,8 @@ export default async function handler(req, res) {
   // Vercel cron (Sunday 7pm Queensland): sends "Authorization: Bearer <CRON_SECRET>".
   const secret = process.env.CRON_SECRET;
   if (secret && req.headers.authorization === `Bearer ${secret}`) {
+    // Saturday morning: next week's handover pack (files + captions in one zip), emailed so it reaches Muse before Monday.
+    if (action === 'cron-muse') return res.json(await weeklyMusePack(addDays(mondayOf(), 7)));
     const out = await planWeek(redis, addDays(mondayOf(), 7));
     // Then start next week's reels in the background (research → pictures → video), ready to check on /content.
     for (const r of out.results || []) {
@@ -33,7 +37,7 @@ export default async function handler(req, res) {
     }
     return res.json(out);
   }
-  if (action === 'cron') return res.status(401).json({ error: 'Unauthorized' });
+  if (action === 'cron' || action === 'cron-muse') return res.status(401).json({ error: 'Unauthorized' });
 
   if (!adminFromBasic(req)) {
     res.setHeader('WWW-Authenticate', 'Basic realm="Sunny Stories content"');
@@ -112,11 +116,24 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'GET' && action === 'upcoming') {
-    return res.json({ posts: await upcoming(req.query.until), formats: FORMATS });
+    const posts = await upcoming(req.query.until);
+    // The Muse pack: posts Muse doesn't have yet whose files are all made, in posting order.
+    const pack = posts.filter((p) => p.status !== 'scheduled' && postReady(p));
+    return res.json({ posts, formats: FORMATS, pack: pack.map((p) => p.locId), md: pack.length ? museMarkdown(pack) : '',
+      files: pack.flatMap(filesOf), zip: await redis.get('muse_zip_last') });
+  }
+
+  if (req.method === 'POST' && action === 'museZip') {
+    const posts = (await upcoming(req.body.until)).filter((p) => p.status !== 'scheduled' && postReady(p));
+    if (!posts.length) return res.status(400).json({ error: 'Nothing ready to hand over' });
+    const z = { ...(await buildMuseZip(posts)), locIds: posts.map((p) => p.locId), from: posts[0].date, until: posts.at(-1).date, at: Date.now() };
+    await redis.set('muse_zip_last', z);
+    return res.json(z);
   }
 
   if (req.method === 'POST' && action === 'muse') {
-    const posts = (await upcoming(req.body.until)).filter((p) => (req.body.undo ? p.status === 'scheduled' : p.status !== 'scheduled'));
+    const ids = Array.isArray(req.body.locIds) ? req.body.locIds.map(Number) : null;
+    const posts = (await upcoming(req.body.until)).filter((p) => (req.body.undo ? p.status === 'scheduled' : p.status !== 'scheduled') && (!ids || ids.includes(p.locId)));
     for (const p of posts) await redis.set(`content_status_${p.locId}`, req.body.undo ? 'planned' : 'scheduled');
     return res.json({ changed: posts.length, status: req.body.undo ? 'planned' : 'scheduled' });
   }
@@ -137,7 +154,7 @@ export default async function handler(req, res) {
       await redis.set(`content_status_${id}`, 'planned');
     }
     // These posts leave any other week they were in.
-    for (let m = addDays(monday, -14); m <= addDays(monday, 14); m = addDays(m, 7)) {
+    for (let m = addDays(monday, -56); m <= addDays(monday, 56); m = addDays(m, 7)) {
       if (m === monday) continue;
       const other = await redis.get(`content_week_${m}`);
       if (other?.some((p) => ids.includes(p.locId))) await redis.set(`content_week_${m}`, other.filter((p) => !ids.includes(p.locId)));
@@ -203,6 +220,27 @@ const LIVE_FEED = [
 const todayQld = () => new Date(Date.now() + 10 * 3600_000).toISOString().slice(0, 10);
 
 /** Posts from today to `until` (inclusive) that aren't up yet, in posting order, with their packs. */
+/** Saturday cron: builds next week's Muse zip and emails Jeff the link (plus anything not ready). */
+async function weeklyMusePack(monday) {
+  const sunday = addDays(monday, 6);
+  const all = (await upcoming(sunday)).filter((p) => p.status !== 'scheduled');
+  const ready = all.filter(postReady), notReady = all.filter((p) => !postReady(p));
+  const z = ready.length ? { ...(await buildMuseZip(ready)), locIds: ready.map((p) => p.locId), from: ready[0].date, until: ready.at(-1).date, at: Date.now() } : null;
+  if (z) await redis.set('muse_zip_last', z);
+  const to = process.env.CONTENT_EMAIL || 'jeff@hextalent.com.au';
+  if (process.env.RESEND_API_KEY && all.length) {
+    const li = (p) => `<li>${dayLong(p.date)}: ${p.location.name} (${p.format})</li>`;
+    await new Resend(process.env.RESEND_API_KEY).emails.send({
+      from: 'Sunny Stories <stories@sunnystories.co>', to,
+      subject: z ? `Muse pack ready: week of ${dayLong(monday)}` : `Nothing ready for Muse yet: week of ${dayLong(monday)}`,
+      html: `<p>Next week's Sunny Stories posts${z ? `, files and captions in one zip (${ready.length} posts, ${(z.bytes / 1e6).toFixed(1)} MB):` : ':'}</p>
+        ${z ? `<p><a href="${z.url}">Download the Muse pack</a></p><ul>${ready.map(li).join('')}</ul><p>Pass it to Muse, then tap <b>Handed to Muse</b> on sunnystories.co/content.</p>` : ''}
+        ${notReady.length ? `<p><b>Not in the pack yet</b> (reel still failing the place check or not made):</p><ul>${notReady.map(li).join('')}</ul><p>Fix them on sunnystories.co/content, then make the pack again there.</p>` : ''}`,
+    }).catch(() => {});
+  }
+  return { ok: true, ready: ready.length, notReady: notReady.map((p) => p.location.name), zip: z?.url || null };
+}
+
 async function upcoming(until) {
   const from = todayQld();
   const end = /^\d{4}-\d{2}-\d{2}$/.test(until || '') ? until : addDays(mondayOf(), 12);
