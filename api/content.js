@@ -170,7 +170,7 @@ export default async function handler(req, res) {
     const pack = loc && (await redis.get(`content_pack_${loc.id}`));
     if (!pack) return res.status(404).json({ error: 'No post written for that location' });
     const p = req.body.patch || {};
-    for (const k of ['hook', 'caption', 'altText']) if (typeof p[k] === 'string') pack[k] = p[k];
+    for (const k of ['hook', 'caption', 'altText', 'saveReason', 'shareReason', 'locationTag']) if (typeof p[k] === 'string') pack[k] = p[k];
     if (Array.isArray(p.hashtags)) pack.hashtags = p.hashtags.map(String);
     if (Array.isArray(p.slides)) pack.slides = p.slides.map((x) => ({ heading: String(x.heading || ''), body: String(x.body || '') }));
     if (p.excerpt?.text && p.excerpt.text !== pack.excerpt?.text) {
