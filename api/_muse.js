@@ -25,11 +25,12 @@ export function filesOf(p, i) {
 
 export const captionOf = (pack = {}) => noPrice(`${pack.caption || ''}\n\n${(pack.hashtags || []).join(' ')}`.trim());
 
-export function museMarkdown(posts, { zip } = {}) {
+export function museMarkdown(posts, { zip, start = 0, total, part } = {}) {
   let n = 0;
-  const all = posts.flatMap(filesOf);
+  const all = posts.flatMap((p, i) => filesOf(p, start + i));
+  total = total || posts.length;
   const out = [
-    `# Sunny Stories · posts ${dayLong(posts[0].date)} to ${dayLong(posts.at(-1).date)}`, '',
+    `# Sunny Stories · posts ${dayLong(posts[0].date)} to ${dayLong(posts.at(-1).date)}${part ? ` (pack ${part})` : ''}`, '',
     '## How to use this', '',
     zip ? `- Everything is in one zip: ${all.length} files, named in posting order (post1-…, post2-…), plus this file.`
       : `- Save the files first: ${all.length} files in posting order. Match them by name (post1-…, post2-…) and by the description below.`,
@@ -42,14 +43,14 @@ export function museMarkdown(posts, { zip } = {}) {
     '- Link in bio: sunnystories.co', '',
   ];
   posts.forEach((p, i) => {
-    const pack = p.pack || {}, files = filesOf(p, i), a = n + 1;
+    const pack = p.pack || {}, files = filesOf(p, start + i), a = n + 1;
     n += files.length;
     const names = files.map((f) => f.name);
     const looks = p.format === 'reel'
       ? `the video (${pack.reelVideo.seconds}s, illustrations of ${p.location.name}), then its cover image`
       : p.format === 'carousel' ? `${files.length} slides; the first says "${pack.slides?.[0]?.heading ?? ''}"` : `1 image saying "${pack.slides?.[0]?.heading ?? ''}"`;
     const sameDay = posts.filter((x) => x.date === p.date);
-    out.push(`## Post ${i + 1} of ${posts.length}: ${dayLong(p.date)} · ${LABEL[p.format]} · ${p.location.name}`, '',
+    out.push(`## Post ${start + i + 1} of ${total}: ${dayLong(p.date)} · ${LABEL[p.format]} · ${p.location.name}`, '',
       ...(sameDay.length > 1 ? [`- ${sameDay.length} posts this day; this is number ${sameDay.indexOf(p) + 1}. Post them a few hours apart.`] : []),
       `- Files (${files.length === 1 ? `file ${a}` : `files ${a} to ${a + files.length - 1}`}): ${looks}`,
       `  ${names.join(', ')}`,
@@ -84,21 +85,40 @@ export function zip(entries) {
   return Buffer.concat([...parts, cd, end]);
 }
 
-/** Builds the zip (every file in posting order + the captions file) and keeps it in Blob. Returns { url, name, bytes }. */
+const MAX_ZIP = 24e6; // Muse takes files up to 25 MB
+
+/** Builds the handover as zips under 25 MB each: one per week, split further if a week is bigger, never splitting a post.
+ *  Each zip holds its posts' files (named with the overall post number) + a captions file for those posts.
+ *  Returns { parts: [{ url, name, bytes, files, from, until, posts }], bytes, files }. */
 export async function buildMuseZip(posts) {
-  const md = museMarkdown(posts, { zip: true });
-  const entries = [];
+  const weekOf = (d) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - ((t.getUTCDay() + 6) % 7)); return t.toISOString().slice(0, 10); };
+  // Fetch every post's files first, so the split knows real sizes.
+  const got = [];
   for (const [i, p] of posts.entries()) {
+    const files = [];
     for (const f of filesOf(p, i)) {
       const data = f.blob
         ? Buffer.from(await (await fetch(f.url, { signal: AbortSignal.timeout(60000) })).arrayBuffer())
         : Buffer.from(await slidePng({ loc: p.location, slide: p.pack.slides[f.slide], i: f.slide, total: p.pack.slides.length }));
-      entries.push({ name: f.name, data });
+      files.push({ name: f.name, data });
     }
+    got.push({ p, i, files, size: files.reduce((t, f) => t + f.data.length, 0) });
   }
-  const base = `sunny-stories-posts-${posts[0].date}-to-${posts.at(-1).date}`;
-  entries.push({ name: `${base}.md`, data: Buffer.from(md, 'utf8') });
-  const body = zip(entries);
-  const b = await put(`muse/${base}-${Date.now().toString(36)}.zip`, body, { access: 'public', contentType: 'application/zip', addRandomSuffix: false });
-  return { url: b.url, name: `${base}.zip`, bytes: body.length, files: entries.length };
+  const groups = [];
+  for (const g of got) {
+    const last = groups.at(-1);
+    if (last && weekOf(last[0].p.date) === weekOf(g.p.date) && last.reduce((t, x) => t + x.size, 0) + g.size < MAX_ZIP) last.push(g);
+    else groups.push([g]);
+  }
+  const parts = [], stamp = Date.now().toString(36);
+  for (const [k, grp] of groups.entries()) {
+    const ps = grp.map((g) => g.p), from = ps[0].date, until = ps.at(-1).date;
+    const label = groups.length > 1 ? `${k + 1} of ${groups.length}` : '';
+    const base = `sunny-stories-${groups.length > 1 ? `pack${k + 1}-` : ''}posts-${from}-to-${until}`;
+    const md = museMarkdown(ps, { zip: true, start: grp[0].i, total: posts.length, part: label });
+    const body = zip([...grp.flatMap((g) => g.files), { name: `${base}.md`, data: Buffer.from(md, 'utf8') }]);
+    const b = await put(`muse/${base}-${stamp}.zip`, body, { access: 'public', contentType: 'application/zip', addRandomSuffix: false });
+    parts.push({ url: b.url, name: `${base}.zip`, bytes: body.length, files: grp.reduce((t, g) => t + g.files.length, 0) + 1, from, until, posts: ps.length });
+  }
+  return { parts, bytes: parts.reduce((t, x) => t + x.bytes, 0), files: parts.reduce((t, x) => t + x.files, 0) };
 }

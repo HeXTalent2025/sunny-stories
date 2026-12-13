@@ -548,7 +548,7 @@ async function loadMuse() {
   const missing = fresh.filter((p) => !d.pack.includes(p.locId));
   const reelsMissing = missing.filter((p) => p.format === 'reel');
   const today = new Date(Date.now() + 10 * 3600e3).toISOString().slice(0, 10);
-  const zipOk = d.zip && posts.length && posts.every((p) => d.zip.locIds.includes(p.locId)) && d.zip.locIds.length === posts.length;
+  const zipOk = d.zip?.parts && posts.length && posts.every((p) => d.zip.locIds.includes(p.locId)) && d.zip.locIds.length === posts.length;
   MUSE = { posts, md: d.md, until };
   const files = d.files;
   const mb = (n) => `${(n / 1e6).toFixed(1)} MB`;
@@ -557,7 +557,8 @@ async function loadMuse() {
     <div class="muted">${posts.length} post${posts.length > 1 ? 's' : ''}, ${nice(posts[0].date)} to ${nice(posts.at(-1).date)} · ${files.length} files + captions.${posts[0].date <= today ? ` <b style="color:#b4412f">Post 1 is for today.</b>` : ''}</div>
     ${missing.length ? `<div class="warn">Not in this pack yet: ${esc(missing.map((p) => `${p.location.name} (${nice(p.date)})`).join(', '))}. ${reelsMissing.length ? 'Reels that fail the place check stay out until they pass.' : ''}</div>` : ''}
     <ol>
-      <li>${zipOk ? `<a class="btn" href="${esc(d.zip.url)}" download style="display:inline-block;background:var(--ocean);color:#fff;border-radius:999px;padding:9px 16px;font-weight:700;text-decoration:none">Download pack (.zip)</a> <button class="ghost" data-ziplink>Copy link</button> <span class="muted">${mb(d.zip.bytes)}, every file in posting order + the captions file</span> <button class="ghost" data-zip>Make again</button>`
+      <li>${zipOk ? `${d.zip.parts.map((x, k) => `<div style="margin-bottom:6px"><a href="${esc(x.url)}" download style="display:inline-block;background:var(--ocean);color:#fff;border-radius:999px;padding:9px 16px;font-weight:700;text-decoration:none">Download ${d.zip.parts.length > 1 ? `pack ${k + 1}` : 'pack'} (.zip)</a> <button class="ghost" data-ziplink="${esc(x.url)}">Copy link</button> <span class="muted">${nice(x.from)}–${nice(x.until)} · ${x.posts} posts · ${mb(x.bytes)}</span></div>`).join('')}
+        <span class="muted">Each zip is under 25 MB, with its own captions file. </span><button class="ghost" data-zip>Make again</button>`
         : '<button data-zip>Make the Muse pack (.zip)</button> <span class="muted">every file in posting order + the captions file, one link (about a minute)</span>'}</li>
       <li><button class="ghost" data-save>Save all files</button> <button class="ghost" data-share>Share captions file</button> <button class="ghost" data-copymd>Copy captions</button> <span class="muted">if you'd rather send them from your phone</span></li>
       <li><button class="ghost" data-handed>Handed to Muse</button> <span class="muted">once Muse has the pack; these ${posts.length} move to With Muse</span></li>
@@ -565,7 +566,7 @@ async function loadMuse() {
   box.querySelector('[data-save]')?.addEventListener('click', (e) => saveAll(e.target, files));
   box.querySelector('[data-share]')?.addEventListener('click', shareMd);
   box.querySelector('[data-copymd]')?.addEventListener('click', async () => { await navigator.clipboard.writeText(MUSE.md); toast('Copied'); });
-  box.querySelector('[data-ziplink]')?.addEventListener('click', async () => { await navigator.clipboard.writeText(d.zip.url); toast('Link copied'); });
+  box.querySelectorAll('[data-ziplink]').forEach((b) => b.addEventListener('click', async () => { await navigator.clipboard.writeText(b.dataset.ziplink); toast('Link copied'); }));
   box.querySelector('[data-zip]')?.addEventListener('click', async (e) => {
     const b = e.target; b.disabled = true; b.textContent = 'Packing files…';
     const r = await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'museZip', until }) });

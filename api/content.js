@@ -233,8 +233,8 @@ async function weeklyMusePack(monday) {
     await new Resend(process.env.RESEND_API_KEY).emails.send({
       from: 'Sunny Stories <stories@sunnystories.co>', to,
       subject: z ? `Muse pack ready: week of ${dayLong(monday)}` : `Nothing ready for Muse yet: week of ${dayLong(monday)}`,
-      html: `<p>Next week's Sunny Stories posts${z ? `, files and captions in one zip (${ready.length} posts, ${(z.bytes / 1e6).toFixed(1)} MB):` : ':'}</p>
-        ${z ? `<p><a href="${z.url}">Download the Muse pack</a></p><ul>${ready.map(li).join('')}</ul><p>Pass it to Muse, then tap <b>Handed to Muse</b> on sunnystories.co/content.</p>` : ''}
+      html: `<p>Next week's Sunny Stories posts${z ? `, files and captions together (${ready.length} posts, ${z.parts.length} zip${z.parts.length > 1 ? 's' : ''}, each under 25 MB):` : ':'}</p>
+        ${z ? `<p>${z.parts.map((x, k) => `<a href="${x.url}">Download pack ${z.parts.length > 1 ? `${k + 1} of ${z.parts.length} ` : ''}(${x.posts} posts, ${(x.bytes / 1e6).toFixed(1)} MB)</a>`).join('<br>')}</p><ul>${ready.map(li).join('')}</ul><p>Pass it to Muse, then tap <b>Handed to Muse</b> on sunnystories.co/content.</p>` : ''}
         ${notReady.length ? `<p><b>Not in the pack yet</b> (reel still failing the place check or not made):</p><ul>${notReady.map(li).join('')}</ul><p>Fix them on sunnystories.co/content, then make the pack again there.</p>` : ''}`,
     }).catch(() => {});
   }
