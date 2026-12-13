@@ -209,8 +209,8 @@ async function loadFeed() {
       <div><strong>sunnystoriesco</strong><div class="muted"><strong>${posted.length}</strong> posts · <strong>${planned.length}</strong> planned</div>
       <div class="muted" style="font-size:.8rem">${next ? `Next up ${nice(next.date)}: ${esc(next.name)}` : 'Nothing planned yet.'}</div></div>
       <span style="flex:1"></span><button class="ghost" data-fopen>${open ? 'Hide' : 'Show'}</button></div>
-    ${open ? `<ul class="ig-feed">${planned.map(tile).join('')}${planned.length ? '<li class="ig-split">▲ planned · live now ▼</li>' : ''}${posted.map(tile).join('')}</ul>
-    <div class="muted" style="font-size:.75rem;margin-top:6px">Live posts open on Instagram. Planned posts open in Next up or With Muse. Live thumbnails come from our own files, so a post edited in Instagram may look slightly different.</div>` : ''}`;
+    ${open ? `<ul class="ig-feed">${planned.map(tile).join('')}${posted.map(tile).join('')}</ul>
+    <div class="muted" style="font-size:.75rem;margin-top:6px">One continuous grid, exactly as Instagram will show it: planned posts (ringed, with their day) sit on top in posting order, then the live posts. Live posts open on Instagram; planned ones open in Next up or With Muse. Live thumbnails come from our own files, so a post edited in Instagram may look slightly different.</div>` : ''}`;
   box.querySelector('[data-fopen]').onclick = () => { box.dataset.open = open ? '0' : ''; loadFeed(); };
   box.querySelectorAll('[data-week]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); openPost(Number(a.closest('li').dataset.loc)); }));
   // Carousel/tile thumbnails are drawn by /api/slide (behind the admin key).
