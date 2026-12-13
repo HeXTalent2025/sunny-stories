@@ -11,7 +11,8 @@ const LABEL = { carousel: 'Carousel', tile: 'Single image', reel: 'Storybook ree
 
 /** Every picture in the reel passed the place check (accuracy is non-negotiable: a failing reel never goes to Muse). */
 export const picsPass = (pack = {}) => [...(pack.storybook?.pics || []), pack.storybook?.coverPic].every((x) => x && x.pass);
-export const reelReady = (pack = {}) => Boolean(pack.reelVideo && pack.storybook?.truthApproved && pack.storybook?.coverPic && picsPass(pack));
+export const reelReady = (pack = {}) => Boolean(pack.reelVideo && pack.storybook?.truthApproved && pack.storybook?.coverPic && pack.storybook?.pics?.length
+  && picsPass(pack) && !(pack.storybook.picsAt && pack.reelVideo.made < pack.storybook.picsAt)); // and the video is made from these pictures
 /** A post can go to Muse when every file it needs exists. */
 export const postReady = (p) => (p.format === 'reel' ? reelReady(p.pack || {}) : Boolean(p.pack?.slides?.length));
 
