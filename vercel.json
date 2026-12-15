@@ -47,10 +47,6 @@
     {
       "path": "/api/content?action=cron-muse",
       "schedule": "0 23 * * 5"
-    },
-    {
-      "path": "/api/cron-weekly?christmas=1",
-      "schedule": "0 21 24 12 *"
     }
   ],
   "rewrites": [
@@ -199,10 +195,6 @@
       "destination": "/api/year.js"
     },
     {
-      "source": "/christmas",
-      "destination": "/christmas.html"
-    },
-    {
       "source": "/year",
       "destination": "/year.html"
     },
@@ -217,6 +209,13 @@
     {
       "source": "/(.*)",
       "destination": "/index.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/christmas",
+      "destination": "/",
+      "permanent": false
     }
   ]
 }

@@ -42,7 +42,7 @@ Guiding question: if this were the flagship portfolio piece of an internationall
 - legal.html        → privacy policy + terms of service (/legal)
 - gift.html         → gift reveal page (/gift?token=T&name=N) — recipient opens this
 - give.html         → gift marketing page (/give) — use cases, personas, how gifting works
-- christmas.html    → /christmas: "A Year Across Australia" ($99) sales + ad landing page; giver fills in child, note, parent's email → /api/year checkout → back with ?session → confirm → gift link, share, print
+- christmas.html    → RETIRED Dec 2026 (/christmas redirects home; new sales return 410). Was the "A Year Across Australia" ($99) sales page; giver fills in child, note, parent's email → /api/year checkout → back with ?session → confirm → gift link, share, print
 - year.html         → /year?token=T: the gift page (child, giver's note, countdown, 52 passport stamps, read button, print=1 gift card)
 - api/year.js       → POST checkout / confirm (creates sub_{token} with journey:true, plan 'year_gift', startDate = Christmas or today), GET ?token or ?route=1
 - api/_style.js     → THE illustration style (STYLE, styled(), plainPlants) shared by post reels, ad reels and illustrated stories — change it here only

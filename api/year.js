@@ -32,6 +32,8 @@ export default async function handler(req, res) {
   if (req.method === 'GET') return info(req, res);
   if (req.method !== 'POST') return res.status(405).end();
   const b = req.body || {};
+  // A Year Across Australia is no longer sold (Dec 2026 relaunch). /year and confirm stay up for anyone who already bought.
+  if (b.action === 'checkout' || b.action === 'addArt') return res.status(410).json({ error: 'A Year Across Australia is no longer available.' });
   if (b.action === 'checkout') return checkout(req, res, b);
   if (b.action === 'confirm') return confirm(req, res, b);
   if (b.action === 'addArt') return addArt(req, res, b);

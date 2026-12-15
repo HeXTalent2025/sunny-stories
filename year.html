@@ -165,7 +165,7 @@
         ? '<div class="char"><img src="' + esc(d.character) + '" alt="' + esc(d.childName) + '\'s storybook character"/><div><b>Meet storybook ' + esc(d.childName) + '</b><p>Every story has a picture on each page, with ' + esc(d.childName) + ' at that week\'s stop.</p></div></div>'
         : '<div class="char"><div style="font-size:40px">🎨</div><div><b>Drawing ' + esc(d.childName) + '\'s storybook character…</b><p>It will be here in a minute or two. Every story then has a picture on each page.</p></div></div>';
       if (!d.character) setTimeout(load, 20000);
-    } else if (n < total) {
+    } else if (false && n < total) { // the illustrations add-on is no longer sold
       $('upsell').innerHTML = '<div class="upsell"><h3>Add illustrations · $20</h3><p>A watercolour picture on every page, in the same style as our reels, with ' + esc(d.childName) + ' and the things they love at each stop' + (n ? ', from the next story on' : '') + '.</p>'
         + (d.gender ? '' : '<div class="seg"><label><input type="radio" name="ug" value="girl"/>Girl</label><label><input type="radio" name="ug" value="boy"/>Boy</label></div>')
         + '<select id="uHair"><option value="">Hair colour (optional)</option><option value="blonde">Blonde</option><option value="light-brown">Light brown</option><option value="dark-brown">Dark brown</option><option value="black">Black</option><option value="red">Red</option></select>'
