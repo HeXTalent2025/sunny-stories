@@ -137,25 +137,41 @@ async function fal(endpoint, body) {
   return Buffer.from(await (await fetch(url)).arrayBuffer());
 }
 
+// Two stages, so the place stays true: first the empty place (text only, checked against the truth sheet, redrawn
+// until it passes), then the cast painted into that picture from their approved drawings (Kontext multi: picture 1 is
+// the place, the rest are the characters). Drawing cast and place in one go let the model's habits in (coconut palms
+// on every Queensland beach).
+const WHO_SAYS = { ruby: 'Ruby (the girl in the teal shirt)', sam: 'Sam (the small boy in the khaki hat)', gran: 'Gran (the grandmother)', sunny: 'the Sunny (the yellow campervan)' };
 async function drawScene(scene, cast, truth, tries = 3, trees = '') {
   const refs = (scene.in || []).filter((w) => DRAWN.includes(w) && cast[w]?.chosen);
-  const who = refs.map((w) => ({ ruby: 'Ruby (the girl in the teal shirt)', sam: 'Sam (the small boy in the khaki hat)', gran: 'Gran (the grandmother)', sunny: 'the Sunny (the yellow campervan)' })[w]);
   const look = cast.look?.look || 'Soft watercolour with coloured-pencil texture and light pencil outlines, on textured paper.';
-  let last;
+  const place = `${truth.place}, Australia. ${String(truth.landform || '').split('. ')[0]}. Colours: ${String(truth.colours || '').slice(0, 120)}.${trees ? ` The only trees: ${trees}.` : ''}`;
+  // 1. the place on its own
+  let bg, bgCheck;
   for (let t = 0; t < tries; t++) {
-    const prompt = `${look} A wide 16:9 picture-book illustration. ${scene.picture} ${refs.length ? `The characters are exactly the ones in the reference pictures, same faces, hair, clothes and proportions: ${who.join(', ')}. Draw them small enough in the scene that the place is the star.` : ''} The place: ${trees ? `${truth.place}, Australia. ${String(truth.landform || '').split('. ')[0]}. Colours: ${String(truth.colours || '').slice(0, 120)}.` : placeAnchor(truth)}${trees ? ` The only trees anywhere in the picture: ${trees}.` : ''} No text, letters, signs, logos or badges anywhere, including on the van.${t ? ' Show only what really exists at this place.' : ''}`;
-    let bytes;
-    if (refs.length > 1) {
-      try { bytes = await fal('fal-ai/flux-pro/kontext/multi', { prompt, image_urls: refs.map((w) => cast[w].chosen), aspect_ratio: '16:9', guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2' }); await track('content', 'fal', 0.04, 1); }
-      catch (e) { if (e.status !== 404 && e.status !== 422) throw e; }
-    }
-    if (!bytes && refs.length) { bytes = await fal('fal-ai/flux-pro/kontext', { prompt, image_url: cast[refs[0]].chosen, aspect_ratio: '16:9', guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2' }); await track('content', 'fal', 0.04, 1); }
-    if (!bytes) { bytes = await fal('fal-ai/flux-pro/v1.1', { prompt, image_size: { width: 1920, height: 1088 }, num_images: 1, safety_tolerance: '2' }); await track('content', 'fal', 0.05, 1); }
-    const check = await checkImage(bytes, truth, scene.picture).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
-    last = { bytes, check };
-    if (check.pass) break;
+    const prompt = `${look} A wide 16:9 picture-book landscape with no people in it. ${scene.setting || scene.picture} ${place} Leave open space in the foreground for characters. No text, letters, signs or logos.`;
+    bg = await fal('fal-ai/flux-pro/v1.1', { prompt, image_size: { width: 1920, height: 1088 }, num_images: 1, safety_tolerance: '2' });
+    await track('content', 'fal', 0.05, 1);
+    bgCheck = await checkImage(bg, truth, scene.setting || scene.picture).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
+    if (bgCheck.pass) break;
   }
-  return last;
+  if (!refs.length) return { bytes: bg, check: bgCheck, via: 'place only' };
+  const bgUrl = (await put(`episodes/tmp/bg-${Date.now().toString(36)}.jpg`, bg, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: true })).url;
+  // 2. the cast into the place
+  const prompt = `Keep the first picture exactly as it is: the same place, trees, sea, sky, colours, paint style and composition. Into it, paint these characters from the other pictures, keeping their faces, hair, clothes and proportions exactly: ${refs.map((w) => WHO_SAYS[w]).join(', ')}. What they are doing: ${scene.picture} They are small in the scene so the place is the star. No text or logos.`;
+  let bytes, via;
+  try {
+    bytes = await fal('fal-ai/flux-pro/kontext/multi', { prompt, image_urls: [bgUrl, ...refs.map((w) => cast[w].chosen)], aspect_ratio: '16:9', guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2' });
+    via = 'kontext multi';
+  } catch (e) {
+    if (e.status !== 404 && e.status !== 422) throw e;
+    console.error('episode kontext multi unavailable', e.message);
+    bytes = await fal('fal-ai/flux-pro/kontext', { prompt: prompt.replace('from the other pictures', ''), image_url: bgUrl, aspect_ratio: '16:9', guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2' });
+    via = 'kontext (no cast refs)';
+  }
+  await track('content', 'fal', 0.04, 1);
+  const check = await checkImage(bytes, truth, scene.picture).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
+  return { bytes, check, via, background: bgCheck };
 }
 
 // ---------- cards ----------
@@ -237,9 +253,9 @@ export default async function handler(req, res) {
       const todo = ep.script.scenes.filter((s) => !only || only.includes(s.id));
       let i = 0;
       const worker = async () => { while (i < todo.length) { const s = todo[i++];
-        const { bytes, check } = await drawScene(s, cast, ep.truth, 3, b.trees);
+        const { bytes, check, via, background } = await drawScene(s, cast, ep.truth, 3, b.trees);
         const url = (await put(`episodes/${n}/scene-${s.id}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
-        images[s.id] = { url, pass: check.pass, problems: check.problems };
+        images[s.id] = { url, pass: check.pass, problems: check.problems, via, backgroundPass: background?.pass };
       } };
       await Promise.all([worker(), worker(), worker(), worker()]);
       await save({ images });
