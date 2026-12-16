@@ -9,6 +9,7 @@ import { Redis } from '@upstash/redis';
 import { adminFromBasic } from './_guard.js';
 import { getConfig, synthesize, eleven, ORIGINAL } from './_voice.js';
 import { trackEleven } from './_costs.js';
+import { put } from '@vercel/blob';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
 export const config = { maxDuration: 60 };
@@ -97,6 +98,21 @@ export default async function handler(req, res) {
       const result = { audioBase64: out.audioBase64, format: out.format, seconds: out.durationSeconds };
       await redis.set(key, result, { ex: 7 * 86400 });
       return res.json(result);
+    }
+
+    // A style sample: one or more voices reading lines in turn, joined into one MP3 kept in Blob.
+    // body: { action:'sample', name, model?, segments:[{ text, voiceId?, ownerId?, voiceName? }] } (voiceId defaults to the site voice)
+    if (req.method === 'POST' && action === 'sample') {
+      const { name, segments, model } = req.body;
+      if (!/^[a-z0-9-]{2,60}$/.test(name || '') || !Array.isArray(segments) || !segments.length || segments.length > 40) return res.status(400).json({ error: 'name and segments needed' });
+      const cfg = await getConfig(redis);
+      const ids = {};
+      for (const sg of segments) if (sg.voiceId && !ids[sg.voiceId]) ids[sg.voiceId] = await ensureInLibrary(sg.voiceId, sg.ownerId, sg.voiceName);
+      const parts = await Promise.all(segments.map((sg) => synthesize(String(sg.text).slice(0, 2500), { voiceId: sg.voiceId ? ids[sg.voiceId] : cfg.voiceId, model: model || cfg.model, format: 'mp3_44100_128' })));
+      trackEleven('admin', segments.reduce((t, sg) => t + String(sg.text).length, 0));
+      const audio = Buffer.concat(parts.map((p) => Buffer.from(p.audioBase64, 'base64')));
+      const blob = await put(`voice-samples/${name}-${Date.now().toString(36)}.mp3`, audio, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false });
+      return res.json({ url: blob.url, seconds: parts.reduce((t, p) => t + p.durationSeconds, 0), model: model || cfg.model, voice: cfg.voiceName || cfg.voiceId });
     }
 
     if (req.method === 'POST' && action === 'use') {
