@@ -294,7 +294,7 @@ export default async function handler(req, res) {
       return res.json({ images });
     }
     if (action === 'photo') { // a real photo of a scene's view (resized on the phone, location data already gone)
-      const { sceneId, data, clear } = req.body;
+      const { sceneId, data, clear, credit } = req.body; // credit: { title, author, license, source } for freely licensed photos
       if (!ep.script?.scenes.some((x) => x.id === sceneId)) return res.status(400).json({ error: 'Unknown scene' });
       const photos = ep.photos || {};
       if (clear) delete photos[sceneId];
@@ -302,7 +302,7 @@ export default async function handler(req, res) {
         const bytes = Buffer.from(String(data || '').replace(/^data:image\/jpeg;base64,/, ''), 'base64');
         if (bytes.length < 20000 || bytes.length > 4e6 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return res.status(400).json({ error: 'A JPEG photo is needed' });
         const url = (await put(`episodes/${n}/photos/${sceneId}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: true })).url;
-        photos[sceneId] = { url, at: Date.now() };
+        photos[sceneId] = { url, at: Date.now(), ...(credit ? { credit: { title: String(credit.title || '').slice(0, 200), author: String(credit.author || '').slice(0, 200), license: String(credit.license || '').slice(0, 60), source: String(credit.source || '').slice(0, 300) } } : {}) };
       }
       await save({ photos });
       return res.json({ photos });

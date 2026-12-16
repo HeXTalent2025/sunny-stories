@@ -83,7 +83,7 @@ async function load() {
         ${img ? `<p class="check ${img.pass ? 'ok' : 'no'}">${img.pass ? 'Picture checked against the place' : 'Picture check: ' + esc((img.problems || []).join('; '))}</p>` : ''}
         <div class="photo">${e.photos?.[s.id] ? `<img src="${esc(e.photos[s.id].url)}" alt="Your photo for this scene">` : ''}
           <label>${e.photos?.[s.id] ? 'Replace photo' : 'Add a real photo of this view'}<input type="file" accept="image/*" data-photo="${esc(s.id)}"></label>
-          <span class="ph-status" id="ph-${esc(s.id)}"></span></div>
+          <span class="ph-status" id="ph-${esc(s.id)}"></span>${e.photos?.[s.id]?.credit ? `<span>Photo: <a href="${esc(e.photos[s.id].credit.source)}" rel="noopener">${esc(e.photos[s.id].credit.author)}, ${esc(e.photos[s.id].credit.license)}</a></span>` : ''}</div>
         ${au ? `<audio controls preload="none" src="${esc(au.url)}"></audio>` : ''}
         <ul class="lines">${s.lines.map((l) => `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}</li>`).join('')}</ul></div></article>`; }).join('')}
     </section>`;
