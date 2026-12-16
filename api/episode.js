@@ -191,7 +191,7 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null
   if (!refs.length) return { bytes: bg, check: bgCheck, via: 'place only' };
   if (photo) { // the place stays exactly as painted from the photo; the cast is laid on top
     const plan = await staging(scene, refs);
-    const parts = await Promise.all(plan.map(async (c) => ({ who: c.who, x: c.x, png: await cutout(c.who, c.pose, cast) })));
+    const parts = await Promise.all(plan.map(async (c) => ({ who: c.who, x: c.x, stance: c.stance, png: await cutout(c.who, c.pose, cast) })));
     const bytes = await composite(bg, parts);
     return { bytes, check: bgCheck, via: 'photo, cast cut-outs', background: bgCheck };
   }
@@ -220,7 +220,23 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null
 // Painting the cast into a scene with an image model repainted the place too (palms, trees, roads, extra vans).
 // For photo scenes the place is left untouched: each character is drawn in this scene's pose from their approved
 // picture (Kontext, plain background), cut out (BiRefNet), and laid onto the painted place at its own scale.
-const HEIGHT = { gran: 0.46, ruby: 0.38, sam: 0.31, sunny: 0.40 }; // share of frame height (van: 0.40 tall)
+// Standing height as a share of the frame: Gran tallest, Ruby (8) clearly taller than Sam (6). Crouching or sitting
+// figures are drawn shorter in proportion, so a kneeling Sam never ends up taller than a standing Ruby.
+const HEIGHT = { gran: 0.46, ruby: 0.37, sam: 0.30, sunny: 0.40 };
+const STANCE = { standing: 1, walking: 1, crouching: 0.62, kneeling: 0.62, sitting: 0.6 };
+async function alphaBox(file, spawn) {
+  const run = (args) => new Promise((ok) => { const q = spawn(process.env.FFMPEG_PATH || 'ffmpeg', args); const out = []; let e = ''; q.stdout.on('data', (d) => out.push(d)); q.stderr.on('data', (d) => { e += d; }); q.on('close', () => ok({ out: Buffer.concat(out), err: e })); });
+  const info = await run(['-i', file]);
+  const m = /, (\d+)x(\d+)/.exec(info.err); if (!m) return null;
+  const W = +m[1], H = +m[2];
+  const { out } = await run(['-v', 'error', '-i', file, '-vf', 'alphaextract', '-f', 'rawvideo', '-pix_fmt', 'gray', '-']);
+  if (out.length < W * H) return null;
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (out[y * W + x] > 24) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  if (x1 < 0) return null;
+  const w = (x1 - x0 + 1) & ~1, h = (y1 - y0 + 1) & ~1;
+  return `crop=${w}:${h}:${x0}:${y0}`;
+}
 async function falImage(endpoint, body) { // endpoints that return { image } rather than { images: [] }
   const r = await fetch(`https://fal.run/${endpoint}`, { method: 'POST', headers: { Authorization: `Key ${process.env.FAL_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(120000) });
   if (!r.ok) throw new Error(`fal ${r.status}: ${(await r.text()).slice(0, 200)}`);
@@ -231,8 +247,8 @@ async function falImage(endpoint, body) { // endpoints that return { image } rat
 async function staging(scene, who) {
   const j = await claude({ max_tokens: 600, messages: [{ role: 'user', content: `A still illustration for a children's episode. Scene: ${scene.picture}
 Characters in it: ${who.map((w) => WHO_SAYS[w]).join(', ')}.
-For each character give a short pose to draw them in on their own (one action, full body, which way they face) and where they stand across the picture (x from 0 = left edge to 1 = right edge, spread out so nobody overlaps, kept between 0.15 and 0.85).
-Reply as JSON only: {"cast": [{"who": "ruby|sam|gran|sunny", "pose": "…", "x": 0.0}]}` }] });
+For each character give a short pose to draw them in on their own (one action, full body, which way they face), their stance (standing, walking, crouching, kneeling or sitting), and where they stand across the picture (x from 0 = left edge to 1 = right edge, spread out so nobody overlaps, kept between 0.15 and 0.85).
+Reply as JSON only: {"cast": [{"who": "ruby|sam|gran|sunny", "pose": "…", "stance": "standing", "x": 0.0}]}` }] });
   return (jsonOf(j).cast || []).filter((c) => who.includes(c.who));
 }
 async function cutout(who, pose, cast) {
@@ -257,11 +273,11 @@ async function composite(bg, parts) {
       const p = parts[i];
       await wf(join(dir, `c${i}.png`), p.png);
       ins.push('-i', join(dir, `c${i}.png`));
-      // the cut-out keeps the drawing's whole canvas; find the figure's own box from its alpha so the feet sit on the ground
-      const box = await new Promise((ok) => { const q = spawn(process.env.FFMPEG_PATH || 'ffmpeg', ['-i', join(dir, `c${i}.png`), '-vf', 'alphaextract,cropdetect=limit=0.08:round=2:reset=0:skip=0', '-f', 'null', '-']); let e = ''; q.stderr.on('data', (d) => { e += d; }); q.on('close', () => { const m = [...e.matchAll(/crop=(\d+):(\d+):(\d+):(\d+)/g)].pop(); ok(m ? m[0] : null); }); });
-      const h = Math.round(1080 * (HEIGHT[p.who] || 0.36)), base = 1080 * (0.95 - (p.who === 'sunny' ? 0.05 : 0.02 * (i % 2)));
+      // The cut-out keeps the drawing's whole canvas. Find the figure's own box from its alpha (every pixel read, so it
+      // can't silently fail the way cropdetect did), so each figure is scaled by its own height and its feet sit on the ground.
+      const box = await alphaBox(join(dir, `c${i}.png`), spawn);
+      const h = Math.round(1080 * (HEIGHT[p.who] || 0.36) * (p.who === 'sunny' ? 1 : STANCE[p.stance] || 1)), base = 1080 * (0.95 - (p.who === 'sunny' ? 0.05 : 0.02 * (i % 2)));
       const x = `${Math.round(1920 * Math.min(0.88, Math.max(0.12, Number(p.x) || 0.5)))}-w/2`, y = `${Math.round(base)}-h`;
-      // the figure trimmed to its own outline, plus a soft shadow at its feet
       fc += `;[${i + 1}:v]format=rgba,${box ? box + ',' : ''}scale=-2:${h}[f${i}];[f${i}]split[s${i}][g${i}]`;
       fc += `;[s${i}]colorchannelmixer=rr=0:gg=0:bb=0:aa=0.28,scale=iw:ih/9,gblur=sigma=8[sh${i}]`;
       fc += `;[b${i}][sh${i}]overlay=x='${x}':y='${Math.round(base)}-h*0.6'[t${i}];[t${i}][g${i}]overlay=x='${x}':y='${y}'[b${i + 1}]`;
@@ -307,6 +323,44 @@ Reply as JSON only: {"picks": {"<scene id>": {"photo": n or null, "why": "a few 
   return jsonOf(j).picks || {};
 }
 
+
+// ---------- voice auditions ----------
+// New candidates for a role from the ElevenLabs voice library (Australian accent, young), each reading that
+// character's own lines from this episode, mixed exactly like the episode (same dry room), so they can be compared fairly.
+const elevenApi = async (path, opts = {}) => {
+  const r = await fetch(`https://api.elevenlabs.io${path}`, { ...opts, headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  if (!r.ok) throw new Error(`ElevenLabs ${r.status}: ${(await r.text()).slice(0, 160)}`);
+  return r.json();
+};
+const AUDITION = {
+  sam: { gender: 'male', words: /\b(child|kid|boy|young|cheeky|playful|cartoon|character)\b/i },
+  ruby: { gender: 'female', words: /\b(child|kid|girl|young|curious|playful|cartoon|character)\b/i },
+};
+async function audition(role, script, current = []) {
+  const A = AUDITION[role];
+  const seen = new Map();
+  for (const q of ['', A.gender === 'male' ? 'boy' : 'girl', 'kid', 'child']) {
+    const qs = new URLSearchParams({ page_size: '40', gender: A.gender, accent: 'australian', sort: 'cloned_by_count' });
+    if (q) qs.set('search', q); else qs.set('age', 'young');
+    const j = await elevenApi(`/v1/shared-voices?${qs}`).catch(() => ({ voices: [] }));
+    for (const v of j.voices || []) if (!seen.has(v.voice_id) && !current.includes(v.voice_id)) seen.set(v.voice_id, v);
+  }
+  const score = (v) => (A.words.test(`${v.name} ${v.descriptive} ${v.use_case} ${v.description}`) ? 2 : 0) + (v.age === 'young' ? 1 : 0);
+  const picks = [...seen.values()].sort((a, b) => score(b) - score(a) || (b.cloned_by_count || 0) - (a.cloned_by_count || 0)).slice(0, 5);
+  const lines = script.scenes.flatMap((s) => s.lines.filter((l) => l.who === role)).slice(0, 4);
+  const out = [];
+  for (const v of picks) {
+    const added = await elevenApi(`/v1/voices/add/${v.public_owner_id}/${v.voice_id}`, { method: 'POST', body: JSON.stringify({ new_name: `${role} audition ${v.name}`.slice(0, 60) }) }).catch(() => ({ voice_id: v.voice_id }));
+    const voiceId = added.voice_id || v.voice_id;
+    const mix = await castMix(lines.map((l) => ({ text: l.text, voiceId, role: CAST[role].role, who: role })), 'eleven_v4', { room: true }).catch((e) => { console.error('audition', v.name, e.message); return null; });
+    if (!mix) continue;
+    trackEleven('content', lines.reduce((t, l) => t + l.text.length, 0)).catch(() => {});
+    const url = (await put(`episodes/auditions/${role}-${v.voice_id}.mp3`, mix.mp3, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false, allowOverwrite: true })).url;
+    out.push({ voiceId, name: v.name, about: [v.descriptive, v.use_case].filter(Boolean).join(', ').replace(/_/g, ' '), url });
+  }
+  return out;
+}
+
 // ---------- cards ----------
 const C = { deep: '#306ca4', ocean: '#38a2c2', bright: '#40dbe1', ink: '#1a2e3a', paper: '#f5fbfd' };
 function card(w, hgt, top, big, small, foot = '') {
@@ -323,7 +377,7 @@ export default async function handler(req, res) {
   const ep = (await redis.get(KEY(n))) || { n };
   // Steps can run side by side (audio and pictures), so each save merges only its own fields into the latest copy.
   const save = async (patch) => { Object.assign(ep, patch); const now = (await redis.get(KEY(n))) || { n }; await redis.set(KEY(n), { ...now, ...patch, updatedAt: Date.now() }); };
-  if (req.method === 'GET') return res.json(ep);
+  if (req.method === 'GET') return res.json({ ...ep, voices: (await redis.get('season_voices')) || {}, auditions: (await redis.get('season_auditions')) || {} });
   const { action, only } = req.body || {};
   try {
     const b = await brief(n);
@@ -428,6 +482,24 @@ export default async function handler(req, res) {
       }
       await save({ photos });
       return res.json({ looked: cands.length, chosen });
+    }
+    if (action === 'audition') { // new voice candidates for Sam or Ruby
+      const { role } = req.body;
+      if (!AUDITION[role] || !ep.script) return res.status(400).json({ error: 'role sam or ruby, and a script' });
+      const v = await voices();
+      const tried = ((await redis.get('season_auditions')) || {})[role] || [];
+      const list = await audition(role, ep.script, [v[role], ...tried.map((t) => t.voiceId)]);
+      const all = (await redis.get('season_auditions')) || {};
+      all[role] = list;
+      await redis.set('season_auditions', all);
+      return res.json({ [role]: list });
+    }
+    if (action === 'useVoice') { // make an auditioned voice the character's voice for the season
+      const { role, voiceId } = req.body;
+      if (!CAST[role] || !/^[A-Za-z0-9]{10,40}$/.test(voiceId || '')) return res.status(400).json({ error: 'role and voiceId needed' });
+      const v = await voices();
+      await redis.set('season_voices', { ...v, [role]: voiceId });
+      return res.json({ ok: true });
     }
     if (action === 'setAudio') { // put back scene audio already made (Blob URLs only), e.g. after a lost save
       const a = req.body.audio;
