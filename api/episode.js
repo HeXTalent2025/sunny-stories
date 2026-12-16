@@ -254,6 +254,7 @@ Reply as JSON only: {"cast": [{"who": "ruby|sam|gran|sunny", "pose": "…", "sta
 }
 // Each pose is checked before it goes in: one figure only (no second Ruby, no extra children), whole body with both
 // arms and legs, nothing added (no tables, benches, people in the van), and still the same character.
+const kindOf = (b) => b.slice(0, 4).toString('hex') === '89504e47' ? 'image/png' : b.slice(8, 12).toString() === 'WEBP' ? 'image/webp' : 'image/jpeg';
 async function checkCutout(png, who, ref) {
   const refBytes = Buffer.from(await (await fetch(ref)).arrayBuffer());
   const j = await claude({ max_tokens: 400, messages: [{ role: 'user', content: [
