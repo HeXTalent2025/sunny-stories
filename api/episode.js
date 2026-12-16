@@ -488,7 +488,7 @@ export default async function handler(req, res) {
         const out = await castMix(lines, 'eleven_v4', { room: true });
         trackEleven('content', lines.reduce((t, l) => t + l.text.length, 0)).catch(() => {});
         const url = (await put(`episodes/${n}/audio-${s.id}-${Date.now().toString(36)}.mp3`, out.mp3, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false })).url;
-        audio.scenes[s.id] = { url, seconds: out.seconds, master: out.master, report: out.report };
+        audio.scenes[s.id] = { url, seconds: out.seconds, master: out.master, report: out.report, timings: out.timings };
         await save({ audio });
       }
       if (!audio.bed) {
@@ -539,6 +539,16 @@ export default async function handler(req, res) {
       images[sceneId] = { ...(images[sceneId] || {}), marks: { ...(images[sceneId]?.marks || {}), [what]: j } };
       await save({ images });
       return res.json(j);
+    }
+    if (action === 'look') { // a second pair of eyes on a rendered frame (admin checks of puppet renders)
+      const { url, question } = req.body;
+      if (!/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url || '') || !question) return res.status(400).json({ error: 'Blob url and question needed' });
+      const bytes = Buffer.from(await (await fetch(url)).arrayBuffer());
+      const j = await claude({ max_tokens: 700, messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: kindOf(bytes), data: bytes.toString('base64') } },
+        { type: 'text', text: question },
+      ] }] });
+      return res.json({ answer: j });
     }
     if (action === 'photo') { // a real photo of a scene's view (resized on the phone, location data already gone)
       const { sceneId, data, clear, credit } = req.body; // credit: { title, author, license, source } for freely licensed photos

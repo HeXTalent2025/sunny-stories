@@ -107,6 +107,9 @@ export async function mixClips(raw, lines, opts = {}) {
       return out;
     }));
     const after = await Promise.all(levelled.map(measure));
+    // where each line sits in the final mix (speech only, pauses excluded), for lip sync
+    const lens = await Promise.all(trimmed.map(async (f) => Number((/Duration: (\d+):(\d+):([\d.]+)/.exec(await run(['-i', f, '-f', 'null', '-']).catch((e) => e.message)) || []).slice(1).reduce((t, v, i) => t + Number(v) * [3600, 60, 1][i], 0))));
+    let at = 0.25; const timings = lines.map((l, i) => { const pause = l.pause ?? (lines[i + 1] && lines[i + 1].role !== l.role ? 0.42 : 0.3); const t = { who: l.who || l.role, start: +at.toFixed(3), end: +(at + lens[i]).toFixed(3) }; at += lens[i] + pause; return t; });
     // join, then master the whole: gain to target, gentle limiter for true peak
     const joined = join(dir, 'joined.wav');
     const inputs = levelled.flatMap((f) => ['-i', f]);
@@ -118,7 +121,7 @@ export async function mixClips(raw, lines, opts = {}) {
     const master = await measure(final);
     const mp3 = await readFile(final);
     const seconds = Number((/Duration: (\d+):(\d+):([\d.]+)/.exec(await run(['-i', final, '-f', 'null', '-']).catch((e) => e.message)) || []).slice(1).reduce((t, v, i) => t + Number(v) * [3600, 60, 1][i], 0).toFixed(1));
-    return { mp3, seconds, master, report: lines.map((l, i) => ({ who: l.who || l.role, before: before[i].I, after: after[i].I })) };
+    return { mp3, seconds, master, timings, report: lines.map((l, i) => ({ who: l.who || l.role, before: before[i].I, after: after[i].I })) };
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
