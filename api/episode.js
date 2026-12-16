@@ -50,7 +50,18 @@ async function claude(body) {
   await trackClaude('content', MODEL, j.usage).catch(() => {});
   return j;
 }
-const jsonOf = (j) => { const t = j.content.filter((b) => b.type === 'text').map((b) => b.text).join(''); return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); };
+// The first complete JSON object in the reply (the model sometimes adds a note after it).
+const jsonOf = (j) => {
+  const t = j.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+  const start = t.indexOf('{');
+  let depth = 0, str = false, esc = false;
+  for (let i = start; i < t.length; i++) {
+    const c = t[i];
+    if (str) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') str = false; continue; }
+    if (c === '"') str = true; else if (c === '{') depth++; else if (c === '}' && --depth === 0) return JSON.parse(t.slice(start, i + 1));
+  }
+  throw new Error('No JSON in the reply');
+};
 
 // ---------- script ----------
 async function writeScript(b, truth) {
