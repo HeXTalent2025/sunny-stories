@@ -514,6 +514,18 @@ export default async function handler(req, res) {
       await save({ images });
       return res.json({ images });
     }
+    if (action === 'backgrounds') { // the place alone (painted from its photo), for the puppet renderer
+      if (!ep.script || !ep.truth) return res.status(409).json({ error: 'Script and truth sheet first' });
+      const images = ep.images || {};
+      const todo = ep.script.scenes.filter((s) => !only || only.includes(s.id));
+      await Promise.all(todo.map(async (s) => {
+        const { bytes, check } = await drawScene({ ...s, in: [] }, {}, ep.truth, 3, b.trees, ep.photos?.[s.id]?.url);
+        const bg = (await put(`episodes/${n}/bg-${s.id}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
+        images[s.id] = { ...(images[s.id] || {}), bg, bgPass: check?.pass, bgProblems: check?.problems };
+      }));
+      await save({ images });
+      return res.json({ images });
+    }
     if (action === 'photo') { // a real photo of a scene's view (resized on the phone, location data already gone)
       const { sceneId, data, clear, credit } = req.body; // credit: { title, author, license, source } for freely licensed photos
       if (!ep.script?.scenes.some((x) => x.id === sceneId)) return res.status(400).json({ error: 'Unknown scene' });
