@@ -108,7 +108,9 @@ const clip = (s, n) => String(s || '').split(/(?<=[.;])\s/)[0].slice(0, n);
 const flora = (v) => {
   const t = String(v || '').toLowerCase(), bits = [];
   if (/eucalypt|gum|stringybark|ironbark|bloodwood|mallee/.test(t)) bits.push('Australian eucalyptus gum trees with long drooping grey-green leaves and pale smooth or patchy bark');
-  if (/rainforest|palm|piccabeen|fern/.test(t)) bits.push('lush subtropical Australian rainforest with tall tree ferns, palms, vines and mossy rocks');
+  // "palm" alone (a beach foreshore, "screw palms") is not rainforest: it drew coconut palms on Mooloolaba
+  if (/rainforest|piccabeen|tree fern/.test(t)) bits.push('lush subtropical Australian rainforest with tall tree ferns, palms, vines and mossy rocks');
+  if (/norfolk island pine/.test(t)) bits.push('tall, dark, tiered Norfolk Island pines');
   if (/pandanus/.test(t)) bits.push('pandanus trees with spiky leaves on stilt roots');
   if (/banksia|heath/.test(t)) bits.push('low Australian coastal heath with banksia flowers');
   if (/spinifex|desert/.test(t)) bits.push('spinifex grass clumps on red earth');

@@ -143,7 +143,7 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '') {
   const look = cast.look?.look || 'Soft watercolour with coloured-pencil texture and light pencil outlines, on textured paper.';
   let last;
   for (let t = 0; t < tries; t++) {
-    const prompt = `${look} A wide 16:9 picture-book illustration. ${scene.picture} ${refs.length ? `The characters are exactly the ones in the reference pictures, same faces, hair, clothes and proportions: ${who.join(', ')}. Draw them small enough in the scene that the place is the star.` : ''} The place: ${placeAnchor(truth)}${trees ? ` The only trees anywhere in the picture: ${trees}.` : ''} No text, letters, signs, logos or badges anywhere, including on the van.${t ? ' Show only what really exists at this place.' : ''}`;
+    const prompt = `${look} A wide 16:9 picture-book illustration. ${scene.picture} ${refs.length ? `The characters are exactly the ones in the reference pictures, same faces, hair, clothes and proportions: ${who.join(', ')}. Draw them small enough in the scene that the place is the star.` : ''} The place: ${trees ? `${truth.place}, Australia. ${String(truth.landform || '').split('. ')[0]}. Colours: ${String(truth.colours || '').slice(0, 120)}.` : placeAnchor(truth)}${trees ? ` The only trees anywhere in the picture: ${trees}.` : ''} No text, letters, signs, logos or badges anywhere, including on the van.${t ? ' Show only what really exists at this place.' : ''}`;
     let bytes;
     if (refs.length > 1) {
       try { bytes = await fal('fal-ai/flux-pro/kontext/multi', { prompt, image_urls: refs.map((w) => cast[w].chosen), aspect_ratio: '16:9', guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2' }); await track('content', 'fal', 0.04, 1); }
