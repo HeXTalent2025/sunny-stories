@@ -198,6 +198,25 @@ REEF = {  # every line below is on the GBRMPA reef facts page
   'sources': [('the Great Barrier Reef Marine Park Authority', 'https://www2.gbrmpa.gov.au/learn/reef-facts')],
 }
 
+MOOLOOLABA = {  # every line below is on one of the Sunshine Coast Council heritage pages listed in sources
+  'young': {
+    'facts': ["Mooloolaba sits where the Mooloolah River meets the sea.",
+              "Its name may come from 'mulu', a word for snapper fish, or 'mullu', which means red-bellied black snake.",
+              "Lots of little shellfish called pipis, or eugarie, live in the sand around The Spit."],
+    'dyk': "Before it was called Mooloolaba, this place was called Mooloolah Heads.",
+    'talk': "If you named a beach after an animal that lives there, which animal would you choose?"},
+  'older': {
+    'facts': ["In 1861 Lieutenant Heath surveyed the mouth of the Mooloolah River and its harbour.",
+              "From 1870 to 1884 Mooloolah Heads was the way into the Maroochy district: a port sheltered by the headland at Point Cartwright.",
+              "The name Mooloolaba was adopted when the first blocks of land were sold here, on 1 January 1921."],
+    'dyk': "The Spit formed across the river mouth on a bar of sandstone, later covered by 'coffee rock': squashed plant matter and sand.",
+    'talk': "Why would a rocky headland like Point Cartwright make a river mouth a safer place for boats?"},
+  'country': "Mooloolaba is Kabi Kabi Country. The Murulla people of Jhdungah Country, within the Kabi Kabi Nation, are saltwater people: shellfish eaters, canoe makers and people of the fishing nets. The Kabi Kabi had a permanent camp at Point Cartwright, and large shell middens have been found at The Spit.",
+  'sources': [('Sunshine Coast Council: Mooloolaba town history', 'https://heritage.sunshinecoast.qld.gov.au/museums-and-places/town-histories/mooloolaba'),
+              ('Mooloolaba Spit Heritage Trail: natural history', 'https://heritage.sunshinecoast.qld.gov.au/museums-and-places/walks/mooloolaba-spit-heritage-trail/natural-history'),
+              ('Mooloolaba Spit Heritage Trail: Jhdungah Country', 'https://heritage.sunshinecoast.qld.gov.au/museums-and-places/walks/mooloolaba-spit-heritage-trail/jhdungah-country')],
+}
+
 def layer(L, s):
     def band(k, label, hidden):
         b = L[k]
@@ -222,7 +241,7 @@ def layer(L, s):
   <p class="src">Facts checked against {src}.</p>
 </section>'''
 
-PLACES = {'great-barrier-reef': REEF}
+PLACES = {'great-barrier-reef': REEF, 'mooloolaba': MOOLOOLABA}
 
 # ---------- HOME ----------
 def home():

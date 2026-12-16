@@ -62,7 +62,7 @@ async function speak(text, voiceId, model, role) {
  * lines: [{ text, voiceId, role: 'narrator'|'elder'|'child'|'teen', who, pause? }]  pause = seconds after the line
  * returns { mp3: Buffer, seconds, report: [{ who, before, after }], master: { I, TP } }
  */
-export async function castMix(lines, model) {
+export async function castMix(lines, model, opts = {}) {
   // ElevenLabs caps concurrent requests by plan: four at a time, with a retry when it says slow down
   const raw = new Array(lines.length);
   let next = 0;
@@ -76,18 +76,22 @@ export async function castMix(lines, model) {
     }
   };
   await Promise.all([worker(), worker(), worker(), worker()]);
-  return mixClips(raw, lines);
+  return mixClips(raw, lines, opts);
 }
 
 /** The mixing half of castMix, on clips already made (MP3 buffers), one per line. */
-export async function mixClips(raw, lines) {
+// opts.room: put every voice in the same small room. Library voices were recorded in different places (one sounded
+// further away than the others); a shared tone shape (rumble and fizz cut) and the same faint early reflections on every
+// line make them sound like one recording session.
+const ROOM = 'highpass=f=80,lowpass=f=13500,equalizer=f=3000:t=q:w=1.2:g=-1.5,aecho=0.85:0.5:14|27:0.07|0.04';
+export async function mixClips(raw, lines, opts = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'cast-'));
   try {
     const files = await Promise.all(raw.map(async (b, i) => { const f = join(dir, `r${i}.mp3`); await writeFile(f, b); return f; }));
     // trim silence first, then measure the trimmed line so the gain is right for the speech itself
     const trimmed = await Promise.all(files.map(async (f, i) => {
       const out = join(dir, `t${i}.wav`);
-      await run(['-y', '-i', f, '-af', 'silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.08,areverse,aresample=44100,aformat=channel_layouts=mono', out]);
+      await run(['-y', '-i', f, '-af', 'silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.08,areverse,aresample=44100,aformat=channel_layouts=mono' + (opts.room ? ',' + ROOM : ''), out]);
       return out;
     }));
     const before = await Promise.all(trimmed.map(measure));

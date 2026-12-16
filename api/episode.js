@@ -1,0 +1,250 @@
+// Season 1 episodes (admin): one place, one story with the cast, made in steps so each can be checked before the next.
+//   GET  ?n=1                         → the episode as it stands (Redis episode_{n})
+//   POST { action:'truth', n }        → research the real place (Place Truth Sheet, same as the reels)
+//   POST { action:'script', n }       → Claude writes the episode: scenes, who is in each, every spoken line
+//   POST { action:'audio', n, only? } → each scene voiced by the cast (api/_cast.js, shared room), plus a sound bed
+//   POST { action:'images', n, only? }→ each scene drawn from the approved cast pictures (season_cast) in the cast's look,
+//                                       checked against the truth sheet, redrawn once if it fails
+//   POST { action:'cards', n }        → title and end cards (16:9 and 9:16)
+//   POST { action:'uploadToken', n }  → a short-lived Blob upload token, so a renderer elsewhere can put the video back
+//   POST { action:'saveVideo', n, kind:'main'|'short', url, seconds }
+// The video itself is rendered outside Vercel's 5-minute limit by scripts/render-episode.mjs (ffmpeg).
+import { Redis } from '@upstash/redis';
+import { put } from '@vercel/blob';
+import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client';
+import { readFile } from 'node:fs/promises';
+import { adminFromBasic } from './_guard.js';
+import { castMix } from './_cast.js';
+import { researchPlace, placeAnchor, checkImage } from './_truth.js';
+import { ambience, renderPng, el } from './_reel.js';
+import { track, trackClaude, trackEleven } from './_costs.js';
+import ffmpegStatic from 'ffmpeg-static';
+if (ffmpegStatic) process.env.FFMPEG_PATH = ffmpegStatic;
+
+const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
+export const config = { maxDuration: 300 };
+
+const MODEL = 'claude-sonnet-4-6';
+const KEY = (n) => `episode_${n}`;
+const brief = async (n) => JSON.parse(await readFile(new URL(`../content/episodes/${String(n).padStart(2, '0')}-${(await slugFor(n))}.json`, import.meta.url), 'utf8'));
+const SLUGS = { 1: 'mooloolaba' };
+const slugFor = async (n) => SLUGS[n] || (() => { throw new Error(`No brief for episode ${n}`); })();
+
+// The cast as the show knows them. Voices are found by name in the ElevenLabs library (added when they were cast).
+export const CAST = {
+  narrator: { name: 'Narrator', voice: 'wally', role: 'narrator' },
+  gran: { name: 'Gran', voice: 'julieanne', role: 'elder', about: 'about 70, warm, adventurous, a little cheeky; she has a paper map and stories for everywhere' },
+  ruby: { name: 'Ruby', voice: 'ruby roo', role: 'teen', about: '8, curious and thoughtful, the one who asks why; writes things down in her green notebook' },
+  sam: { name: 'Sam', voice: 'tilly', role: 'child', about: '6, animal-mad and brave, big gap-toothed grin, binoculars round his neck; says what he sees, often funny' },
+};
+const DRAWN = ['ruby', 'sam', 'gran', 'sunny'];
+
+async function claude(body) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+    body: JSON.stringify({ model: MODEL, ...body }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(`Claude ${r.status}: ${JSON.stringify(j).slice(0, 200)}`);
+  await trackClaude('content', MODEL, j.usage).catch(() => {});
+  return j;
+}
+const jsonOf = (j) => { const t = j.content.filter((b) => b.type === 'text').map((b) => b.text).join(''); return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1)); };
+
+// ---------- script ----------
+async function writeScript(b, truth) {
+  const ask = `You write Sunny Stories, an illustrated audio series for Australian children aged 5 to 11 and their families. Each episode visits one real Australian place. Children learn something true about the place inside a warm story; families watch on YouTube, often together.
+
+THIS EPISODE: Episode ${b.n}, ${b.place} (${b.area}).
+${b.premise}
+
+THE CAST
+- Narrator: warm, lyrical, unhurried; sets scenes in a few vivid words, never lectures.
+${['gran', 'ruby', 'sam'].map((k) => `- ${CAST[k].name}: ${CAST[k].about}`).join('\n')}
+- The Sunny: Gran's old butter-yellow campervan with a sun painted on the side door. It does not talk.
+
+TRUE THINGS TO USE (use at least four, worded simply, said by a character or the narrator as part of the story, never as a list). Use ONLY these for facts about the place; do not add any other dates, numbers, names or claims:
+${b.facts.map((f) => `- ${f}`).join('\n')}
+
+FIRST PEOPLES (Gran says this, plainly and respectfully, in her own words but without adding anything; no invented Aboriginal words, stories, ceremonies or meanings):
+${b.country.map((f) => `- ${f}`).join('\n')}
+
+WHAT THE PLACE LOOKS LIKE (for scene settings and the narrator's descriptions; nothing outside this):
+${['landform', 'water', 'vegetation', 'wildlife', 'colours', 'setting'].map((k) => `${k}: ${truth?.[k] || 'see facts'}`).join('\n')}
+
+THE ENDING: the children get the first stamp in their passport (a paper passport for the trip), climb into the Sunny and set off. ${b.next}
+
+RULES
+- 680 to 800 spoken words in total (about 5 minutes). Short lines. Kids sound like real kids, not adults.
+- 8 to 10 scenes, each one picture. Every scene has 4 to 12 lines.
+- Warm, funny in places, a little wonder. Never preachy, never bedtime framing, no brand or product talk, no prices.
+- Australian English and Australian everyday words.
+- Nothing unsafe as fun (no climbing rocks, no swimming outside the flags, no taking shellfish).
+- Each scene's "picture" describes ONE still illustration in plain words: where we are (from the place description), who is in it (only cast members listed in "in"), what they are doing, time of day and light. No text, signs or logos. No other people up close.
+
+Reply with JSON only:
+{"title": "episode title, a few words", "logline": "one sentence for YouTube", "scenes": [{"id": "s1", "title": "short", "in": ["ruby","sam","gran","sunny"], "picture": "…", "lines": [{"who": "narrator|gran|ruby|sam", "text": "…"}]}], "short": ["scene ids, 1 or 2 consecutive scenes that make a strong standalone 40 to 55 second YouTube Short"], "factsUsed": ["each true thing used, copied exactly from the list"]}`;
+  const j = await claude({ max_tokens: 8000, messages: [{ role: 'user', content: ask }] });
+  return jsonOf(j);
+}
+
+/** Second read: every claim about the place must be one of the given facts. Returns problems (empty = clean). */
+async function checkScript(script, b) {
+  const words = script.scenes.flatMap((s) => s.lines.map((l) => `${l.who}: ${l.text}`)).join('\n');
+  const j = await claude({ max_tokens: 1500, messages: [{ role: 'user', content: `Fact-check a children's episode script. The ONLY allowed facts about the place and its people are:\n${[...b.facts, ...b.country].map((f) => `- ${f}`).join('\n')}\n\nSCRIPT:\n${words}\n\nList every line that states something factual about the place, its history, its name, its animals or its First Peoples that is NOT supported by the allowed facts (made-up dates, numbers, word meanings, stories, species). Ordinary story events and feelings are fine. Also list anything unsafe shown as fun. Reply as JSON only: {"problems": [{"line": "…", "why": "…"}]}` }] });
+  return jsonOf(j).problems || [];
+}
+
+// ---------- voices ----------
+async function voices() {
+  const saved = await redis.get('season_voices');
+  if (saved?.narrator) return saved;
+  const r = await fetch('https://api.elevenlabs.io/v1/voices', { headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY } });
+  const list = (await r.json()).voices || [];
+  const out = {};
+  for (const [k, c] of Object.entries(CAST)) {
+    const v = list.find((x) => x.name.toLowerCase().startsWith(c.voice)) || list.find((x) => x.name.toLowerCase().includes(c.voice));
+    if (!v) throw new Error(`Voice for ${c.name} ("${c.voice}") is not in the ElevenLabs library`);
+    out[k] = v.voice_id;
+  }
+  await redis.set('season_voices', out);
+  return out;
+}
+
+// ---------- pictures ----------
+async function fal(endpoint, body) {
+  let r;
+  for (let a = 0; ; a++) {
+    r = await fetch(`https://fal.run/${endpoint}`, { method: 'POST', headers: { Authorization: `Key ${process.env.FAL_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(150000) });
+    if (r.status !== 429 || a >= 6) break;
+    await new Promise((ok) => setTimeout(ok, 5000 + Math.random() * 5000));
+  }
+  if (!r.ok) throw Object.assign(new Error(`fal ${r.status}: ${(await r.text()).slice(0, 200)}`), { status: r.status });
+  const url = (await r.json()).images?.[0]?.url;
+  if (!url) throw new Error('fal returned no image');
+  return Buffer.from(await (await fetch(url)).arrayBuffer());
+}
+
+async function drawScene(scene, cast, truth, tries = 2) {
+  const refs = (scene.in || []).filter((w) => DRAWN.includes(w) && cast[w]?.chosen);
+  const who = refs.map((w) => ({ ruby: 'Ruby (the girl in the teal shirt)', sam: 'Sam (the small boy in the khaki hat)', gran: 'Gran (the grandmother)', sunny: 'the Sunny (the yellow campervan)' })[w]);
+  const look = cast.look?.look || 'Soft watercolour with coloured-pencil texture and light pencil outlines, on textured paper.';
+  let last;
+  for (let t = 0; t < tries; t++) {
+    const prompt = `${look} A wide 16:9 picture-book illustration. ${scene.picture} ${refs.length ? `The characters are exactly the ones in the reference pictures, same faces, hair, clothes and proportions: ${who.join(', ')}. Draw them small enough in the scene that the place is the star.` : ''} The place: ${placeAnchor(truth)} No text, letters, signs or logos.${t ? ' Show only what really exists at this place.' : ''}`;
+    let bytes;
+    if (refs.length > 1) {
+      try { bytes = await fal('fal-ai/flux-pro/kontext/multi', { prompt, image_urls: refs.map((w) => cast[w].chosen), aspect_ratio: '16:9', guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2' }); await track('content', 'fal', 0.04, 1); }
+      catch (e) { if (e.status !== 404 && e.status !== 422) throw e; }
+    }
+    if (!bytes && refs.length) { bytes = await fal('fal-ai/flux-pro/kontext', { prompt, image_url: cast[refs[0]].chosen, aspect_ratio: '16:9', guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2' }); await track('content', 'fal', 0.04, 1); }
+    if (!bytes) { bytes = await fal('fal-ai/flux-pro/v1.1', { prompt, image_size: { width: 1920, height: 1088 }, num_images: 1, safety_tolerance: '2' }); await track('content', 'fal', 0.05, 1); }
+    const check = await checkImage(bytes, truth, scene.picture).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
+    last = { bytes, check };
+    if (check.pass) break;
+  }
+  return last;
+}
+
+// ---------- cards ----------
+const C = { deep: '#306ca4', ocean: '#38a2c2', bright: '#40dbe1', ink: '#1a2e3a', paper: '#f5fbfd' };
+function card(w, hgt, top, big, small) {
+  return renderPng(el('div', { width: w, height: hgt, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: `linear-gradient(160deg, #1a4a78 0%, ${C.deep} 55%, ${C.ocean} 100%)`, color: '#fff', padding: 90, boxSizing: 'border-box', textAlign: 'center' },
+    el('div', { fontFamily: 'Jakarta', fontSize: w > hgt ? 34 : 44, color: C.bright, letterSpacing: 1 }, top),
+    el('div', { fontFamily: 'Fraunces', fontSize: w > hgt ? 110 : 120, lineHeight: 1.05, marginTop: 30, maxWidth: w * 0.8, justifyContent: 'center' }, big),
+    el('div', { fontFamily: 'Jakarta', fontSize: w > hgt ? 36 : 46, marginTop: 40, color: 'rgba(255,255,255,0.88)' }, small)), w, hgt);
+}
+
+export default async function handler(req, res) {
+  if (!adminFromBasic(req)) return res.status(401).json({ error: 'Sign in' });
+  const n = Number(req.query.n || req.body?.n || 1);
+  const ep = (await redis.get(KEY(n))) || { n };
+  const save = async (patch) => { Object.assign(ep, patch, { updatedAt: Date.now() }); await redis.set(KEY(n), ep); };
+  if (req.method === 'GET') return res.json(ep);
+  const { action, only } = req.body || {};
+  try {
+    const b = await brief(n);
+    if (action === 'truth') {
+      const truth = await researchPlace({ name: b.place, area: b.area, state: b.state, desc: b.premise });
+      await save({ truth });
+      return res.json({ truth });
+    }
+    if (action === 'script') {
+      if (!ep.truth) return res.status(409).json({ error: 'Research the place first' });
+      let script = await writeScript(b, ep.truth);
+      let problems = await checkScript(script, b);
+      if (problems.length) { // one rewrite with the problems named
+        b.premise += `\nA first draft had these problems; avoid them: ${problems.map((p) => p.why).join('; ')}`;
+        script = await writeScript(b, ep.truth);
+        problems = await checkScript(script, b);
+      }
+      const words = script.scenes.reduce((t, s) => t + s.lines.reduce((u, l) => u + l.text.split(/\s+/).length, 0), 0);
+      await save({ script, scriptCheck: { problems, words, at: Date.now() }, audio: null, images: null });
+      return res.json({ script, problems, words });
+    }
+    if (action === 'audio') {
+      if (!ep.script) return res.status(409).json({ error: 'Write the script first' });
+      const v = await voices();
+      const audio = ep.audio || { scenes: {} };
+      const todo = ep.script.scenes.filter((s) => !only || only.includes(s.id));
+      for (const s of todo) {
+        const lines = s.lines.map((l) => ({ text: l.text, voiceId: v[l.who] || v.narrator, role: CAST[l.who]?.role || 'narrator', who: l.who }));
+        const out = await castMix(lines, 'eleven_v4', { room: true });
+        trackEleven('content', lines.reduce((t, l) => t + l.text.length, 0)).catch(() => {});
+        const url = (await put(`episodes/${n}/audio-${s.id}-${Date.now().toString(36)}.mp3`, out.mp3, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false })).url;
+        audio.scenes[s.id] = { url, seconds: out.seconds, master: out.master, report: out.report };
+        await save({ audio });
+      }
+      if (!audio.bed) {
+        const bed = await ambience(`${b.place}: small waves on a sandy beach at a river mouth, a few seagulls far off, light sea breeze`, 22).catch(() => null);
+        if (bed) audio.bed = (await put(`episodes/${n}/bed.mp3`, bed, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false, allowOverwrite: true })).url;
+      }
+      await save({ audio });
+      return res.json({ audio });
+    }
+    if (action === 'images') {
+      if (!ep.script || !ep.truth) return res.status(409).json({ error: 'Script and truth sheet first' });
+      const cast = (await redis.get('season_cast')) || {};
+      if (!DRAWN.every((w) => cast[w]?.chosen)) return res.status(409).json({ error: 'Approve the cast first' });
+      const images = ep.images || {};
+      const todo = ep.script.scenes.filter((s) => !only || only.includes(s.id));
+      let i = 0;
+      const worker = async () => { while (i < todo.length) { const s = todo[i++];
+        const { bytes, check } = await drawScene(s, cast, ep.truth);
+        const url = (await put(`episodes/${n}/scene-${s.id}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
+        images[s.id] = { url, pass: check.pass, problems: check.problems };
+      } };
+      await Promise.all([worker(), worker(), worker(), worker()]);
+      await save({ images });
+      return res.json({ images });
+    }
+    if (action === 'cards') {
+      const t = ep.script?.title || b.place;
+      const top = `Season 1  ·  Episode ${n}`;
+      const [title, end, endShort] = await Promise.all([
+        card(1920, 1080, top, t, b.place),
+        card(1920, 1080, 'Sunny Stories', 'A new place every Monday', 'Learn the place at sunnystories.co'),
+        card(1080, 1920, 'Sunny Stories', 'A new place every Monday', 'sunnystories.co'),
+      ]);
+      const keep = (name, bytes) => put(`episodes/${n}/${name}.png`, bytes, { access: 'public', contentType: 'image/png', addRandomSuffix: false, allowOverwrite: true }).then((x) => x.url);
+      const cards = { title: await keep('title', title), end: await keep('end', end), endShort: await keep('end-short', endShort) };
+      await save({ cards });
+      return res.json({ cards });
+    }
+    if (action === 'uploadToken') {
+      const token = await generateClientTokenFromReadWriteToken({ token: process.env.BLOB_READ_WRITE_TOKEN, pathname: `episodes/${n}/${String(req.body.name || 'episode.mp4').replace(/[^a-z0-9.-]/gi, '')}`, allowOverwrite: true, validUntil: Date.now() + 3600e3 });
+      return res.json({ token });
+    }
+    if (action === 'saveVideo') {
+      const { kind, url, seconds } = req.body;
+      if (!['main', 'short'].includes(kind) || !/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url || '')) return res.status(400).json({ error: 'kind and a Blob url needed' });
+      await save({ video: { ...(ep.video || {}), [kind]: { url, seconds, at: Date.now() } } });
+      return res.json({ ok: true });
+    }
+    return res.status(400).json({ error: 'Unknown action' });
+  } catch (e) {
+    console.error('episode', action, e);
+    return res.status(500).json({ error: e.message });
+  }
+}

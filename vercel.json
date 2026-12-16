@@ -38,6 +38,11 @@
     },
     "api/characters.js": {
       "maxDuration": 300
+    },
+    "api/episode.js": {
+      "maxDuration": 300,
+      "memory": 2048,
+      "includeFiles": "{node_modules/ffmpeg-static/ffmpeg,content/fonts/**,content/episodes/**}"
     }
   },
   "crons": [
@@ -254,6 +259,10 @@
     {
       "source": "/api/characters",
       "destination": "/api/characters.js"
+    },
+    {
+      "source": "/api/episode",
+      "destination": "/api/episode.js"
     },
     {
       "source": "/cast",
