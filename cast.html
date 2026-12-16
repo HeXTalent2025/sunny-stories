@@ -33,6 +33,22 @@
   .signin { display: flex; gap: 10px; flex-wrap: wrap; }
   .signin input { min-height: 48px; border-radius: 999px; border: 2px solid var(--line); padding: 0 18px; font: inherit; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .sets { display: grid; gap: 22px; }
+  .sets-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px; }
+  .set { background: #fff; border-radius: 24px; padding: 18px; display: grid; gap: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+  .set.on { box-shadow: inset 0 0 0 3px var(--deep); }
+  .lineup { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .lineup figure { margin: 0; display: grid; gap: 6px; }
+  .lineup img { width: 100%; aspect-ratio: 7 / 9; object-fit: cover; border-radius: 14px; background: #eef6fa; cursor: zoom-in; }
+  .lineup figcaption { font-size: .8rem; color: var(--soft); text-align: center; }
+  .set-foot { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; }
+  .set-meta { display: grid; gap: 2px; max-width: 46em; }
+  .set-meta strong { font-family: 'Fraunces', Georgia, serif; font-size: 1.25rem; font-weight: 600; }
+  .set-meta span { color: var(--soft); font-size: .92rem; }
+  .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; background: #eef6fa; font-size: .8rem; font-weight: 700; color: var(--deep); margin-right: 6px; }
+  details.singles summary { cursor: pointer; font-weight: 700; color: var(--deep); min-height: 44px; display: flex; align-items: center; }
+  details.singles[open] { display: grid; gap: 40px; }
+  @media (max-width: 640px) { .lineup { grid-template-columns: repeat(2, 1fr); } .set { padding: 14px; } }
   dialog { border: 0; padding: 0; border-radius: 16px; max-width: min(92vw, 900px); }
   dialog img { display: block; max-width: 100%; max-height: 88vh; }
   dialog::backdrop { background: rgba(26,46,58,.7); }
@@ -42,7 +58,7 @@
 <main class="wrap">
   <header>
     <h1>Season 1 cast</h1>
-    <p class="lede">Each character is drawn in the house style. The notes under each picture are an art director's first read against the brief. Pick one per character: it becomes the reference every episode is drawn from.</p>
+    <p class="lede">Each set is the whole cast drawn by one illustrator in one look, then matched so the four belong in the same book. Approve a set and it becomes the reference every episode is drawn from.</p>
   </header>
   <div id="app"></div>
 </main>
@@ -56,9 +72,21 @@ let timer;
 async function load() {
   const r = await api();
   if (r.status === 401) { $('#app').innerHTML = '<form class="signin" onsubmit="event.preventDefault();KEY=this.pw.value.trim();sessionStorage.setItem(\'ss_admin\',KEY);load()"><label class="sr" for="pw">Password</label><input id="pw" name="pw" type="password" placeholder="Admin password" autocomplete="current-password"><button>Sign in</button></form>'; return; }
-  const { cast } = await r.json();
+  const { cast, sets } = await r.json();
   let busy = false;
-  $('#app').innerHTML = Object.entries(cast).map(([who, c]) => {
+  const setsBusy = sets.drawing && Date.now() - sets.drawing < 300000;
+  if (setsBusy) busy = true;
+  const order = ['ruby', 'sam', 'gran', 'sunny'];
+  const setHtml = `<section class="sets" aria-labelledby="h-sets"><div class="sets-head"><h2 id="h-sets">Cast sets</h2>
+    <button type="button" data-sets ${setsBusy ? 'disabled' : ''}>${setsBusy ? 'Drawing sets…' : (sets.list || []).length ? 'Draw 3 new sets' : 'Draw 3 sets'}</button></div>
+    ${setsBusy ? '<p class="empty">Drawing three sets, one per look. Each character is drawn twice and the best-matching four are kept. About two minutes.</p>' : ''}
+    ${(sets.list || []).map((x) => `<article class="set${sets.approved === x.id ? ' on' : ''}">
+      <div class="lineup">${order.map((w) => `<figure><img src="${esc(x.members[w])}" alt="${esc(cast[w].name)}, ${esc(x.lookName)}" loading="lazy" data-zoom><figcaption>${esc(cast[w].name)}</figcaption></figure>`).join('')}</div>
+      <div class="set-foot"><div class="set-meta"><strong>${esc(x.lookName)}</strong>
+        <span><span class="pill">Match ${x.match}/10</span><span class="pill">Brief ${x.fit}/10</span></span><span>${esc(x.notes)}</span></div>
+        <button type="button" ${sets.approved === x.id ? 'class="ghost" disabled' : ''} data-approve="${esc(x.id)}">${sets.approved === x.id ? 'Approved cast' : 'Approve this cast'}</button></div>
+    </article>`).join('') || (setsBusy ? '' : '<p class="empty">No sets yet.</p>')}</section>`;
+  const singles = Object.entries(cast).map(([who, c]) => {
     if (c.drawing && Date.now() - c.drawing < 300000) busy = true;
     const opts = c.options.length ? `<div class="grid">${c.options.map((o) => `<figure class="opt${c.chosen === o.url ? ' chosen' : ''}" style="margin:0">
         <img src="${esc(o.url)}" alt="${esc(c.name)} option" loading="lazy" data-zoom>
@@ -69,6 +97,7 @@ async function load() {
       <button type="button" class="ghost" data-draw="${esc(who)}" ${c.drawing && Date.now() - c.drawing < 300000 ? 'disabled' : ''}>${c.drawing && Date.now() - c.drawing < 300000 ? 'Drawing…' : 'Draw 3 more'}</button></div>
       <p class="brief">${esc(c.brief)}</p>${opts}</section>`;
   }).join('');
+  $('#app').innerHTML = setHtml + `<details class="singles"><summary>Single drawings</summary>${singles}</details>`;
   clearTimeout(timer);
   if (busy) timer = setTimeout(load, 8000);
 }
@@ -76,6 +105,9 @@ document.addEventListener('click', async (e) => {
   const d = e.target.closest('[data-draw]'), c = e.target.closest('[data-choose]'), z = e.target.closest('[data-zoom]');
   if (d) { d.disabled = true; d.textContent = 'Drawing…'; await api({ method: 'POST', body: JSON.stringify({ action: 'draw', who: d.dataset.draw, n: 3 }) }); load(); }
   if (c) { await api({ method: 'POST', body: JSON.stringify({ action: 'choose', who: c.dataset.choose, url: c.dataset.url }) }); load(); }
+  const st = e.target.closest('[data-sets]'), ap = e.target.closest('[data-approve]');
+  if (st) { st.disabled = true; st.textContent = 'Drawing sets…'; await api({ method: 'POST', body: JSON.stringify({ action: 'sets' }) }); load(); }
+  if (ap) { ap.disabled = true; await api({ method: 'POST', body: JSON.stringify({ action: 'approveSet', id: ap.dataset.approve }) }); load(); }
   if (z) { $('#zoom img').src = z.src; $('#zoom').showModal(); }
 });
 $('#zoom').addEventListener('click', () => $('#zoom').close());
