@@ -171,7 +171,8 @@ export default async function handler(req, res) {
   if (!adminFromBasic(req)) return res.status(401).json({ error: 'Sign in' });
   const n = Number(req.query.n || req.body?.n || 1);
   const ep = (await redis.get(KEY(n))) || { n };
-  const save = async (patch) => { Object.assign(ep, patch, { updatedAt: Date.now() }); await redis.set(KEY(n), ep); };
+  // Steps can run side by side (audio and pictures), so each save merges only its own fields into the latest copy.
+  const save = async (patch) => { Object.assign(ep, patch); const now = (await redis.get(KEY(n))) || { n }; await redis.set(KEY(n), { ...now, ...patch, updatedAt: Date.now() }); };
   if (req.method === 'GET') return res.json(ep);
   const { action, only } = req.body || {};
   try {
