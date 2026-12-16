@@ -75,7 +75,7 @@ async function build(dir, parts, w, h, bedFile, name, vertical) {
 
 async function upload(file, name) {
   const { token } = await api({ action: 'uploadToken', name });
-  const b = await put(`episodes/${N}/${name}`, await readFile(file), { access: 'public', token, contentType: 'video/mp4', multipart: true, allowOverwrite: true });
+  const b = await put(`episodes/${N}/${name}`, await readFile(file), { access: 'public', token, contentType: 'video/mp4', multipart: true });
   return b.url;
 }
 
