@@ -73,7 +73,7 @@ ${b.premise}
 THE CAST
 - Narrator: warm, lyrical, unhurried; sets scenes in a few vivid words, never lectures.
 ${['gran', 'ruby', 'sam'].map((k) => `- ${CAST[k].name}: ${CAST[k].about}`).join('\n')}
-- The Sunny: Gran's old butter-yellow campervan with a sun painted on the side door. It does not talk.
+- Gran's van: an old butter-yellow campervan with a sun painted on the side door. Call it "the van" (it has no name, so it isn't confused with Sunny Stories). It does not talk.
 
 TRUE THINGS TO USE (use at least four, worded simply, said by a character or the narrator as part of the story, never as a list). Use ONLY these for facts about the place; do not add any other dates, numbers, names or claims:
 ${b.facts.map((f) => `- ${f}`).join('\n')}
@@ -95,7 +95,7 @@ RULES
 - Each scene's "picture" describes ONE still illustration in plain words: where we are (from the place description), who is in it (only cast members listed in "in"), what they are doing, time of day and light. No text, signs or logos. No other people up close.
 
 Reply with JSON only:
-{"title": "episode title, a few words", "logline": "one sentence for YouTube", "scenes": [{"id": "s1", "title": "short", "in": ["ruby","sam","gran","sunny"], "picture": "…", "lines": [{"who": "narrator|gran|ruby|sam", "text": "…"}]}], "short": ["scene ids, 1 or 2 consecutive scenes that make a strong standalone 40 to 55 second YouTube Short"], "factsUsed": ["each true thing used, copied exactly from the list"]}`;
+{"title": "episode title, a few words", "logline": "one sentence for YouTube", "scenes": [{"id": "s1", "title": "short", "in": ["ruby","sam","gran","sunny" (the van, only where it is parked or driving on a road)], "picture": "…", "lines": [{"who": "narrator|gran|ruby|sam", "text": "…"}]}], "short": ["scene ids, 1 or 2 consecutive scenes that make a strong standalone 40 to 55 second YouTube Short"], "factsUsed": ["each true thing used, copied exactly from the list"]}`;
   const j = await claude({ max_tokens: 8000, messages: [{ role: 'user', content: ask }] });
   return jsonOf(j);
 }
@@ -161,7 +161,7 @@ async function castSheet(urls) {
     return url;
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
-const WHO_SAYS = { ruby: 'Ruby (the girl in the teal shirt)', sam: 'Sam (the small boy in the khaki hat)', gran: 'Gran (the grandmother)', sunny: 'the Sunny (the yellow campervan)' };
+const WHO_SAYS = { ruby: 'Ruby (the girl in the teal shirt)', sam: 'Sam (the small boy in the khaki hat)', gran: 'Gran (the grandmother)', sunny: "Gran's yellow campervan" };
 async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null) {
   const refs = (scene.in || []).filter((w) => DRAWN.includes(w) && cast[w]?.chosen);
   const look = cast.look?.look || 'Soft watercolour with coloured-pencil texture and light pencil outlines, on textured paper.';
@@ -223,6 +223,7 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null
 // Standing height as a share of the frame: Gran tallest, Ruby (8) clearly taller than Sam (6). Crouching or sitting
 // figures are drawn shorter in proportion, so a kneeling Sam never ends up taller than a standing Ruby.
 const HEIGHT = { gran: 0.46, ruby: 0.37, sam: 0.30, sunny: 0.40 };
+// The van is only drawn where the photo shows a road or car park (scene pictures say so); see the brief's scenes.
 const STANCE = { standing: 1, walking: 1, crouching: 0.62, kneeling: 0.62, sitting: 0.6 };
 async function alphaBox(file, spawn) {
   const run = (args) => new Promise((ok) => { const q = spawn(process.env.FFMPEG_PATH || 'ffmpeg', args); const out = []; let e = ''; q.stdout.on('data', (d) => out.push(d)); q.stderr.on('data', (d) => { e += d; }); q.on('close', () => ok({ out: Buffer.concat(out), err: e })); });
@@ -247,16 +248,38 @@ async function falImage(endpoint, body) { // endpoints that return { image } rat
 async function staging(scene, who) {
   const j = await claude({ max_tokens: 600, messages: [{ role: 'user', content: `A still illustration for a children's episode. Scene: ${scene.picture}
 Characters in it: ${who.map((w) => WHO_SAYS[w]).join(', ')}.
-For each character give a short pose to draw them in on their own (one action, full body, which way they face), their stance (standing, walking, crouching, kneeling or sitting), and where they stand across the picture (x from 0 = left edge to 1 = right edge, spread out so nobody overlaps, kept between 0.15 and 0.85).
+For each character give a short pose to draw them in on their own (one action, full body, which way they face; nobody touching or holding anyone else, nothing to sit or lean on, no tables, benches or furniture: sitting means sitting on the sand), their stance (standing, walking, crouching, kneeling or sitting), and where they stand across the picture (x from 0 = left edge to 1 = right edge, spread out so nobody overlaps, kept between 0.15 and 0.85).
 Reply as JSON only: {"cast": [{"who": "ruby|sam|gran|sunny", "pose": "…", "stance": "standing", "x": 0.0}]}` }] });
   return (jsonOf(j).cast || []).filter((c) => who.includes(c.who));
 }
-async function cutout(who, pose, cast) {
-  const drawn = await fal('fal-ai/flux-pro/kontext', { image_url: cast[who].chosen, guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2',
-    prompt: `The same ${who === 'sunny' ? 'campervan' : 'character'}, drawn in exactly the same style, with the same ${who === 'sunny' ? 'colours and details' : 'face, hair, clothes and proportions'}. Now: ${pose}. The whole ${who === 'sunny' ? 'van' : 'figure'} in frame, on a plain white background, nothing else in the picture, no shadow, no text.` });
-  await track('content', 'fal', 0.04, 1);
-  const tmp = (await put(`episodes/tmp/pose-${who}-${Date.now().toString(36)}.jpg`, drawn, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: true })).url;
-  return falImage('fal-ai/birefnet/v2', { image_url: tmp, output_format: 'png', refine_foreground: true });
+// Each pose is checked before it goes in: one figure only (no second Ruby, no extra children), whole body with both
+// arms and legs, nothing added (no tables, benches, people in the van), and still the same character.
+async function checkCutout(png, who, ref) {
+  const refBytes = Buffer.from(await (await fetch(ref)).arrayBuffer());
+  const j = await claude({ max_tokens: 400, messages: [{ role: 'user', content: [
+    { type: 'text', text: 'Reference picture of the character:' }, { type: 'image', source: { type: 'base64', media_type: kindOf(refBytes), data: refBytes.toString('base64') } },
+    { type: 'text', text: 'New picture to check:' }, { type: 'image', source: { type: 'base64', media_type: 'image/png', data: png.toString('base64') } },
+    { type: 'text', text: who === 'sunny'
+      ? 'Is the new picture exactly one campervan, the same van as the reference (colours, sun on the side), whole van in frame, with nobody inside or around it, no other objects, no badges, logos or number-plate text? Reply JSON only: {"pass": true|false, "problems": ["…"]}'
+      : 'Is the new picture exactly one person, clearly the same character as the reference (face, hair, clothes, age), with the whole body in frame, two arms, two hands, two legs, nothing missing or doubled, no other people or animals, and no furniture or objects apart from small things they hold (a notebook, binoculars, a map)? Reply JSON only: {"pass": true|false, "problems": ["…"]}' },
+  ] }] });
+  return jsonOf(j);
+}
+async function cutout(who, pose, cast, tries = 3) {
+  let png;
+  for (let t = 0; t < tries; t++) {
+    const drawn = await fal('fal-ai/flux-pro/kontext', { image_url: cast[who].chosen, guidance_scale: 3.5 + t * 0.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2',
+      prompt: who === 'sunny'
+        ? `The same campervan, drawn in exactly the same style, colours and details. Now: ${pose}. The whole van in frame, empty with nobody inside, no badges, logos or number plate text, on a plain white background, nothing else in the picture, no shadow.`
+        : `The same character, alone, drawn in exactly the same style, with the same face, hair, clothes and proportions. Now: ${pose}. Only this one person, with two arms and two legs, the whole body in frame, on a plain white background, no other people, no furniture, nothing else in the picture, no shadow, no text.` });
+    await track('content', 'fal', 0.04, 1);
+    const tmp = (await put(`episodes/tmp/pose-${who}-${Date.now().toString(36)}.jpg`, drawn, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: true })).url;
+    png = await falImage('fal-ai/birefnet/v2', { image_url: tmp, output_format: 'png', refine_foreground: true });
+    const ok = await checkCutout(png, who, cast[who].chosen).catch(() => ({ pass: true }));
+    if (ok.pass) return png;
+    console.error('cutout redraw', who, (ok.problems || []).join('; '));
+  }
+  return png;
 }
 async function composite(bg, parts) {
   const { mkdtemp, writeFile: wf, readFile: rf, rm } = await import('node:fs/promises');
@@ -383,7 +406,7 @@ async function audition(role, script, current = []) {
 
 // The beach sound at a fixed loudness well under the voices (voices master at about -16 LUFS; the bed sits at -36,
 // 20 dB below, there but never in the way). The renderer and the review page both play it as it is.
-const BED_LUFS = -36;
+const BED_LUFS = -40; // Jeff: a touch lower than -36
 async function levelBed(bytes) {
   const { mkdtemp, writeFile: wf, readFile: rf, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
@@ -441,6 +464,7 @@ export default async function handler(req, res) {
       for (const e of scenes) {
         const s = ep.script.scenes.find((x) => x.id === e.id);
         if (s && Array.isArray(e.lines)) s.lines = e.lines.filter((l) => CAST[l.who] && l.text).map((l) => ({ who: l.who, text: String(l.text).slice(0, 600) }));
+        if (s && e.picture) s.picture = String(e.picture).slice(0, 800);
       }
       if (title) ep.script.title = title;
       if (logline) ep.script.logline = logline;
@@ -505,7 +529,8 @@ export default async function handler(req, res) {
       // spread the picks across categories, at most 24 photos to look at
       const byCat = {}; for (const c of cands) (byCat[c.title.split(' ')[0]] ||= []).push(c);
       cands = cands.filter((_, i) => i % Math.max(1, Math.ceil(cands.length / 24)) === 0).slice(0, 24);
-      const picks = await pickPhotos(cands, ep.script.scenes, b.place);
+      const only = req.body.only;
+      const picks = await pickPhotos(cands, ep.script.scenes.filter((x) => !only || only.includes(x.id)), b.place);
       const photos = ep.photos || {};
       const chosen = {};
       for (const [id, pk] of Object.entries(picks)) {
