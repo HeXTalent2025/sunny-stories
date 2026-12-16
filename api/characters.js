@@ -14,12 +14,13 @@ import { trackClaude } from './_costs.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 export const config = { maxDuration: 300 };
 
+const LOOK = 'Hand-painted traditional watercolour and gouache on cold-press paper, loose visible brush strokes, soft pigment blooms and paper texture, pencil underdrawing showing through, like a classic illustrated children\'s picture book. Not a 3D render, not digital vector art, not anime, not chibi, natural human proportions.';
 const FRAME = 'Full-body character design, one character only, standing in a relaxed natural pose, three-quarter view, whole figure from head to shoes in frame with space around, on a plain warm off-white paper background with no scenery, no text, no letters, no logo.';
 export const CAST = {
-  ruby: { name: 'Ruby', brief: 'Ruby, a 10-year-old Australian girl, curious and thoughtful. Olive skin, dark-brown curly hair in a low ponytail, light freckles, bright brown eyes. Wears a teal short-sleeved explorer shirt with rolled sleeves, tan shorts, sturdy brown walking sandals, a small canvas satchel across her body, holding a green field notebook with a pencil tucked behind one ear.' },
-  sam: { name: 'Sam', brief: 'Sam, Ruby\'s 6-year-old little brother, animal-mad and brave. Sandy-blond messy hair poking out from under an oversized wide-brimmed khaki sun hat, a big gap-toothed grin, rosy cheeks. Wears a mustard-yellow t-shirt with a small turtle on it, navy shorts, red sneakers, binoculars on a cord around his neck.' },
-  gran: { name: 'Gran', brief: 'Gran, the children\'s grandmother, about 70, warm and adventurous. Short silver bob, round tortoiseshell glasses, kind laughter lines, sun-kissed skin. Wears a loose sky-blue linen shirt with rolled sleeves, khaki trousers, practical walking boots, a woven straw hat, a folded paper map in one hand.' },
-  sunny: { name: 'The Sunny', brief: 'The Sunny, Gran\'s old campervan: a rounded vintage 1970s campervan painted butter yellow with a white roof and white bumpers, a small round sun painted on the side door, round headlights that look friendly, a roof rack with a rolled swag and two camp chairs, gentle dust on the wheels. Side three-quarter view, the whole van in frame.', vehicle: true },
+  ruby: { name: 'Ruby', brief: 'Ruby, a 10-year-old Australian girl (pre-teen, tall and slim for her age, long legs, not a toddler), curious and thoughtful. Olive skin, dark-brown curly hair in a low ponytail, light freckles, bright brown eyes. Wears a teal short-sleeved explorer shirt with rolled sleeves, tan shorts, sturdy brown walking sandals, a small canvas satchel across her body, holding a green field notebook with a pencil tucked behind one ear.' },
+  sam: { name: 'Sam', brief: 'Sam, Ruby\'s 6-year-old little brother (small, round-cheeked young boy), animal-mad and brave. Sandy-blond messy hair poking out from under an oversized wide-brimmed khaki sun hat, a big gap-toothed grin, rosy cheeks. Wears a mustard-yellow t-shirt with a small turtle on it, navy shorts, red sneakers, binoculars on a cord around his neck.' },
+  gran: { name: 'Gran', brief: 'Gran, the children\'s grandmother, an elderly woman of about 70 with visible wrinkles, laughter lines and age spots, slightly stooped but lively, warm and adventurous. Short silver-grey bob, round tortoiseshell glasses, kind laughter lines, sun-kissed skin. Wears a loose sky-blue linen shirt with rolled sleeves, khaki trousers, practical walking boots, a woven straw hat, a folded paper map in one hand.' },
+  sunny: { name: 'The Sunny', brief: 'The Sunny, Gran\'s old campervan: a rounded vintage 1970s campervan painted butter yellow with a white roof and white bumpers, a small round sun painted on the side door, round headlights that look friendly, a roof rack with a rolled swag and two camp chairs, gentle dust on the wheels. Seen from the front-left at a three-quarter angle so both the round headlights and the long side are visible, the whole van in frame.', vehicle: true },
 };
 
 async function review(bytes, brief) {
@@ -38,8 +39,8 @@ async function review(bytes, brief) {
 
 async function drawOne(who) {
   const c = CAST[who];
-  const prompt = styled(`${c.vehicle ? c.brief + ' Plain warm off-white paper background, no people, no text, no logos.' : `${FRAME} ${c.brief}`}`);
-  const bytes = await falRun('fal-ai/flux/dev', { prompt, image_size: { width: 896, height: 1152 }, num_inference_steps: 30, guidance_scale: 3.5, num_images: 1, enable_safety_checker: true, seed: Math.floor(Math.random() * 1e9) }, 'admin');
+  const prompt = `${LOOK} ${styled(c.vehicle ? c.brief + ' Plain warm off-white paper background, no people, no text, no logos.' : `${FRAME} ${c.brief}`)} ${LOOK}`;
+  const bytes = await falRun('fal-ai/flux/dev', { prompt, image_size: { width: 896, height: 1152 }, num_inference_steps: 32, guidance_scale: 4.5, num_images: 1, enable_safety_checker: true, seed: Math.floor(Math.random() * 1e9) }, 'admin');
   const url = await keepImage(`cast/${who}/${Date.now().toString(36)}.jpg`, bytes);
   const notes = await review(bytes, c.brief).catch(() => ({ score: 0 }));
   return { url, score: notes.score || 0, matches: notes.matches || '', problems: notes.problems || '', at: Date.now() };
