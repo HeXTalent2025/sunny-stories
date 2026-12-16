@@ -226,3 +226,12 @@ p { margin: 0; }
 .foot .wrap { display: grid; gap: 10px; }
 .foot-mark { font: 600 1.4rem/1 var(--serif); font-variation-settings: 'SOFT' 100; color: #fff; }
 .foot a { color: #fff; margin-right: 18px; display: inline-flex; min-height: 44px; align-items: center; }
+
+/* locked places: the number, the state and the day, nothing more */
+.pv.locked { cursor: default; }
+.pv.locked .pv-name { color: var(--ink-soft); }
+.stop.locked .stop-t p { color: var(--ink-soft); }
+.stop .mystery { color: var(--ink-soft); font-style: italic; }
+.pn .locked { display: grid; gap: 4px; padding: 18px 20px; border-radius: 20px; border: 1px dashed var(--line); color: var(--ink-soft); font: 600 1.05rem/1.25 var(--serif); font-variation-settings: 'SOFT' 100; }
+.pn .locked span { font: 600 .88rem/1 var(--sans); }
+.pn-next.locked { text-align: right; }

@@ -1,0 +1,22 @@
+# Unlocks the week's Season 1 place on the new site: rebuilds next/ at 12:01am Monday (Brisbane) and commits,
+# which deploys through Vercel. Locked places never appear in a public file until this runs.
+name: Unlock this week's place
+on:
+  schedule:
+    - cron: '1 14 * * 0'   # Sunday 14:01 UTC = Monday 00:01 AEST (Queensland has no daylight saving)
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  unlock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: python3 next/_build.py
+      - run: |
+          git config user.name "Sunny Stories unlock"
+          git config user.email "stories@sunnystories.co"
+          git add -A next
+          git diff --cached --quiet || (git commit -m "Unlock this week's place" && git push)

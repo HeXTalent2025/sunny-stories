@@ -231,6 +231,14 @@
       "destination": "/next/place/:slug.html"
     },
     {
+      "source": "/next/sample",
+      "destination": "/next/sample.html"
+    },
+    {
+      "source": "/next/sample/print",
+      "destination": "/next/sample-print.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
