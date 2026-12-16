@@ -137,13 +137,13 @@ async function fal(endpoint, body) {
   return Buffer.from(await (await fetch(url)).arrayBuffer());
 }
 
-async function drawScene(scene, cast, truth, tries = 2) {
+async function drawScene(scene, cast, truth, tries = 3, trees = '') {
   const refs = (scene.in || []).filter((w) => DRAWN.includes(w) && cast[w]?.chosen);
   const who = refs.map((w) => ({ ruby: 'Ruby (the girl in the teal shirt)', sam: 'Sam (the small boy in the khaki hat)', gran: 'Gran (the grandmother)', sunny: 'the Sunny (the yellow campervan)' })[w]);
   const look = cast.look?.look || 'Soft watercolour with coloured-pencil texture and light pencil outlines, on textured paper.';
   let last;
   for (let t = 0; t < tries; t++) {
-    const prompt = `${look} A wide 16:9 picture-book illustration. ${scene.picture} ${refs.length ? `The characters are exactly the ones in the reference pictures, same faces, hair, clothes and proportions: ${who.join(', ')}. Draw them small enough in the scene that the place is the star.` : ''} The place: ${placeAnchor(truth)} No text, letters, signs or logos.${t ? ' Show only what really exists at this place.' : ''}`;
+    const prompt = `${look} A wide 16:9 picture-book illustration. ${scene.picture} ${refs.length ? `The characters are exactly the ones in the reference pictures, same faces, hair, clothes and proportions: ${who.join(', ')}. Draw them small enough in the scene that the place is the star.` : ''} The place: ${placeAnchor(truth)}${trees ? ` The only trees anywhere in the picture: ${trees}.` : ''} No text, letters, signs, logos or badges anywhere, including on the van.${t ? ' Show only what really exists at this place.' : ''}`;
     let bytes;
     if (refs.length > 1) {
       try { bytes = await fal('fal-ai/flux-pro/kontext/multi', { prompt, image_urls: refs.map((w) => cast[w].chosen), aspect_ratio: '16:9', guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2' }); await track('content', 'fal', 0.04, 1); }
@@ -237,13 +237,20 @@ export default async function handler(req, res) {
       const todo = ep.script.scenes.filter((s) => !only || only.includes(s.id));
       let i = 0;
       const worker = async () => { while (i < todo.length) { const s = todo[i++];
-        const { bytes, check } = await drawScene(s, cast, ep.truth);
+        const { bytes, check } = await drawScene(s, cast, ep.truth, 3, b.trees);
         const url = (await put(`episodes/${n}/scene-${s.id}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
         images[s.id] = { url, pass: check.pass, problems: check.problems };
       } };
       await Promise.all([worker(), worker(), worker(), worker()]);
       await save({ images });
       return res.json({ images });
+    }
+    if (action === 'setAudio') { // put back scene audio already made (Blob URLs only), e.g. after a lost save
+      const a = req.body.audio;
+      const ok = a && a.scenes && Object.values(a.scenes).every((x) => /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\/episodes\//.test(x.url));
+      if (!ok) return res.status(400).json({ error: 'audio with Blob urls needed' });
+      await save({ audio: a });
+      return res.json({ ok: true, scenes: Object.keys(a.scenes).length });
     }
     if (action === 'cards') {
       const t = ep.script?.title || b.place;
