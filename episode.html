@@ -104,7 +104,7 @@ async function load() {
 let bed = null;
 document.addEventListener('play', (ev) => {
   if (!(ev.target instanceof HTMLAudioElement) || ev.target === bed || !window.BED || ev.target.closest('.aud')) return;
-  if (!bed) { bed = new Audio(window.BED); bed.loop = true; bed.volume = 1; // already levelled to sit under the voices }
+  if (!bed) { bed = new Audio(window.BED); bed.loop = true; bed.volume = 1; } // the bed is already levelled to sit under the voices
   bed.currentTime = 0; bed.play().catch(() => {});
 }, true);
 ['pause', 'ended'].forEach((t) => document.addEventListener(t, (ev) => { if (bed && ev.target !== bed && ev.target instanceof HTMLAudioElement) bed.pause(); }, true));
