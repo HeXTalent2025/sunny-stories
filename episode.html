@@ -65,6 +65,7 @@ async function load() {
     return;
   }
   const e = await r.json();
+  window.BED = e.audio?.bed || null;
   const sc = e.script;
   if (!sc) { $('#app').innerHTML = '<h1>Episode review</h1><p class="pending">No script yet.</p>'; return; }
   const v = e.video || {};
@@ -78,7 +79,7 @@ async function load() {
     <header><p class="eyebrow">Season 1, episode ${n}${e.truth?.place ? ` · ${esc(e.truth.place.split(' — ')[0])}` : ''}</p><h1>${esc(sc.title)}</h1><p class="lede">${esc(sc.logline)}</p></header>
     ${films}
     <section class="facts" aria-labelledby="fc"><h2 id="fc">Fact check</h2>
-      <p>${e.scriptCheck?.words || ''} words. Every claim about the place is checked against the official sources.${prob.length ? '' : ' No problems found.'}</p>
+      <p>${window.BED ? 'The beach sound plays under each scene below. ' : ''}${e.scriptCheck?.words || ''} words. Every claim about the place is checked against the official sources.${prob.length ? '' : ' No problems found.'}</p>
       ${prob.length ? `<ul>${prob.map((p) => `<li><b>${esc(p.line)}</b> ${esc(p.why)}</li>`).join('')}</ul>` : ''}</section>
     <section class="facts" aria-labelledby="vo"><h2 id="vo">Voices</h2>
       ${['sam', 'ruby'].map((r) => { const list = e.auditions?.[r] || []; return `<div style="margin-top:14px"><h3>${NAME[r]}</h3>
@@ -99,6 +100,14 @@ async function load() {
         <ul class="lines">${s.lines.map((l) => `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}</li>`).join('')}</ul></div></article>`; }).join('')}
     </section>`;
 }
+// The sound bed is only mixed in at render, so the scene players play it underneath here, at about the same level.
+let bed = null;
+document.addEventListener('play', (ev) => {
+  if (!(ev.target instanceof HTMLAudioElement) || ev.target === bed || !window.BED || ev.target.closest('.aud')) return;
+  if (!bed) { bed = new Audio(window.BED); bed.loop = true; bed.volume = 0.25; }
+  bed.currentTime = 0; bed.play().catch(() => {});
+}, true);
+['pause', 'ended'].forEach((t) => document.addEventListener(t, (ev) => { if (bed && ev.target !== bed && ev.target instanceof HTMLAudioElement) bed.pause(); }, true));
 document.addEventListener('click', async (ev) => {
   const a = ev.target.closest('[data-aud]'), u = ev.target.closest('[data-use]');
   const post = (body) => fetch('/api/episode', { method: 'POST', headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ n, ...body }) });
