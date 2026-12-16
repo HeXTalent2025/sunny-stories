@@ -37,13 +37,20 @@ async function review(bytes, brief) {
   try { return JSON.parse(String(j.content?.[0]?.text || '').replace(/^```json|```$/g, '').trim()); } catch { return { score: 0, problems: 'review failed' }; }
 }
 
-async function drawOne(who) {
+// Illustrators to try: FLUX dev drifts to 3D renders and toddler proportions on plain backgrounds; Imagen 4 follows age and medium better.
+const MODELS = {
+  flux: (prompt) => ['fal-ai/flux/dev', { prompt, image_size: { width: 896, height: 1152 }, num_inference_steps: 32, guidance_scale: 4.5, num_images: 1, enable_safety_checker: true, seed: Math.floor(Math.random() * 1e9) }],
+  imagen: (prompt) => ['fal-ai/imagen4/preview', { prompt, aspect_ratio: '3:4', num_images: 1 }],
+};
+
+async function drawOne(who, model = 'imagen') {
   const c = CAST[who];
   const prompt = `${LOOK} ${styled(c.vehicle ? c.brief + ' Plain warm off-white paper background, no people, no text, no logos.' : `${FRAME} ${c.brief}`)} ${LOOK}`;
-  const bytes = await falRun('fal-ai/flux/dev', { prompt, image_size: { width: 896, height: 1152 }, num_inference_steps: 32, guidance_scale: 4.5, num_images: 1, enable_safety_checker: true, seed: Math.floor(Math.random() * 1e9) }, 'admin');
+  const [endpoint, body] = (MODELS[model] || MODELS.imagen)(prompt.slice(0, 1900));
+  const bytes = await falRun(endpoint, body, 'admin');
   const url = await keepImage(`cast/${who}/${Date.now().toString(36)}.jpg`, bytes);
   const notes = await review(bytes, c.brief).catch(() => ({ score: 0 }));
-  return { url, score: notes.score || 0, matches: notes.matches || '', problems: notes.problems || '', at: Date.now() };
+  return { url, model, score: notes.score || 0, matches: notes.matches || '', problems: notes.problems || '', at: Date.now() };
 }
 
 export default async function handler(req, res) {
@@ -52,7 +59,7 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     return res.json({ cast: Object.fromEntries(Object.entries(CAST).map(([k, c]) => [k, { name: c.name, brief: c.brief, options: saved[k]?.options || [], chosen: saved[k]?.chosen || null, drawing: saved[k]?.drawing || 0 }])) });
   }
-  const { action, who, n = 3, url } = req.body || {};
+  const { action, who, n = 3, url, model } = req.body || {};
   if (!CAST[who]) return res.status(400).json({ error: 'Unknown character' });
   if (action === 'choose') {
     saved[who] = { ...(saved[who] || {}), chosen: url || null };
@@ -64,7 +71,7 @@ export default async function handler(req, res) {
     saved[who] = { ...(saved[who] || {}), drawing: Date.now() };
     await redis.set('season_cast', saved);
     waitUntil((async () => {
-      const made = (await Promise.all(Array.from({ length: count }, () => drawOne(who).catch(() => null)))).filter(Boolean);
+      const made = (await Promise.all(Array.from({ length: count }, () => drawOne(who, model).catch((e) => { console.error('cast draw', e.message); return null; })))).filter(Boolean);
       const now = (await redis.get('season_cast')) || {};
       now[who] = { ...(now[who] || {}), options: [...made, ...(now[who]?.options || [])].slice(0, 12), drawing: 0 };
       await redis.set('season_cast', now);
