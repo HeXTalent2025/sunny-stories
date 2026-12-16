@@ -4,6 +4,8 @@
 import { Resvg } from '@resvg/resvg-js';
 import { spawn, execFileSync } from 'node:child_process';
 import { writeFileSync, readFileSync } from 'node:fs';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
 import * as P from './puppets.mjs';
 
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, N = '1', SCENE = 's3', FFMPEG = 'ffmpeg' } = process.env;
@@ -38,9 +40,11 @@ const img = ep.images[SCENE];
 const mark = img.marks?.[stage.mark];
 const voice = ep.audio.scenes[SCENE];
 const dl = async (url, f) => writeFileSync(f, Buffer.from(await (await fetch(url)).arrayBuffer()));
-if (process.env.LOCAL) { execFileSync('cp', [img.bg, '/tmp/bg.jpg']); execFileSync('cp', [voice.url, '/tmp/voice.mp3']); }
-else { await dl(img.bg, '/tmp/bg.jpg'); await dl(voice.url, '/tmp/voice.mp3'); }
-const DUR = voice.seconds;
+if (process.env.PART === undefined) { // render parts reuse the parent's downloads
+  if (process.env.LOCAL) { execFileSync('cp', [img.bg, '/tmp/bg.jpg']); execFileSync('cp', [voice.url, '/tmp/voice.mp3']); }
+  else { await dl(img.bg, '/tmp/bg.jpg'); await dl(voice.url, '/tmp/voice.mp3'); }
+}
+const DUR = Number(process.env.MAXDUR) || voice.seconds;
 
 // voice envelope per frame
 const pcm = execFileSync(FFMPEG, ['-loglevel', 'error', '-i', '/tmp/voice.mp3', '-ac', '1', '-ar', '16000', '-f', 'f32le', '-'], { maxBuffer: 1 << 28 });
@@ -83,7 +87,7 @@ function fitTimes() {
   const cuts = best(0, -1)[1];
   return scene.lines.map((l, i) => ({ who: l.who, start: startOf(i ? cuts[i - 1] : -1), end: endOf(i < n - 1 ? cuts[i] : G) }));
 }
-console.log('timings', times.map((t) => `${t.who} ${t.start.toFixed(2)}-${t.end.toFixed(2)}`).join(' | '));
+if (process.env.PART === undefined) console.log('timings', times.map((t) => `${t.who} ${t.start.toFixed(2)}-${t.end.toFixed(2)}`).join(' | '));
 
 // positions and gesture curves
 const ease = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
@@ -168,7 +172,7 @@ for (let i = 0; i < shots.length; i++) {
   const mid = { kind: `mid:${who}`, from: s.from + (s.to - s.from) / 2, to: s.to, cam: clampCam({ z, cx: (xs[0] + xs[1]) / 2, cy: top + (H / z) / 2 - 40 }) };
   s.to = mid.from; shots.splice(i + 1, 0, mid); i++;
 }
-console.log('shots', shots.map((s) => `${s.from.toFixed(1)} ${s.kind}`).join(' | '));
+if (process.env.PART === undefined) console.log('shots', shots.map((s) => `${s.from.toFixed(1)} ${s.kind}`).join(' | '));
 function camAt(t) {
   const s = shots.findLast((q) => t >= q.from) || shots[0];
   const k = (t - s.from) / Math.max(1, s.to - s.from);           // a slow push in across each shot
@@ -176,8 +180,10 @@ function camAt(t) {
 }
 
 // the place: sharp, and a softened copy that shows through on close shots (like a real lens)
-execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', '/tmp/bg.jpg', '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`, '-q:v', '3', '/tmp/bg_s.jpg']);
-execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', '/tmp/bg_s.jpg', '-vf', 'gblur=sigma=7', '-q:v', '4', '/tmp/bg_b.jpg']);
+if (process.env.PART === undefined) {
+  execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', '/tmp/bg.jpg', '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`, '-q:v', '3', '/tmp/bg_s.jpg']);
+  execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', '/tmp/bg_s.jpg', '-vf', 'gblur=sigma=7', '-q:v', '4', '/tmp/bg_b.jpg']);
+}
 const BG_S = `data:image/jpeg;base64,${readFileSync('/tmp/bg_s.jpg').toString('base64')}`;
 const BG_B = `data:image/jpeg;base64,${readFileSync('/tmp/bg_b.jpg').toString('base64')}`;
 
@@ -189,21 +195,31 @@ if (process.env.STILLS) {
   }
   process.exit(0);
 }
-const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-i', '/tmp/voice.mp3',
-  '-map', '0:v', '-map', '1:a', '-t', String(DUR), '-vf', 'format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
-const write = (buf) => new Promise((r) => (ff.stdin.write(buf) ? r() : ff.stdin.once('drain', r)));
+// Frames are split across the machine's cores (each part renders its own range to a silent chunk), then joined with
+// the voice. The paper texture is one grain over the whole frame (per-part texture is too slow on close shots).
 const total = Math.ceil(DUR * FPS);
-for (let f = 0; f < total; f++) {
-  const t = f / FPS, c = camAt(t), soft = Math.max(0, Math.min(1, (c.z - 1.15) / 0.9));
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}"><defs>${P.defs()}</defs>
+const PARTS = Number(process.env.PARTS || os.cpus().length), PART = process.env.PART;
+function svgAt(f) {
+  const t = f / FPS, c = camAt(t), bg = c.z >= 1.35 ? BG_B : BG_S;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs>
     <g transform="translate(${W / 2} ${H / 2}) scale(${c.z.toFixed(4)}) translate(${(-c.cx).toFixed(1)} ${(-c.cy).toFixed(1)})">
-      <image href="${BG_B}" width="${W}" height="${H}"/>
-      <image href="${BG_S}" width="${W}" height="${H}" opacity="${(1 - soft).toFixed(3)}"/>
-      ${frame(t, f)}
-    </g></svg>`;
-  await write(new Resvg(svg).render().asPng());
-  if (f % 100 === 0) console.log('frame', f, '/', total);
+      <image href="${bg}" width="${W}" height="${H}"/>${frame(t, f).replace(/ filter="url\(#paper\)"/g, '')}</g></svg>`;
 }
-ff.stdin.end();
-await new Promise((r) => ff.on('close', r));
+if (PART !== undefined) {
+  const k = Number(PART), a = Math.floor((total * k) / PARTS), b = Math.floor((total * (k + 1)) / PARTS);
+  const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-vf', 'format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', `/tmp/part-${k}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
+  const write = (buf) => new Promise((r) => (ff.stdin.write(buf) ? r() : ff.stdin.once('drain', r)));
+  for (let f = a; f < b; f++) await write(new Resvg(svgAt(f)).render().asPng());
+  ff.stdin.end(); await new Promise((r) => ff.on('close', r));
+  process.exit(0);
+}
+const t0 = Date.now();
+await Promise.all(Array.from({ length: PARTS }, (_, k) => new Promise((res, rej) => {
+  const ch = spawn(process.execPath, [fileURLToPath(import.meta.url), out], { env: { ...process.env, PART: String(k), PARTS: String(PARTS) }, stdio: ['ignore', 'ignore', 'inherit'] });
+  ch.on('close', (code) => (code === 0 ? res() : rej(new Error(`part ${k} failed`))));
+})));
+console.log('frames rendered in', Math.round((Date.now() - t0) / 1000), 's');
+writeFileSync('/tmp/parts.txt', Array.from({ length: PARTS }, (_, k) => `file '/tmp/part-${k}.mp4'`).join('\n'));
+execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', '/tmp/parts.txt', '-i', '/tmp/voice.mp3',
+  '-map', '0:v', '-map', '1:a', '-t', String(DUR), '-vf', 'noise=alls=3:allf=t,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
 console.log('done', out, DUR);
