@@ -1,0 +1,46 @@
+/* Sunny Stories activity page: one A4 sheet, readable on screen, exact on paper. */
+:root { --ink: #1a2e3a; --soft: #4a6070; --deep: #306ca4; --sun: #d86e59; --line: #c9dce6; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #eef6fa; color: var(--ink); font: 400 11pt/1.5 'Plus Jakarta Sans', system-ui, sans-serif; }
+h1, h2 { margin: 0; font-family: 'Fraunces', Georgia, serif; font-variation-settings: 'SOFT' 100; font-weight: 600; line-height: 1.1; }
+h1 { font-size: 30pt; margin: 2mm 0; }
+h2 { font-size: 13pt; margin-bottom: 2mm; color: var(--deep); }
+p { margin: 0; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 210mm; margin: 0 auto; padding: 16px 0; }
+.bar a { color: var(--deep); font-weight: 700; min-height: 44px; display: inline-flex; align-items: center; }
+.bar button { min-height: 48px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--deep); color: #fff; font: 700 1rem 'Plus Jakarta Sans', sans-serif; cursor: pointer; }
+.sheet { width: 210mm; min-height: 297mm; margin: 0 auto 40px; background: #fff; padding: 14mm 15mm 12mm; display: grid; gap: 7mm; align-content: start; box-shadow: 0 10px 40px rgba(26,46,58,.12); }
+.sh-head { display: grid; grid-template-columns: auto 1fr 52mm; gap: 6mm; align-items: center; }
+.sh-head .stamp { transform: rotate(-4deg); }
+.sh-no { color: var(--soft); font-weight: 600; font-size: 10pt; }
+.sh-idea { color: var(--soft); font-size: 12pt; }
+.sh-map .land path { fill: #fff; stroke: var(--deep); stroke-width: 1; }
+.sh-map .here { fill: var(--sun); stroke: #fff; stroke-width: 2; }
+.sh-map .here-ring { fill: none; stroke: var(--sun); stroke-width: 1.5; }
+.sh-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+.sh-facts ol { margin: 0; padding-left: 5mm; display: grid; gap: 2mm; }
+.sh-facts .older { border-left: 1px solid var(--line); padding-left: 6mm; }
+.sh-facts .older h2 { color: var(--soft); }
+.sh-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+.sh-row > div { border-radius: 5mm; padding: 5mm 6mm; }
+.dyk { background: #fff4cf; }
+.fp { background: #f1e8ff; }
+.sh-talk p { font: 500 14pt/1.4 'Fraunces', Georgia, serif; font-variation-settings: 'SOFT' 100; margin-bottom: 3mm; }
+.lines { display: grid; gap: 9mm; padding-top: 4mm; }
+.lines span { display: block; border-bottom: 1px solid var(--line); }
+.sh-draw .box { height: 62mm; border: 1.5px dashed var(--line); border-radius: 5mm; }
+.sh-foot { display: flex; justify-content: space-between; gap: 6mm; font-size: 8.5pt; color: var(--soft); border-top: 1px solid var(--line); padding-top: 3mm; }
+@page { size: A4; margin: 0; }
+@media print {
+  body { background: #fff; }
+  .bar { display: none; }
+  .sheet { margin: 0; box-shadow: none; width: 210mm; height: 297mm; overflow: hidden; }
+  .dyk, .fp { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+@media screen and (max-width: 820px) {
+  .bar { padding: 12px 16px; }
+  .sheet { width: auto; min-height: 0; margin: 0 12px 32px; padding: 20px; gap: 18px; }
+  .sh-head, .sh-facts, .sh-row { grid-template-columns: 1fr; }
+  .sh-head .sh-map { max-width: 220px; }
+  .sh-facts .older { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 14px; }
+}

@@ -223,6 +223,10 @@
       "destination": "/next/homeschool.html"
     },
     {
+      "source": "/next/place/:slug/print",
+      "destination": "/next/place/:slug-print.html"
+    },
+    {
       "source": "/next/place/:slug",
       "destination": "/next/place/:slug.html"
     },

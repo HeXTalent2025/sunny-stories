@@ -50,6 +50,13 @@ def route():
         d += f' Q{cx:.1f} {cy:.1f} {x2:.1f} {y2:.1f}'
     return d
 
+def locator(s):
+    x, y = P(s['lon'], s['lat'])
+    return f'''<svg class="map locator" viewBox="0 0 {W} {H}" role="img" aria-label="Map of Australia showing where {E(s['name'])} is">
+  <g class="land">{''.join(f'<path d="{p}"/>' for p in coast())}</g>
+  <circle class="here-ring" cx="{x:.1f}" cy="{y:.1f}" r="11"/><circle class="here" cx="{x:.1f}" cy="{y:.1f}" r="5"/>
+</svg>'''
+
 def map_svg(label='Map of Australia with the 52 places of Season 1 joined in a loop from Mooloolaba'):
     dots = []
     seen = set()
@@ -201,7 +208,7 @@ def layer(L, s):
   </div>
   {band('young', 'Ages 5 to 7', False)}
   {band('older', 'Ages 8 to 11', True)}
-  <div class="country"><h3>Whose Country</h3><p>{E(L['country'])}</p></div>
+  <div class="country"><h3>First Peoples</h3><p>{E(L['country'])}</p></div>
   <p class="src">Facts checked against {src}.</p>
 </section>'''
 
@@ -210,7 +217,7 @@ PLACES = {'great-barrier-reef': REEF}
 # ---------- HOME ----------
 def home():
     first = S[0]
-    preview = ''.join(f'''<li><a class="pv" href="{'/next/place/' + s['slug'] if s['slug'] in PLACES else '/next/season#p' + str(s['n'])}">{stamp(s, 112, 'stamp')}<span class="pv-name">{E(s['name'])}</span><span class="pv-date">{when(s['date'])}</span></a></li>''' for s in S[:9])
+    preview = ''.join(f'''<li><a class="pv" href="/next/place/{s['slug']}">{stamp(s, 112, 'stamp')}<span class="pv-name">{E(s['name'])}</span><span class="pv-date">{when(s['date'])}</span></a></li>''' for s in S[:9])
     L = REEF
     body = f'''
 <section class="hero">
@@ -229,7 +236,7 @@ def home():
   <div class="wrap how-in">
     <div class="how-copy">
       <h2 id="how-h">A story first. Then the place comes alive.</h2>
-      <p>Each place starts with a short story to listen to together. Straight after, the learning layer: three facts, one surprise, a question to talk about, whose Country it is, and a stamp for their passport.</p>
+      <p>Each place starts with a short story to listen to together. Straight after, the learning layer: three facts, one surprise, a question to talk about, the First Peoples of the place, and a stamp for their passport.</p>
       <p>Every fact is checked against an official source and linked, so you can trust what they learn.</p>
       <a class="link" href="/next/place/great-barrier-reef">See it for the Great Barrier Reef</a>
     </div>
@@ -275,8 +282,7 @@ def season():
     for leg in dict.fromkeys(s['leg'] for s in S):
         rows = ''
         for s in [x for x in S if x['leg'] == leg]:
-            has = s['slug'] in PLACES
-            name = f'<a href="/next/place/{s["slug"]}">{E(s["name"])}</a>' if has else E(s['name'])
+            name = f'<a href="/next/place/{s["slug"]}">{E(s["name"])}</a>'
             rows += f'''<li class="stop" id="p{s['n']}">{stamp(s, 76)}<div class="stop-t"><h3>{name}</h3><p>{E(s['idea'])}</p></div><p class="stop-d"><time datetime="{s['date']}">{when(s['date'])}</time><span>{s['state']}</span></p></li>'''
         legs.append(f'<section class="leg" aria-labelledby="leg-{len(legs)}"><h2 id="leg-{len(legs)}">{E(leg)}</h2><ol class="stops" role="list">{rows}</ol></section>')
     body = f'''
@@ -300,27 +306,82 @@ def place(slug):
     prev = S[i - 1] if i else None; nxt = S[i + 1] if i < 51 else None
     def nb(x, lbl, cls):
         if not x: return '<span></span>'
-        href = f'/next/place/{x["slug"]}' if x['slug'] in PLACES else f'/next/season#p{x["n"]}'
+        href = f'/next/place/{x["slug"]}'
         return f'<a class="{cls}" href="{href}"><span>{lbl}</span>{E(x["name"])}</a>'
+    L = PLACES.get(slug)
+    if L:
+        main = layer(L, s) + f'<p class="print-link"><a class="btn ghost" href="/next/place/{slug}/print">Print the activity page</a></p>'
+    else:
+        main = f'''<section class="coming" aria-labelledby="coming-h">
+      <h2 id="coming-h">What arrives on {when(s['date'], True).rsplit(' ', 1)[0]}</h2>
+      <ul class="coming-list" role="list">
+        <li><b>The story</b>, set at {E(s['name'].split(' (')[0])}, to listen to together</li>
+        <li><b>Three checked facts</b> for ages 5 to 7, and three deeper ones for 8 to 11</li>
+        <li><b>A did-you-know</b> and <b>a question</b> to talk about together</li>
+        <li><b>The First Peoples</b> of the place, where there's a story to tell</li>
+        <li><b>A printable page</b> and the stamp for their passport</li>
+      </ul>
+    </section>'''
     body = f'''
 <article class="place">
   <header class="place-hero">
     <div class="wrap place-hero-in">
       {stamp(s, 168, 'stamp big')}
-      <div>
+      <div class="place-hero-t">
         <p class="place-no">Place {s['n']} of 52, {E(s['state'])}</p>
         <h1>{E(s['name'])}</h1>
         <p class="lede">{E(s['idea'])}.</p>
         <div class="episode" role="note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8.5v7l6-3.5z"/></svg><p>The story arrives <time datetime="{s['date']}">{when(s['date'], True)}</time>.</p></div>
       </div>
+      <div class="place-map">{locator(s)}</div>
     </div>
   </header>
-  <div class="wrap place-body">{layer(PLACES[slug], s)}</div>
+  <div class="wrap place-body">{main}</div>
   <nav class="wrap pn" aria-label="Other places">{nb(prev, 'Previous place', 'pn-prev')}{nb(nxt, 'Next place', 'pn-next')}</nav>
 </article>
 {join()}
 '''
     return page(f'/next/place/{slug}', f'{s["name"]} | Sunny Stories Season 1', f'{s["idea"]}. Place {s["n"]} of 52 in Sunny Stories Season 1.', body, 'season')
+
+# ---------- PRINTABLE (A4, one page) ----------
+def printable(slug):
+    s = next(x for x in S if x['slug'] == slug); L = PLACES[slug]
+    y, o = L['young'], L['older']
+    lines = '<span></span>' * 4
+    src = ', '.join(f'{E(t)} ({E(u)})' for t, u in L['sources'])
+    return f'''<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{E(s['name'])}: activity page | Sunny Stories</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,400..650,100&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/next/print.css">
+</head>
+<body>
+<div class="bar"><a href="/next/place/{slug}">Back to {E(s['name'])}</a><button type="button" onclick="window.print()">Print this page</button></div>
+<main class="sheet">
+  <header class="sh-head">
+    {stamp(s, 104, 'stamp')}
+    <div><p class="sh-no">Place {s['n']} of 52, {E(s['state'])}</p><h1>{E(s['name'])}</h1><p class="sh-idea">{E(s['idea'])}.</p></div>
+    <div class="sh-map">{locator(s)}</div>
+  </header>
+  <section class="sh-facts">
+    <div><h2>Three facts</h2><ol>{''.join(f'<li>{E(f)}</li>' for f in y['facts'])}</ol></div>
+    <div class="older"><h2>For older explorers</h2><ol>{''.join(f'<li>{E(f)}</li>' for f in o['facts'])}</ol></div>
+  </section>
+  <section class="sh-row">
+    <div class="dyk"><h2>Did you know?</h2><p>{E(y['dyk'])}</p></div>
+    <div class="fp"><h2>First Peoples</h2><p>{E(L['country'])}</p></div>
+  </section>
+  <section class="sh-talk"><h2>Talk about it together</h2><p>{E(y['talk'])}</p><div class="lines" aria-hidden="true">{lines}</div></section>
+  <section class="sh-draw"><h2>Draw what you'd see here</h2><div class="box" aria-hidden="true"></div></section>
+  <footer class="sh-foot"><p>Sunny Stories Season 1, sunnystories.co</p><p>Facts from {src}</p></footer>
+</main>
+</body>
+</html>
+'''
 
 # ---------- HOMESCHOOL ----------
 def homeschool():
@@ -355,5 +416,6 @@ def write(p, s):
 write('index.html', home())
 write('season.html', season())
 write('homeschool.html', homeschool())
-for slug in PLACES: write(f'place/{slug}.html', place(slug))
-print('built', 3 + len(PLACES), 'pages')
+for x in S: write(f'place/{x["slug"]}.html', place(x['slug']))
+for slug in PLACES: write(f'place/{slug}-print.html', printable(slug))
+print('built', 3 + len(S) + len(PLACES), 'pages')
