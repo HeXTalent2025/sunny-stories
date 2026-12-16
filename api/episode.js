@@ -19,11 +19,8 @@ import { researchPlace, placeAnchor, checkImage } from './_truth.js';
 import { ambience, renderPng, el } from './_reel.js';
 import { track, trackClaude, trackEleven } from './_costs.js';
 import ffmpegStatic from 'ffmpeg-static';
-import { Resvg } from '@resvg/resvg-js';
 import { writeFile as writeFileP } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
-import { planScene, W as SW, H as SH } from '../scripts/scene-core.mjs';
-import { defs as puppetDefs } from '../scripts/puppets.mjs';
 if (ffmpegStatic) process.env.FFMPEG_PATH = ffmpegStatic;
 
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
@@ -455,6 +452,10 @@ async function locate(bg, what) {
 
 // Storyboard stills for one scene, drawn here (no render machine): one per camera shot, a little way into it.
 async function drawBoard(ep, sceneId, n) {
+  // loaded only here, so nothing in the storyboard path can stop the rest of this function from starting
+  const { Resvg } = await import('@resvg/resvg-js');
+  const { planScene, W: SW, H: SH } = await import('../scripts/scene-core.mjs');
+  const { defs: puppetDefs } = await import('../scripts/puppets.mjs');
   const FF = process.env.FFMPEG_PATH || 'ffmpeg';
   const img = ep.images?.[sceneId], voice = ep.audio?.scenes?.[sceneId];
   if (!img?.bg || !voice?.url) throw new Error(`Scene ${sceneId} needs its painted place and its voices first`);
