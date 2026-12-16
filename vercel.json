@@ -282,6 +282,11 @@
       "source": "/christmas",
       "destination": "/",
       "permanent": false
+    },
+    {
+      "source": "/content/episodes/:path*",
+      "destination": "/",
+      "permanent": false
     }
   ]
 }
