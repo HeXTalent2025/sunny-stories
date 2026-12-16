@@ -526,6 +526,20 @@ export default async function handler(req, res) {
       await save({ images });
       return res.json({ images });
     }
+    if (action === 'mark') { // where a named landmark sits in a scene's background, as fractions of the frame
+      const { sceneId, what } = req.body;
+      const bg = ep.images?.[sceneId]?.bg;
+      if (!bg || !what) return res.status(400).json({ error: 'Background and what first' });
+      const bytes = Buffer.from(await (await fetch(bg)).arrayBuffer());
+      const j = jsonOf(await claude({ max_tokens: 300, messages: [{ role: 'user', content: [
+        { type: 'image', source: { type: 'base64', media_type: kindOf(bytes), data: bytes.toString('base64') } },
+        { type: 'text', text: `Find ${what} in this picture. Reply JSON only: {"found": true|false, "x": 0.0, "y": 0.0, "groundY": 0.0} where x and y are the centre of it as fractions of the picture width and height (0,0 top left), and groundY is the height (fraction) of open sand or ground near the bottom where people could stand.` },
+      ] }] }));
+      const images = ep.images || {};
+      images[sceneId] = { ...(images[sceneId] || {}), marks: { ...(images[sceneId]?.marks || {}), [what]: j } };
+      await save({ images });
+      return res.json(j);
+    }
     if (action === 'photo') { // a real photo of a scene's view (resized on the phone, location data already gone)
       const { sceneId, data, clear, credit } = req.body; // credit: { title, author, license, source } for freely licensed photos
       if (!ep.script?.scenes.some((x) => x.id === sceneId)) return res.status(400).json({ error: 'Unknown scene' });
