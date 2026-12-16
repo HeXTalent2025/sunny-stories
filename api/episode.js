@@ -141,6 +141,26 @@ async function fal(endpoint, body) {
 // until it passes), then the cast painted into that picture from their approved drawings (Kontext multi: picture 1 is
 // the place, the rest are the characters). Drawing cast and place in one go let the model's habits in (coconut palms
 // on every Queensland beach).
+// The approved drawings side by side on one sheet (ffmpeg), cached in Blob.
+const sheets = new Map();
+async function castSheet(urls) {
+  const key = urls.join('|');
+  if (sheets.has(key)) return sheets.get(key);
+  const { mkdtemp, writeFile: wf, readFile: rf, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { spawn } = await import('node:child_process');
+  const dir = await mkdtemp(join(tmpdir(), 'sheet-'));
+  try {
+    const files = await Promise.all(urls.map(async (u, i) => { const f = join(dir, `c${i}`); await wf(f, Buffer.from(await (await fetch(u)).arrayBuffer())); return f; }));
+    const out = join(dir, 'sheet.jpg');
+    const fc = files.map((_, i) => `[${i}:v]scale=-2:900,pad=iw+40:900:20:0:white[c${i}]`).join(';') + `;${files.map((_, i) => `[c${i}]`).join('')}hstack=inputs=${files.length}[o]`;
+    await new Promise((ok, no) => { const p = spawn(process.env.FFMPEG_PATH || 'ffmpeg', ['-y', ...files.flatMap((f) => ['-i', f]), '-filter_complex', fc, '-map', '[o]', '-q:v', '3', out]); let e = ''; p.stderr.on('data', (d) => { e = (e + d).slice(-800); }); p.on('close', (c) => (c ? no(new Error(e)) : ok())); });
+    const url = (await put(`episodes/cast-sheet-${Date.now().toString(36)}.jpg`, await rf(out), { access: 'public', contentType: 'image/jpeg', addRandomSuffix: true })).url;
+    sheets.set(key, url);
+    return url;
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}
 const WHO_SAYS = { ruby: 'Ruby (the girl in the teal shirt)', sam: 'Sam (the small boy in the khaki hat)', gran: 'Gran (the grandmother)', sunny: 'the Sunny (the yellow campervan)' };
 async function drawScene(scene, cast, truth, tries = 3, trees = '') {
   const refs = (scene.in || []).filter((w) => DRAWN.includes(w) && cast[w]?.chosen);
@@ -157,16 +177,17 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '') {
   }
   if (!refs.length) return { bytes: bg, check: bgCheck, via: 'place only' };
   const bgUrl = (await put(`episodes/tmp/bg-${Date.now().toString(36)}.jpg`, bg, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: true })).url;
-  // 2. the cast into the place
-  const prompt = `Keep the first picture exactly as it is: the same place, trees, sea, sky, colours, paint style and composition. Into it, paint these characters from the other pictures, keeping their faces, hair, clothes and proportions exactly: ${refs.map((w) => WHO_SAYS[w]).join(', ')}. What they are doing: ${scene.picture} They are small in the scene so the place is the star. No text or logos.`;
+  // 2. the cast into the place. Kontext multi takes at most four pictures, so the characters go in as one cast sheet.
+  const sheetUrl = refs.length > 1 ? await castSheet(refs.map((w) => cast[w].chosen)) : cast[refs[0]].chosen;
+  const prompt = `Keep the first picture exactly as it is: the same place, trees, sea, sky, colours, paint style and composition. Into it, paint these characters from the second picture (a sheet showing each of them side by side), keeping their faces, hair, clothes and proportions exactly: ${refs.map((w) => WHO_SAYS[w]).join(', ')}. What they are doing: ${scene.picture} They are small in the scene so the place is the star. No text or logos.`;
   let bytes, via;
   try {
-    bytes = await fal('fal-ai/flux-pro/kontext/multi', { prompt, image_urls: [bgUrl, ...refs.map((w) => cast[w].chosen)], aspect_ratio: '16:9', guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2' });
+    bytes = await fal('fal-ai/flux-pro/kontext/multi', { prompt, image_urls: [bgUrl, sheetUrl], aspect_ratio: '16:9', guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2' });
     via = 'kontext multi';
   } catch (e) {
     if (e.status !== 404 && e.status !== 422) throw e;
     console.error('episode kontext multi unavailable', e.message);
-    bytes = await fal('fal-ai/flux-pro/kontext', { prompt: prompt.replace('from the other pictures', ''), image_url: bgUrl, aspect_ratio: '16:9', guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2' });
+    bytes = await fal('fal-ai/flux-pro/kontext', { prompt: prompt.replace('from the second picture (a sheet showing each of them side by side)', ''), image_url: bgUrl, aspect_ratio: '16:9', guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2' });
     via = 'kontext (no cast refs)';
   }
   await track('content', 'fal', 0.04, 1);
