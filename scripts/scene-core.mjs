@@ -3,7 +3,6 @@
 import { execFileSync } from 'node:child_process';
 import * as P from './puppets.mjs';
 
-const out = process.argv[2] || `scene-${SCENE}.mp4`;
 export const FPS = 25, W = 1920, H = 1080, GROUND = 0.955 * H;
 const HEIGHT = { gran: 0.46, ruby: 0.37, sam: 0.30 }, VAN_SCALE = (0.52 * 1080) / 604; // the van stands a little taller than Gran
 const BUILD = { gran: [P.gran, P.granShoulder], ruby: [P.ruby, P.rubyShoulder], sam: [P.sam, P.samShoulder] };
