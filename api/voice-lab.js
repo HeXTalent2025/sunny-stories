@@ -10,9 +10,12 @@ import { adminFromBasic } from './_guard.js';
 import { getConfig, synthesize, eleven, ORIGINAL } from './_voice.js';
 import { trackEleven } from './_costs.js';
 import { put } from '@vercel/blob';
+import ffmpegStatic from 'ffmpeg-static';
+import { castMix } from './_cast.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
-export const config = { maxDuration: 60 };
+export const config = { maxDuration: 300 };
+if (ffmpegStatic) process.env.FFMPEG_PATH = ffmpegStatic;
 
 // Opening of "Lily and the Smiling Animal" (sample story on /stories): dialogue, wonder and a quiet ending beat.
 export const TEST_EXCERPT = `Lily had never been on a boat before.
@@ -98,6 +101,30 @@ export default async function handler(req, res) {
       const result = { audioBase64: out.audioBase64, format: out.format, seconds: out.durationSeconds };
       await redis.set(key, result, { ex: 7 * 86400 });
       return res.json(result);
+    }
+
+    // Library search for casting: ?action=search&gender=&age=&accent=&q=  (age: young | middle_aged | old)
+    if (action === 'search') {
+      const qs = new URLSearchParams({ page_size: '40', language: 'en', sort: 'cloned_by_count' });
+      for (const k of ['gender', 'age', 'accent']) if (req.query[k]) qs.set(k, req.query[k]);
+      if (req.query.q) qs.set('search', String(req.query.q).slice(0, 60));
+      const shared = await eleven(`/v1/shared-voices?${qs}`);
+      return res.json({ voices: (shared.voices || []).map((v) => ({ voiceId: v.voice_id, ownerId: v.public_owner_id, name: v.name, gender: v.gender, age: v.age, accent: v.accent,
+        description: [v.descriptive, v.use_case].filter(Boolean).join(' · ').replace(/_/g, ' '), about: (v.description || '').slice(0, 160), preview: v.preview_url, popularity: v.cloned_by_count || 0 })) });
+    }
+
+    // A produced cast scene: every line levelled to the same loudness, trimmed, paced, then mastered (api/_cast.js).
+    // body: { action:'cast', name, model?, lines:[{ text, voiceId, ownerId?, voiceName?, role, who, pause? }] }
+    if (req.method === 'POST' && action === 'cast') {
+      const { name, lines, model } = req.body;
+      if (!/^[a-z0-9-]{2,60}$/.test(name || '') || !Array.isArray(lines) || !lines.length || lines.length > 60) return res.status(400).json({ error: 'name and lines needed' });
+      const cfg = await getConfig(redis);
+      const ids = {};
+      for (const l of lines) if (l.voiceId && !ids[l.voiceId]) ids[l.voiceId] = await ensureInLibrary(l.voiceId, l.ownerId, l.voiceName);
+      const out = await castMix(lines.map((l) => ({ ...l, text: String(l.text).slice(0, 2500), voiceId: l.voiceId ? ids[l.voiceId] : cfg.voiceId })), model || cfg.model);
+      trackEleven('admin', lines.reduce((t, l) => t + String(l.text).length, 0));
+      const blob = await put(`voice-samples/${name}-${Date.now().toString(36)}.mp3`, out.mp3, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false });
+      return res.json({ url: blob.url, seconds: out.seconds, master: out.master, report: out.report, model: model || cfg.model });
     }
 
     // A style sample: one or more voices reading lines in turn, joined into one MP3 kept in Blob.

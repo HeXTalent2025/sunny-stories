@@ -16,7 +16,9 @@
       "maxDuration": 30
     },
     "api/voice-lab.js": {
-      "maxDuration": 60
+      "maxDuration": 300,
+      "memory": 1024,
+      "includeFiles": "{node_modules/ffmpeg-static/ffmpeg}"
     },
     "api/reel.js": {
       "maxDuration": 300,
