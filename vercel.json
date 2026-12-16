@@ -207,6 +207,26 @@
       "destination": "/api/journey-art.js"
     },
     {
+      "source": "/api/notify",
+      "destination": "/api/notify.js"
+    },
+    {
+      "source": "/next",
+      "destination": "/next/index.html"
+    },
+    {
+      "source": "/next/season",
+      "destination": "/next/season.html"
+    },
+    {
+      "source": "/next/homeschool",
+      "destination": "/next/homeschool.html"
+    },
+    {
+      "source": "/next/place/:slug",
+      "destination": "/next/place/:slug.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
