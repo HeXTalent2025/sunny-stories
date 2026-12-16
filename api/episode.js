@@ -275,7 +275,8 @@ async function cutout(who, pose, cast, tries = 3) {
     await track('content', 'fal', 0.04, 1);
     const tmp = (await put(`episodes/tmp/pose-${who}-${Date.now().toString(36)}.jpg`, drawn, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: true })).url;
     png = await falImage('fal-ai/birefnet/v2', { image_url: tmp, output_format: 'png', refine_foreground: true });
-    const ok = await checkCutout(png, who, cast[who].chosen).catch(() => ({ pass: true }));
+    const ok = await checkCutout(png, who, cast[who].chosen).catch((e) => { console.error('cutout check failed', who, e.message); return { pass: true }; });
+    console.log('cutout check', who, ok.pass, (ok.problems || []).join('; ').slice(0, 200));
     if (ok.pass) return png;
     console.error('cutout redraw', who, (ok.problems || []).join('; '));
   }
