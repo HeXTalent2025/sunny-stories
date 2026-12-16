@@ -333,8 +333,10 @@ const elevenApi = async (path, opts = {}) => {
   return r.json();
 };
 const AUDITION = {
-  sam: { gender: 'male', words: /\b(child|kid|boy|young|cheeky|playful|cartoon|character)\b/i },
-  ruby: { gender: 'female', words: /\b(child|kid|girl|young|curious|playful|cartoon|character)\b/i },
+  sam: { gender: 'male', words: /\b(child|kid|kids|boy|little|cute|cartoon|animation)\b/i,
+    design: 'A bright, playful young Australian boy cartoon character, about six, cheeky and excited, quick and bouncy, light Queensland accent, clear close studio recording with no room echo' },
+  ruby: { gender: 'female', words: /\b(child|kid|kids|girl|little|cute|cartoon|animation|teen|youth)\b/i,
+    design: 'A warm, curious young Australian girl cartoon character, about eight, thoughtful and bright, clear and gentle, light Queensland accent, clear close studio recording with no room echo' },
 };
 async function audition(role, script, current = []) {
   const A = AUDITION[role];
@@ -345,18 +347,34 @@ async function audition(role, script, current = []) {
     const j = await elevenApi(`/v1/shared-voices?${qs}`).catch(() => ({ voices: [] }));
     for (const v of j.voices || []) if (!seen.has(v.voice_id) && !current.includes(v.voice_id)) seen.set(v.voice_id, v);
   }
-  const score = (v) => (A.words.test(`${v.name} ${v.descriptive} ${v.use_case} ${v.description}`) ? 2 : 0) + (v.age === 'young' ? 1 : 0);
-  const picks = [...seen.values()].sort((a, b) => score(b) - score(a) || (b.cloned_by_count || 0) - (a.cloned_by_count || 0)).slice(0, 5);
+  // Library voices only if they are described as a child or a cartoon character (adult "young" voices don't count).
+  const lib = [...seen.values()].filter((v) => A.words.test(`${v.name} ${v.descriptive} ${v.use_case} ${v.description}`))
+    .sort((a, b) => (b.cloned_by_count || 0) - (a.cloned_by_count || 0)).slice(0, 2);
   const lines = script.scenes.flatMap((s) => s.lines.filter((l) => l.who === role)).slice(0, 4);
-  const out = [];
-  for (const v of picks) {
+  const cands = [];
+  for (const v of lib) {
     const added = await elevenApi(`/v1/voices/add/${v.public_owner_id}/${v.voice_id}`, { method: 'POST', body: JSON.stringify({ new_name: `${role} audition ${v.name}`.slice(0, 60) }) }).catch(() => ({ voice_id: v.voice_id }));
-    const voiceId = added.voice_id || v.voice_id;
+    cands.push({ voiceId: added.voice_id || v.voice_id, name: v.name, about: [v.descriptive, v.use_case].filter(Boolean).join(', ').replace(/_/g, ' ') });
+  }
+  // Designed voices: made for this character from a description (ElevenLabs Voice Design), saved so they can be used.
+  try {
+    const text = lines.map((l) => l.text).join(' ').padEnd(110, ' Look at that, Gran! Can we go and see?').slice(0, 900);
+    const d = await elevenApi('/v1/text-to-voice/design', { method: 'POST', body: JSON.stringify({ voice_description: A.design, text, model_id: 'eleven_ttv_v3', guidance_scale: 6 }) });
+    let k = 0;
+    for (const p of (d.previews || []).slice(0, 3)) {
+      k++;
+      const made = await elevenApi('/v1/text-to-voice', { method: 'POST', body: JSON.stringify({ voice_name: `${CAST[role].name} designed ${Date.now().toString(36)}${k}`, voice_description: A.design, generated_voice_id: p.generated_voice_id }) });
+      cands.push({ voiceId: made.voice_id, name: `Designed for ${CAST[role].name} (${k})`, about: 'made from a description of the character' });
+    }
+  } catch (e) { console.error('voice design', role, e.message); }
+  const out = [];
+  for (const v of cands) {
+    const voiceId = v.voiceId;
     const mix = await castMix(lines.map((l) => ({ text: l.text, voiceId, role: CAST[role].role, who: role })), 'eleven_v4', { room: true }).catch((e) => { console.error('audition', v.name, e.message); return null; });
     if (!mix) continue;
     trackEleven('content', lines.reduce((t, l) => t + l.text.length, 0)).catch(() => {});
-    const url = (await put(`episodes/auditions/${role}-${v.voice_id}.mp3`, mix.mp3, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false, allowOverwrite: true })).url;
-    out.push({ voiceId, name: v.name, about: [v.descriptive, v.use_case].filter(Boolean).join(', ').replace(/_/g, ' '), url });
+    const url = (await put(`episodes/auditions/${role}-${voiceId}.mp3`, mix.mp3, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false, allowOverwrite: true })).url;
+    out.push({ voiceId, name: v.name, about: v.about, url });
   }
   return out;
 }
