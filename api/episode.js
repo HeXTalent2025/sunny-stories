@@ -508,7 +508,7 @@ export default async function handler(req, res) {
       const tried = ((await redis.get('season_auditions')) || {})[role] || [];
       const list = await audition(role, ep.script, [v[role], ...tried.map((t) => t.voiceId)]);
       const all = (await redis.get('season_auditions')) || {};
-      all[role] = list;
+      all[role] = [...(all[role] || []), ...list].slice(-12); // keep earlier candidates to compare against
       await redis.set('season_auditions', all);
       return res.json({ [role]: list });
     }
