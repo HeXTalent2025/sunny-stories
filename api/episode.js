@@ -333,10 +333,11 @@ const elevenApi = async (path, opts = {}) => {
   return r.json();
 };
 const AUDITION = {
-  sam: { gender: 'male', words: /\b(child|kid|kids|boy|little|cute|cartoon|animation)\b/i,
-    design: 'A bright, playful young Australian boy cartoon character, about six, cheeky and excited, quick and bouncy, light Queensland accent, clear close studio recording with no room echo' },
-  ruby: { gender: 'female', words: /\b(child|kid|kids|girl|little|cute|cartoon|animation|teen|youth)\b/i,
-    design: 'A warm, curious young Australian girl cartoon character, about eight, thoughtful and bright, clear and gentle, light Queensland accent, clear close studio recording with no room echo' },
+  // Jeff is happy for Sam and Ruby to sound like young adults (ElevenLabs won't design voices that sound like children).
+  sam: { gender: 'male', words: /\b(child|kid|kids|boy|little|cute|cartoon|animation|character|young|youthful|playful|energetic)\b/i,
+    design: 'A young adult man in his early twenties with a light, bright, playful voice, quick and bouncy delivery, full of excitement, a friendly Australian accent from Queensland, ideal for an animated character. Clear close studio recording with no room echo.' },
+  ruby: { gender: 'female', words: /\b(child|kid|kids|girl|little|cute|cartoon|animation|character|teen|youth|young|youthful|curious)\b/i,
+    design: 'A young adult woman in her early twenties with a warm, bright, curious voice, thoughtful and gentle, a friendly Australian accent from Queensland, ideal for an animated character. Clear close studio recording with no room echo.' },
 };
 async function audition(role, script, current = []) {
   const A = AUDITION[role];
@@ -349,7 +350,7 @@ async function audition(role, script, current = []) {
   }
   // Library voices only if they are described as a child or a cartoon character (adult "young" voices don't count).
   const lib = [...seen.values()].filter((v) => A.words.test(`${v.name} ${v.descriptive} ${v.use_case} ${v.description}`))
-    .sort((a, b) => (b.cloned_by_count || 0) - (a.cloned_by_count || 0)).slice(0, 2);
+    .sort((a, b) => (b.cloned_by_count || 0) - (a.cloned_by_count || 0)).slice(0, 3);
   const lines = script.scenes.flatMap((s) => s.lines.filter((l) => l.who === role)).slice(0, 4);
   const cands = [];
   for (const v of lib) {
