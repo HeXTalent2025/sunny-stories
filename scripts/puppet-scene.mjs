@@ -3,7 +3,7 @@
 //   SITE=https://sunnystories.co ADMIN_KEY=… N=1 SCENE=s3 FFMPEG=… node scripts/puppet-scene.mjs out.mp4
 import { Resvg } from '@resvg/resvg-js';
 import { spawn, execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync } from 'node:fs';
 import * as P from './puppets.mjs';
 
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, N = '1', SCENE = 's3', FFMPEG = 'ffmpeg' } = process.env;
@@ -30,14 +30,16 @@ const STAGE = {
 };
 
 const api = async (path, body) => (await fetch(`${SITE}/api/episode${path}`, body ? { method: 'POST', headers: { 'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: { 'x-admin-key': ADMIN_KEY } })).json();
-const ep = await api(`?n=${N}`);
+// LOCAL=ep.json uses a saved episode (with local bg/voice paths in images[id].bg / audio.scenes[id].url) — for previews
+const ep = process.env.LOCAL ? JSON.parse(readFileSync(process.env.LOCAL, 'utf8')) : await api(`?n=${N}`);
 const scene = ep.script.scenes.find((s) => s.id === SCENE);
 const stage = STAGE[SCENE];
 const img = ep.images[SCENE];
 const mark = img.marks?.[stage.mark];
 const voice = ep.audio.scenes[SCENE];
 const dl = async (url, f) => writeFileSync(f, Buffer.from(await (await fetch(url)).arrayBuffer()));
-await dl(img.bg, '/tmp/bg.jpg'); await dl(voice.url, '/tmp/voice.mp3');
+if (process.env.LOCAL) { execFileSync('cp', [img.bg, '/tmp/bg.jpg']); execFileSync('cp', [voice.url, '/tmp/voice.mp3']); }
+else { await dl(img.bg, '/tmp/bg.jpg'); await dl(voice.url, '/tmp/voice.mp3'); }
 const DUR = voice.seconds;
 
 // voice envelope per frame
@@ -91,8 +93,10 @@ const target = mark?.found ? { x: mark.x * W, y: (mark.y - 0.07) * H } : null;
 const people = Object.entries(stage.cast).map(([who, c]) => {
   const pos = { x: c.x * W, y: GROUND, scale: (HEIGHT[who] * H) / 1000, facing: c.facing };
   const sh = BUILD[who][1](pos);
-  const local = (wx, wy) => { let a = Math.atan2(wy - sh.y, wx - sh.x) * 180 / Math.PI; if (c.facing < 0) a = 180 - a; return ((a + 540) % 360) - 180; };
-  return { who, pos, aim: target ? local(target.x, target.y) - 7 : -10, open: target ? local(target.x, target.y) + 25 : 10 };
+  // far-off things are pointed at almost level: aim sideways towards them, raised 8–30 degrees, never straight up
+  const local = (wx, wy) => { const dir = Math.sign(wx - sh.x) || c.facing; const elev = Math.max(8, Math.min(30, Math.atan2(sh.y - wy, Math.abs(wx - sh.x)) * 180 / Math.PI));
+    let a = dir > 0 ? -elev : 180 + elev; if (c.facing < 0) a = 180 - a; return ((a + 540) % 360) - 180; };
+  return { who, pos, aim: target ? local(target.x, target.y) : -10, open: target ? local(target.x, target.y) + 25 : 10 };
 });
 const blinkAt = (who) => { const seed = { gran: 0.7, ruby: 1.9, sam: 3.1 }[who]; return (t) => ((t + seed) % 3.7) < 0.13; };
 
@@ -105,24 +109,98 @@ function frame(t, f) {
     const talking = speaking?.who === p.who;
     const mouth = talking ? env[f] || 0 : 0;
     const pt = w('point'), op = w('open') * (1 - pt);
-    const rest = 80 + Math.sin(t * 2.1 + p.pos.x) * 3 + mouth * 5;
+    const talk = talking ? Math.min(1, (t - speaking.start) / 0.4) : 0; // eases in at the start of a line
+    const rest = 80 + Math.sin(t * 2.1 + p.pos.x) * 3 - talk * (14 + Math.sin(t * 3.3) * 10) - mouth * 8; // talkers' hands move with the words
     const arm = rest * (1 - pt - op) + p.aim * pt + p.open * op;
     // eyes: towards what's pointed at, otherwise towards whoever is talking
     let look = 0;
     if (pointing > 0.3 && target) look = Math.sign((target.x - p.pos.x) * p.pos.facing) * pointing;
     else if (speaking && !talking) { const s = people.find((q) => q.who === speaking.who); if (s) look = Math.sign((s.pos.x - p.pos.x) * p.pos.facing) * 0.7; }
-    const nod = (w('nod') * Math.sin(t * 9) * 4) + (talking ? mouth * 2.5 : 0);
+    const nod = (w('nod') * Math.sin(t * 9) * 5) + (talking ? mouth * 5 + Math.sin(t * 4.7) * 2 : 0);
     return BUILD[p.who][0]({ ...p.pos, t, mouth, blink: blinkAt(p.who)(t) ? 1 : 0, arm, point: pt > 0.4 ? 1 : 0, look, nod, write: w('write') });
   }).join('');
 }
 
-const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-loop', '1', '-i', '/tmp/bg.jpg', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-i', '/tmp/voice.mp3',
-  '-filter_complex', `[0]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},setsar=1[b];[b][1]overlay=0:0:shortest=1,format=yuv420p[v]`,
-  '-map', '[v]', '-map', '2:a', '-t', String(DUR), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+// ---- camera: wide to open, head-and-shoulders on whoever is talking, wide again when someone points at the place ----
+const pointMoves = stage.moves.filter((m) => m.kind === 'point');
+const clampCam = (c) => { const vw = W / c.z, vh = H / c.z; return { z: c.z, cx: Math.min(W - vw / 2, Math.max(vw / 2, c.cx)), cy: Math.min(H - vh / 2, Math.max(vh / 2, c.cy)) }; };
+const WIDE = { z: 1, cx: W / 2, cy: H / 2 };
+function closeOn(who) {
+  const p = people.find((q) => q.who === who); const s = p.pos.scale;
+  const top = GROUND - 1010 * s, boxH = 620 * s;                    // hat to chest
+  const z = Math.min(3.1, Math.max(1.6, (H * 0.86) / boxH)), vw = W / z, vh = H / z;
+  return clampCam({ z, cx: p.pos.x + p.pos.facing * vw * 0.07, cy: top - vh * 0.06 + vh / 2 });
+}
+function pointShot(whos) {
+  const xs = [], ys = [];
+  for (const w of whos) { const p = people.find((q) => q.who === w); xs.push(p.pos.x - 120, p.pos.x + 120); ys.push(GROUND - 1010 * p.pos.scale, GROUND); }
+  if (target) { xs.push(target.x - 80, target.x + 80); ys.push(target.y - 80); }
+  const bw = (Math.max(...xs) - Math.min(...xs)) * 1.2, bh = (Math.max(...ys) - Math.min(...ys)) * 1.15;
+  const z = Math.max(1, Math.min(1.7, W / bw, H / bh));
+  return clampCam({ z, cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2 });
+}
+const shots = [{ from: 0, cam: WIDE, kind: 'wide' }];
+const openUntil = Math.max(2.6, times[0].start + 1.6);
+times.forEach((l, i) => {
+  const pts = pointMoves.filter((m) => i >= m.from && i <= m.to).map((m) => m.who);
+  const opens = stage.moves.filter((m) => m.kind === 'open' && i >= m.from && i <= m.to);
+  const cur = shots.at(-1).kind;
+  let shot;
+  if (pts.length) shot = { kind: `point:${pts.join()}`, cam: pointShot([...new Set(pts)]) };
+  else if (opens.length) shot = { kind: 'wide', cam: WIDE };                   // "this is the place": show the place
+  else if (l.end - l.start >= 1.4 || (l.end - l.start >= 0.9 && cur !== `close:${l.who}`)) shot = { kind: `close:${l.who}`, cam: closeOn(l.who) };
+  else return; // a very short line stays on the current shot
+  const from = Math.max(i === 0 ? openUntil : 0, l.start - 0.2);
+  const last = shots.at(-1);
+  if (last.kind === shot.kind) return;
+  if (from - last.from < 1.2 && shots.length > 1) { shots[shots.length - 1] = { ...shot, from: last.from }; return; } // no cuts closer than 1.2s
+  shots.push({ ...shot, from });
+});
+shots.forEach((s, i) => { s.to = shots[i + 1]?.from ?? DUR; });
+// a close shot held longer than 7s cuts to a mid shot of the speaker and whoever stands nearest, halfway through
+for (let i = 0; i < shots.length; i++) {
+  const s = shots[i];
+  if (!s.kind.startsWith('close:') || s.to - s.from <= 7) continue;
+  const who = s.kind.slice(6), me = people.find((q) => q.who === who);
+  const near = people.filter((q) => q !== me).sort((a, b) => Math.abs(a.pos.x - me.pos.x) - Math.abs(b.pos.x - me.pos.x))[0];
+  const xs = [me.pos.x, near.pos.x], top = GROUND - 1010 * Math.max(me.pos.scale, near.pos.scale);
+  const z = Math.max(1.2, Math.min(1.8, W / ((Math.max(...xs) - Math.min(...xs) + 520) * 1.1)));
+  const mid = { kind: `mid:${who}`, from: s.from + (s.to - s.from) / 2, to: s.to, cam: clampCam({ z, cx: (xs[0] + xs[1]) / 2, cy: top + (H / z) / 2 - 40 }) };
+  s.to = mid.from; shots.splice(i + 1, 0, mid); i++;
+}
+console.log('shots', shots.map((s) => `${s.from.toFixed(1)} ${s.kind}`).join(' | '));
+function camAt(t) {
+  const s = shots.findLast((q) => t >= q.from) || shots[0];
+  const k = (t - s.from) / Math.max(1, s.to - s.from);           // a slow push in across each shot
+  return clampCam({ z: s.cam.z * (1 + 0.035 * k), cx: s.cam.cx, cy: s.cam.cy });
+}
+
+// the place: sharp, and a softened copy that shows through on close shots (like a real lens)
+execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', '/tmp/bg.jpg', '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`, '-q:v', '3', '/tmp/bg_s.jpg']);
+execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', '/tmp/bg_s.jpg', '-vf', 'gblur=sigma=7', '-q:v', '4', '/tmp/bg_b.jpg']);
+const BG_S = `data:image/jpeg;base64,${readFileSync('/tmp/bg_s.jpg').toString('base64')}`;
+const BG_B = `data:image/jpeg;base64,${readFileSync('/tmp/bg_b.jpg').toString('base64')}`;
+
+if (process.env.STILLS) {
+  for (const ts of process.env.STILLS.split(',')) {
+    const t = Number(ts), c = camAt(t), soft = Math.max(0, Math.min(1, (c.z - 1.15) / 0.9));
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs><g transform="translate(${W / 2} ${H / 2}) scale(${c.z}) translate(${-c.cx} ${-c.cy})"><image href="${BG_B}" width="${W}" height="${H}"/><image href="${BG_S}" width="${W}" height="${H}" opacity="${1 - soft}"/>${frame(t, Math.round(t * FPS))}</g></svg>`;
+    writeFileSync(`${out}.${ts}.png`, new Resvg(svg, { fitTo: { mode: 'width', value: 960 } }).render().asPng());
+  }
+  process.exit(0);
+}
+const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-i', '/tmp/voice.mp3',
+  '-map', '0:v', '-map', '1:a', '-t', String(DUR), '-vf', 'format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
 const write = (buf) => new Promise((r) => (ff.stdin.write(buf) ? r() : ff.stdin.once('drain', r)));
 const total = Math.ceil(DUR * FPS);
 for (let f = 0; f < total; f++) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs>${frame(f / FPS, f)}</svg>`;
+  const t = f / FPS, c = camAt(t), soft = Math.max(0, Math.min(1, (c.z - 1.15) / 0.9));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}"><defs>${P.defs()}</defs>
+    <g transform="translate(${W / 2} ${H / 2}) scale(${c.z.toFixed(4)}) translate(${(-c.cx).toFixed(1)} ${(-c.cy).toFixed(1)})">
+      <image href="${BG_B}" width="${W}" height="${H}"/>
+      <image href="${BG_S}" width="${W}" height="${H}" opacity="${(1 - soft).toFixed(3)}"/>
+      ${frame(t, f)}
+    </g></svg>`;
   await write(new Resvg(svg).render().asPng());
   if (f % 100 === 0) console.log('frame', f, '/', total);
 }
