@@ -223,7 +223,7 @@ export default async function handler(req, res) {
         await save({ audio });
       }
       if (!audio.bed) {
-        const bed = await ambience(`${b.place}: small waves on a sandy beach at a river mouth, a few seagulls far off, light sea breeze`, 22).catch(() => null);
+        const bed = await ambience(`${b.place}: small waves on a sandy beach at a river mouth, a few seagulls far off, light sea breeze`, 22).catch((e) => { console.error('episode bed', e.message); return null; });
         if (bed) audio.bed = (await put(`episodes/${n}/bed.mp3`, bed, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false, allowOverwrite: true })).url;
       }
       await save({ audio });
