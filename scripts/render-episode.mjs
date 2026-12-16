@@ -82,7 +82,13 @@ async function upload(file, name) {
 const ep = await api();
 if (!ep.script || !ep.audio || !ep.images || !ep.cards) throw new Error('Episode not ready: needs script, audio, images and cards');
 const dir = await mkdtemp(join(tmpdir(), `ep${N}-`));
-const bed = ep.audio.bed ? await get(ep.audio.bed, join(dir, 'bed.mp3')) : null;
+// The sound bed: ElevenLabs' ambience when the API key can make it, otherwise soft surf made here (filtered brown
+// noise swelling every few seconds like small waves on sand).
+let bed = ep.audio.bed ? await get(ep.audio.bed, join(dir, 'bed.mp3')) : null;
+if (!bed) {
+  bed = join(dir, 'bed.wav');
+  await run(['-f', 'lavfi', '-i', 'anoisesrc=d=40:c=brown:a=0.5:r=48000', '-af', "highpass=f=90,lowpass=f=900,volume='0.35+0.3*pow(sin(PI*t/6.5),4)':eval=frame,afade=t=in:d=1,afade=t=out:st=38:d=2", '-ac', '2', bed]);
+}
 const scenes = [];
 for (const s of ep.script.scenes) {
   const img = await get(ep.images[s.id].url, join(dir, `${s.id}.jpg`));
