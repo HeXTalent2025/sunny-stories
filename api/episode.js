@@ -206,6 +206,40 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null
   return { bytes, check, via: photo ? `${via}, from photo` : via, background: bgCheck };
 }
 
+
+// ---------- freely licensed photos (Wikimedia Commons) ----------
+const UA = { 'User-Agent': 'SunnyStoriesEpisodeBuilder/1.0 (https://sunnystories.co)' };
+const strip = (h) => String(h || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+async function commonsCandidates(cats) {
+  const out = [];
+  for (const c of cats) {
+    const u = `https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=categorymembers&gcmtitle=Category:${encodeURIComponent(c)}&gcmtype=file&gcmlimit=200&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=1920`;
+    const j = await (await fetch(u, { headers: UA })).json();
+    for (const p of Object.values(j.query?.pages || {})) {
+      const i = p.imageinfo?.[0]; if (!i) continue;
+      const m = i.extmetadata || {}, lic = strip(m.LicenseShortName?.value);
+      if (i.width < 1600 || i.width < i.height * 1.25) continue;           // landscape, big enough
+      if (!/CC BY|CC0|Public domain/i.test(lic) || /NC|ND/i.test(lic)) continue; // free for commercial use, edits allowed
+      if (out.some((o) => o.title === p.title)) continue;
+      out.push({ title: p.title, big: i.thumburl, small: i.thumburl.replace(/\/1920px-/, '/640px-'), source: i.descriptionurl, license: lic, author: strip(m.Artist?.value).slice(0, 120) || 'Wikimedia Commons contributor' });
+    }
+  }
+  return out;
+}
+
+/** Claude looks at the candidates and picks one photo per scene that shows that scene's view. */
+async function pickPhotos(cands, scenes, place) {
+  const content = [];
+  const imgs = await Promise.all(cands.map(async (c) => Buffer.from(await (await fetch(c.small, { headers: UA })).arrayBuffer())));
+  cands.forEach((c, i) => { content.push({ type: 'text', text: `Photo ${i + 1}` }); content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: imgs[i].toString('base64') } }); });
+  content.push({ type: 'text', text: `These are freely licensed photos of ${place}. Each scene of a children's episode will be painted from one photo, so the photo must show the scene's view: the right landmarks, shoreline and trees, in daylight, without people close up, crowds, cars filling the frame or text. A photo can serve several scenes.
+SCENES:
+${scenes.map((s) => `${s.id}: ${s.setting || s.picture}`).join('\n')}
+Reply as JSON only: {"picks": {"<scene id>": {"photo": n or null, "why": "a few words on what the photo shows"}}}. Use null when no photo fits well; a wrong view is worse than none.` });
+  const j = await claude({ max_tokens: 1500, messages: [{ role: 'user', content }] });
+  return jsonOf(j).picks || {};
+}
+
 // ---------- cards ----------
 const C = { deep: '#306ca4', ocean: '#38a2c2', bright: '#40dbe1', ink: '#1a2e3a', paper: '#f5fbfd' };
 function card(w, hgt, top, big, small) {
@@ -306,6 +340,26 @@ export default async function handler(req, res) {
       }
       await save({ photos });
       return res.json({ photos });
+    }
+    if (action === 'commonsPhotos') { // pick a freely licensed photo per scene from the brief's Commons categories
+      if (!ep.script) return res.status(409).json({ error: 'Write the script first' });
+      let cands = await commonsCandidates(b.commons || []);
+      // spread the picks across categories, at most 24 photos to look at
+      const byCat = {}; for (const c of cands) (byCat[c.title.split(' ')[0]] ||= []).push(c);
+      cands = cands.filter((_, i) => i % Math.max(1, Math.ceil(cands.length / 24)) === 0).slice(0, 24);
+      const picks = await pickPhotos(cands, ep.script.scenes, b.place);
+      const photos = ep.photos || {};
+      const chosen = {};
+      for (const [id, pk] of Object.entries(picks)) {
+        const c = cands[Number(pk?.photo) - 1];
+        if (!c || !ep.script.scenes.some((x) => x.id === id)) continue;
+        const bytes = Buffer.from(await (await fetch(c.big, { headers: UA })).arrayBuffer());
+        const url = (await put(`episodes/${n}/photos/${id}-commons-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: true })).url;
+        photos[id] = { url, at: Date.now(), why: pk.why, credit: { title: c.title.replace(/^File:/, ''), author: c.author, license: c.license, source: c.source } };
+        chosen[id] = { why: pk.why, title: c.title, license: c.license };
+      }
+      await save({ photos });
+      return res.json({ looked: cands.length, chosen });
     }
     if (action === 'setAudio') { // put back scene audio already made (Blob URLs only), e.g. after a lost save
       const a = req.body.audio;
