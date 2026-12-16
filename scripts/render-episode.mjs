@@ -65,7 +65,7 @@ async function build(dir, parts, w, h, bedFile, name, vertical) {
   let fc = '[1:a]aresample=48000[voice]';
   if (bedFile) {
     args.push('-stream_loop', '-1', '-i', bedFile);
-    fc += `;[2:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.12,afade=t=in:d=2,afade=t=out:st=${(total - 3).toFixed(2)}:d=3[bed];[voice][bed]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]`;
+    fc += `;[2:a]aresample=48000,aformat=channel_layouts=stereo,volume=${ep.audio.bedLufs ? 1 : 0.12},afade=t=in:d=2,afade=t=out:st=${(total - 3).toFixed(2)}:d=3[bed];[voice][bed]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]`;
   } else fc += ';[voice]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]';
   args.push('-filter_complex', fc, '-map', '0:v', '-map', '[a]', '-t', total.toFixed(3), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-r', String(FPS),
     '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-movflags', '+faststart', out);

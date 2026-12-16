@@ -380,6 +380,23 @@ async function audition(role, script, current = []) {
   return out;
 }
 
+
+// The beach sound at a fixed loudness well under the voices (voices master at about -16 LUFS; the bed sits at -36,
+// 20 dB below, there but never in the way). The renderer and the review page both play it as it is.
+const BED_LUFS = -36;
+async function levelBed(bytes) {
+  const { mkdtemp, writeFile: wf, readFile: rf, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { spawn } = await import('node:child_process');
+  const dir = await mkdtemp(join(tmpdir(), 'bed-'));
+  try {
+    await wf(join(dir, 'in.mp3'), bytes);
+    await new Promise((ok, no) => { const p = spawn(process.env.FFMPEG_PATH || 'ffmpeg', ['-y', '-i', join(dir, 'in.mp3'), '-af', `loudnorm=I=${BED_LUFS}:TP=-20:LRA=7,aresample=44100`, '-b:a', '128k', join(dir, 'out.mp3')]); let e = ''; p.stderr.on('data', (d) => { e = (e + d).slice(-800); }); p.on('close', (c) => (c ? no(new Error(e)) : ok())); });
+    return await rf(join(dir, 'out.mp3'));
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}
+
 // ---------- cards ----------
 const C = { deep: '#306ca4', ocean: '#38a2c2', bright: '#40dbe1', ink: '#1a2e3a', paper: '#f5fbfd' };
 function card(w, hgt, top, big, small, foot = '') {
@@ -447,7 +464,7 @@ export default async function handler(req, res) {
       }
       if (!audio.bed) {
         const bed = await ambience(`${b.place}: small waves on a sandy beach at a river mouth, a few seagulls far off, light sea breeze`, 22).catch((e) => { console.error('episode bed', e.message); return null; });
-        if (bed) audio.bed = (await put(`episodes/${n}/bed.mp3`, bed, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false, allowOverwrite: true })).url;
+        if (bed) audio.bed = (await put(`episodes/${n}/bed-${Date.now().toString(36)}.mp3`, await levelBed(bed), { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false, allowOverwrite: true })).url;
       }
       await save({ audio });
       return res.json({ audio });
@@ -519,6 +536,13 @@ export default async function handler(req, res) {
       const v = await voices();
       await redis.set('season_voices', { ...v, [role]: voiceId });
       return res.json({ ok: true });
+    }
+    if (action === 'levelBed') { // bring an existing beach sound down to the bed level
+      if (!ep.audio?.bed) return res.status(409).json({ error: 'No sound bed yet' });
+      const leveled = await levelBed(Buffer.from(await (await fetch(ep.audio.bed)).arrayBuffer()));
+      const url = (await put(`episodes/${n}/bed-${Date.now().toString(36)}.mp3`, leveled, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false })).url;
+      await save({ audio: { ...ep.audio, bed: url, bedLufs: BED_LUFS } });
+      return res.json({ bed: url });
     }
     if (action === 'setAudio') { // put back scene audio already made (Blob URLs only), e.g. after a lost save
       const a = req.body.audio;
