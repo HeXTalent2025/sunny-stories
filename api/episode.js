@@ -392,7 +392,7 @@ async function levelBed(bytes) {
   const dir = await mkdtemp(join(tmpdir(), 'bed-'));
   try {
     await wf(join(dir, 'in.mp3'), bytes);
-    await new Promise((ok, no) => { const p = spawn(process.env.FFMPEG_PATH || 'ffmpeg', ['-y', '-i', join(dir, 'in.mp3'), '-af', `loudnorm=I=${BED_LUFS}:TP=-20:LRA=7,aresample=44100`, '-b:a', '128k', join(dir, 'out.mp3')]); let e = ''; p.stderr.on('data', (d) => { e = (e + d).slice(-800); }); p.on('close', (c) => (c ? no(new Error(e)) : ok())); });
+    await new Promise((ok, no) => { const p = spawn(process.env.FFMPEG_PATH || 'ffmpeg', ['-y', '-i', join(dir, 'in.mp3'), '-af', `loudnorm=I=${BED_LUFS}:TP=-9:LRA=7,aresample=44100`, '-b:a', '128k', join(dir, 'out.mp3')]); let e = ''; p.stderr.on('data', (d) => { e = (e + d).slice(-800); }); p.on('close', (c) => (c ? no(new Error(e)) : ok())); });
     return await rf(join(dir, 'out.mp3'));
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
