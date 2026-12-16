@@ -41,13 +41,23 @@ async function review(bytes, brief) {
 const MODELS = {
   flux: (prompt) => ['fal-ai/flux/dev', { prompt, image_size: { width: 896, height: 1152 }, num_inference_steps: 32, guidance_scale: 4.5, num_images: 1, enable_safety_checker: true, seed: Math.floor(Math.random() * 1e9) }],
   imagen: (prompt) => ['fal-ai/imagen4/preview', { prompt, aspect_ratio: '3:4', num_images: 1 }],
+  imagenFast: (prompt) => ['fal-ai/imagen4/preview/fast', { prompt, aspect_ratio: '3:4', num_images: 1 }],
+  fluxPro: (prompt) => ['fal-ai/flux-pro/v1.1', { prompt, image_size: { width: 896, height: 1152 }, num_images: 1, safety_tolerance: '2' }],
 };
+// When an illustrator isn't available on fal, fall through to the next one.
+const CHAIN = { imagen: ['imagen', 'imagenFast', 'fluxPro', 'flux'], flux: ['flux'], fluxPro: ['fluxPro', 'flux'] };
 
 async function drawOne(who, model = 'imagen') {
   const c = CAST[who];
   const prompt = `${LOOK} ${styled(c.vehicle ? c.brief + ' Plain warm off-white paper background, no people, no text, no logos.' : `${FRAME} ${c.brief}`)} ${LOOK}`;
-  const [endpoint, body] = (MODELS[model] || MODELS.imagen)(prompt.slice(0, 1900));
-  const bytes = await falRun(endpoint, body, 'admin');
+  let bytes, used, last;
+  for (const m of CHAIN[model] || CHAIN.imagen) {
+    const [endpoint, body] = MODELS[m](prompt.slice(0, 1900));
+    try { bytes = await falRun(endpoint, body, 'admin'); used = m; break; }
+    catch (e) { last = e; if (!/fal 404|fal 422/.test(e.message)) throw e; }
+  }
+  if (!bytes) throw last;
+  model = used;
   const url = await keepImage(`cast/${who}/${Date.now().toString(36)}.jpg`, bytes);
   const notes = await review(bytes, c.brief).catch(() => ({ score: 0 }));
   return { url, model, score: notes.score || 0, matches: notes.matches || '', problems: notes.problems || '', at: Date.now() };
