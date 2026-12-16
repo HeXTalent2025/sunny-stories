@@ -239,6 +239,14 @@
       "destination": "/next/sample-print.html"
     },
     {
+      "source": "/next/place/:path*",
+      "destination": "/next/season.html"
+    },
+    {
+      "source": "/next/:path*",
+      "destination": "/next/index.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
