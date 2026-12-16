@@ -162,13 +162,24 @@ async function castSheet(urls) {
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 const WHO_SAYS = { ruby: 'Ruby (the girl in the teal shirt)', sam: 'Sam (the small boy in the khaki hat)', gran: 'Gran (the grandmother)', sunny: 'the Sunny (the yellow campervan)' };
-async function drawScene(scene, cast, truth, tries = 3, trees = '') {
+async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null) {
   const refs = (scene.in || []).filter((w) => DRAWN.includes(w) && cast[w]?.chosen);
   const look = cast.look?.look || 'Soft watercolour with coloured-pencil texture and light pencil outlines, on textured paper.';
   const place = `${truth.place}, Australia. ${String(truth.landform || '').split('. ')[0]}. Colours: ${String(truth.colours || '').slice(0, 120)}.${trees ? ` The only trees: ${trees}.` : ''}`;
-  // 1. the place on its own
+  // 1. the place on its own. From a real photo of this exact view when there is one (the model has never seen most
+  // places, so text alone gives a generic beach); each retry stays closer to the photo.
   let bg, bgCheck;
-  for (let t = 0; t < tries; t++) {
+  if (photo) {
+    const photoBytes = Buffer.from(await (await fetch(photo)).arrayBuffer());
+    for (let t = 0; t < tries; t++) {
+      bg = await fal('fal-ai/flux/dev/image-to-image', { image_url: photo, strength: 0.62 - 0.08 * t, num_inference_steps: 40, guidance_scale: 3.5, num_images: 1, output_format: 'jpeg',
+        prompt: `${look} A picture-book painting of this exact view, keeping every landform, the shoreline, the skyline, the trees, buildings and the real colours just as they are. Remove any people. No text, letters, signs or logos.` });
+      await track('content', 'fal', 0.03, 1);
+      bgCheck = await checkImage(bg, truth, scene.setting || scene.picture, photoBytes).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
+      if (bgCheck.pass) break;
+    }
+  }
+  for (let t = 0; !photo && t < tries; t++) {
     const prompt = `${look} A wide 16:9 picture-book landscape with no people in it. ${scene.setting || scene.picture} ${place} Leave open space in the foreground for characters. No text, letters, signs or logos.`;
     bg = await fal('fal-ai/flux-pro/v1.1', { prompt, image_size: { width: 1920, height: 1088 }, num_images: 1, safety_tolerance: '2' });
     await track('content', 'fal', 0.05, 1);
@@ -191,8 +202,8 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '') {
     via = 'kontext (no cast refs)';
   }
   await track('content', 'fal', 0.04, 1);
-  const check = await checkImage(bytes, truth, scene.picture).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
-  return { bytes, check, via, background: bgCheck };
+  const check = photo ? { pass: bgCheck.pass, problems: bgCheck.problems } : await checkImage(bytes, truth, scene.picture).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
+  return { bytes, check, via: photo ? `${via}, from photo` : via, background: bgCheck };
 }
 
 // ---------- cards ----------
@@ -274,13 +285,27 @@ export default async function handler(req, res) {
       const todo = ep.script.scenes.filter((s) => !only || only.includes(s.id));
       let i = 0;
       const worker = async () => { while (i < todo.length) { const s = todo[i++];
-        const { bytes, check, via, background } = await drawScene(s, cast, ep.truth, 3, b.trees);
+        const { bytes, check, via, background } = await drawScene(s, cast, ep.truth, 3, b.trees, ep.photos?.[s.id]?.url);
         const url = (await put(`episodes/${n}/scene-${s.id}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
         images[s.id] = { url, pass: check.pass, problems: check.problems, via, backgroundPass: background?.pass };
       } };
       await Promise.all([worker(), worker(), worker(), worker()]);
       await save({ images });
       return res.json({ images });
+    }
+    if (action === 'photo') { // a real photo of a scene's view (resized on the phone, location data already gone)
+      const { sceneId, data, clear } = req.body;
+      if (!ep.script?.scenes.some((x) => x.id === sceneId)) return res.status(400).json({ error: 'Unknown scene' });
+      const photos = ep.photos || {};
+      if (clear) delete photos[sceneId];
+      else {
+        const bytes = Buffer.from(String(data || '').replace(/^data:image\/jpeg;base64,/, ''), 'base64');
+        if (bytes.length < 20000 || bytes.length > 4e6 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return res.status(400).json({ error: 'A JPEG photo is needed' });
+        const url = (await put(`episodes/${n}/photos/${sceneId}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: true })).url;
+        photos[sceneId] = { url, at: Date.now() };
+      }
+      await save({ photos });
+      return res.json({ photos });
     }
     if (action === 'setAudio') { // put back scene audio already made (Blob URLs only), e.g. after a lost save
       const a = req.body.audio;
