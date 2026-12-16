@@ -11,7 +11,7 @@ import * as P from './puppets.mjs';
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, N = '1', SCENE = 's3', FFMPEG = 'ffmpeg' } = process.env;
 const out = process.argv[2] || `scene-${SCENE}.mp4`;
 const FPS = 25, W = 1920, H = 1080, GROUND = 0.955 * H;
-const HEIGHT = { gran: 0.46, ruby: 0.37, sam: 0.30 };
+const HEIGHT = { gran: 0.46, ruby: 0.37, sam: 0.30 }, VAN_SCALE = (0.52 * 1080) / 604; // the van stands a little taller than Gran
 const BUILD = { gran: [P.gran, P.granShoulder], ruby: [P.ruby, P.rubyShoulder], sam: [P.sam, P.samShoulder] };
 
 // Stage plans: where each character stands (fraction across, facing) and what they do on which line (0-based).
@@ -36,9 +36,10 @@ const api = async (path, body) => (await fetch(`${SITE}/api/episode${path}`, bod
 // LOCAL=ep.json uses a saved episode (with local bg/voice paths in images[id].bg / audio.scenes[id].url) — for previews
 const ep = process.env.LOCAL ? JSON.parse(readFileSync(process.env.LOCAL, 'utf8')) : await api(`?n=${N}`);
 const scene = ep.script.scenes.find((s) => s.id === SCENE);
-const stage = STAGE[SCENE];
+const stage = ep.stage?.[SCENE] || STAGE[SCENE] || { cast: {}, moves: [] }; // staging reviewed on /episode, else the built-in plan
+stage.moves ||= [];
 const img = ep.images[SCENE];
-const mark = img.marks?.[stage.mark];
+const mark = stage.mark ? img.marks?.[stage.mark] : null;
 const voice = ep.audio.scenes[SCENE];
 const dl = async (url, f) => writeFileSync(f, Buffer.from(await (await fetch(url)).arrayBuffer()));
 if (process.env.PART === undefined) { // render parts reuse the parent's downloads
@@ -123,12 +124,24 @@ const people = Object.entries(stage.cast).map(([who, c]) => {
     let a = dir > 0 ? -elev : 180 + elev; if (c.facing < 0) a = 180 - a; return ((a + 540) % 360) - 180; };
   return { who, pos, aim: target ? local(target.x, target.y) : -10, open: target ? local(target.x, target.y) + 25 : 10 };
 });
+// resvg panics on a group that lies wholly outside a zoomed view, so anything off camera is not drawn at all
+const seen = (c, l, t, r, b) => { const vw = W / c.z, vh = H / c.z; return r > c.cx - vw / 2 && l < c.cx + vw / 2 && b > c.cy - vh / 2 && t < c.cy + vh / 2; };
+// Gran's van: parked, or driving off along the road (wheels turn with the distance travelled)
+function vanAt(t, c) {
+  if (!stage.van) return '';
+  const d = stage.moves.find((m) => m.kind === 'drive');
+  const k = d ? Math.max(0, Math.min(1, (t - d.at) / (d.dur || 4))) : 0, e = k * k;   // pulls away slowly, then goes
+  const travel = e * W * 1.1 * stage.van.facing;
+  const x = stage.van.x * W + travel;
+  if (!seen(c, x - 560 * VAN_SCALE, GROUND - 640 * VAN_SCALE, x + 560 * VAN_SCALE, GROUND)) return '';
+  return P.van({ x, y: GROUND - 6, scale: VAN_SCALE, facing: stage.van.facing, roll: (Math.abs(travel) / (78 * VAN_SCALE)) * (180 / Math.PI), t: k > 0 && k < 1 ? t : 0 });
+}
 const blinkAt = (who) => { const seed = { gran: 0.7, ruby: 1.9, sam: 3.1 }[who]; return (t) => ((t + seed) % 3.7) < 0.13; };
 
 function frame(t, f, c = WIDE_CAM) {
   const speaking = times.find((l) => t >= l.start - 0.05 && t <= l.end + 0.05);
   const pointing = stage.moves.filter((m) => m.kind === 'point').reduce((a, m) => Math.max(a, on(m, t)), 0);
-  return ambient(t, c) + people.map((p) => {
+  return ambient(t, c) + vanAt(t, c) + people.map((p) => {
     const mine = stage.moves.filter((m) => m.who === p.who);
     const walk = mine.find((m) => m.kind === 'walkin' && t < m.at + m.dur);
     let pos = p.pos, step = 0;
@@ -150,6 +163,7 @@ function frame(t, f, c = WIDE_CAM) {
     if (pointing > 0.3 && target) look = Math.sign((target.x - p.pos.x) * p.pos.facing) * pointing;
     else if (speaking && !talking) { const s = people.find((q) => q.who === speaking.who); if (s) look = Math.sign((s.pos.x - p.pos.x) * p.pos.facing) * 0.7; }
     const nod = (w('nod') * Math.sin(t * 9) * 5) + (talking ? mouth * 5 + Math.sin(t * 4.7) * 2 : 0);
+    if (!seen(c, pos.x - 260 * pos.scale, pos.y - 1060 * pos.scale, pos.x + 260 * pos.scale, pos.y + 10)) return '';
     return BUILD[p.who][0]({ ...pos, step, t, mouth, blink: blinkAt(p.who)(t) ? 1 : 0, arm, point: pt > 0.4 ? 1 : 0, look, nod, write: w('write') });
   }).join('');
 }
@@ -184,8 +198,9 @@ function closeOn(who) {
 }
 function pointShot(whos) {
   const xs = [], ys = [];
-  for (const w of whos) { const p = people.find((q) => q.who === w); xs.push(p.pos.x - 120, p.pos.x + 120); ys.push(GROUND - 1010 * p.pos.scale, GROUND); }
+  for (const w of whos) { const p = people.find((q) => q.who === w); if (!p) continue; xs.push(p.pos.x - 120, p.pos.x + 120); ys.push(GROUND - 1010 * p.pos.scale, GROUND); }
   if (target) { xs.push(target.x - 80, target.x + 80); ys.push(target.y - 80); }
+  if (!xs.length) return WIDE;
   const bw = (Math.max(...xs) - Math.min(...xs)) * 1.2, bh = (Math.max(...ys) - Math.min(...ys)) * 1.15;
   const z = Math.max(1, Math.min(1.7, W / bw, H / bh));
   return clampCam({ z, cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2 });
@@ -197,7 +212,9 @@ times.forEach((l, i) => {
   const opens = stage.moves.filter((m) => m.kind === 'open' && i >= m.from && i <= m.to);
   const cur = shots.at(-1).kind;
   let shot;
-  if (pts.length) shot = { kind: `point:${pts.join()}`, cam: pointShot([...new Set(pts)]) };
+  const onScreen = (w) => people.some((q) => q.who === w);
+  if (pts.filter(onScreen).length) shot = { kind: `point:${pts.join()}`, cam: pointShot([...new Set(pts.filter(onScreen))]) };
+  else if (!onScreen(l.who)) shot = { kind: 'wide', cam: WIDE };              // narration: the whole picture
   else if (opens.length) shot = { kind: 'wide', cam: WIDE };                   // "this is the place": show the place
   else if (l.end - l.start >= 1.4 || (l.end - l.start >= 0.9 && cur !== `close:${l.who}`)) shot = { kind: `close:${l.who}`, cam: closeOn(l.who) };
   else return; // a very short line stays on the current shot
@@ -214,6 +231,7 @@ for (let i = 0; i < shots.length; i++) {
   if (!s.kind.startsWith('close:') || s.to - s.from <= 7) continue;
   const who = s.kind.slice(6), me = people.find((q) => q.who === who);
   const near = people.filter((q) => q !== me).sort((a, b) => Math.abs(a.pos.x - me.pos.x) - Math.abs(b.pos.x - me.pos.x))[0];
+  if (!near) continue; // nobody else in shot: hold the close
   const xs = [me.pos.x, near.pos.x], top = GROUND - 1010 * Math.max(me.pos.scale, near.pos.scale);
   const z = Math.max(1.2, Math.min(1.8, W / ((Math.max(...xs) - Math.min(...xs) + 520) * 1.1)));
   const mid = { kind: `mid:${who}`, from: s.from + (s.to - s.from) / 2, to: s.to, cam: clampCam({ z, cx: (xs[0] + xs[1]) / 2, cy: top + (H / z) / 2 - 40 }) };
@@ -234,6 +252,11 @@ if (process.env.PART === undefined) {
 const BG_S = `data:image/jpeg;base64,${readFileSync('/tmp/bg_s.jpg').toString('base64')}`;
 const BG_B = `data:image/jpeg;base64,${readFileSync('/tmp/bg_b.jpg').toString('base64')}`;
 
+if (process.env.BOARD) { // storyboard: one still per camera shot, a little way into it (walk-ons and gestures under way)
+  const list = shots.map((sh, i) => ({ i, kind: sh.kind, t: +(sh.from + Math.min(1.2, (sh.to - sh.from) / 2)).toFixed(2) }));
+  process.env.STILLS = list.map((x) => x.t).join(',');
+  writeFileSync(`${out}.board.json`, JSON.stringify(list));
+}
 if (process.env.STILLS) {
   for (const ts of process.env.STILLS.split(',')) {
     const t = Number(ts), c = camAt(t), soft = Math.max(0, Math.min(1, (c.z - 1.15) / 0.9));

@@ -435,6 +435,51 @@ function card(w, hgt, top, big, small, foot = '') {
     foot ? el('div', { fontFamily: 'Jakarta', fontSize: w > hgt ? 22 : 28, marginTop: 70, maxWidth: w * 0.8, justifyContent: 'center', color: 'rgba(255,255,255,0.7)' }, foot) : null), w, hgt);
 }
 
+
+// Where a landmark sits in a picture. One look can be well off, so three looks and the middle answer of each.
+async function locate(bg, what) {
+  const bytes = Buffer.from(await (await fetch(bg)).arrayBuffer());
+  const ask = () => claude({ max_tokens: 300, messages: [{ role: 'user', content: [
+    { type: 'image', source: { type: 'base64', media_type: kindOf(bytes), data: bytes.toString('base64') } },
+    { type: 'text', text: `Find ${what} in this picture. Reply JSON only: {"found": true|false, "x": 0.0, "y": 0.0, "groundY": 0.0, "horizonY": 0.0, "shoreY": 0.0} where x and y are the centre of it as fractions of the picture width and height (0,0 top left), groundY is the height (fraction) of open sand or ground near the bottom where people could stand, horizonY is where the sea meets the sky (null if no sea), and shoreY is where the water meets the sand (null if no sea).` },
+  ] }] }).then(jsonOf);
+  const looks = (await Promise.all([ask(), ask(), ask()].map((p) => p.catch(() => null)))).filter((l) => l?.found);
+  const mid = (k) => { const v = looks.map((l) => l[k]).filter((n) => typeof n === 'number').sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
+  return looks.length ? { found: true, x: mid('x'), y: mid('y'), groundY: mid('groundY'), horizonY: mid('horizonY'), shoreY: mid('shoreY'), looks: looks.length, spread: +(Math.max(...looks.map((l) => l.x)) - Math.min(...looks.map((l) => l.x))).toFixed(3) } : { found: false };
+}
+
+// Staging for one scene, drafted by Claude from the painted place and the lines (reviewed by Jeff before anything renders).
+const PEOPLE = ['gran', 'ruby', 'sam'];
+async function draftStage(scene, bgUrl) {
+  const bytes = Buffer.from(await (await fetch(bgUrl)).arrayBuffer());
+  const lines = scene.lines.map((l, i) => `${i}. ${l.who}: ${l.text}`).join('\n');
+  const j = jsonOf(await claude({ max_tokens: 1500, messages: [{ role: 'user', content: [
+    { type: 'image', source: { type: 'base64', media_type: kindOf(bytes), data: bytes.toString('base64') } },
+    { type: 'text', text: `You stage a scene of a children's cut-paper puppet show over this painted background (a real place). The cast: Gran (grandmother), Ruby (8), Sam (6), and Gran's butter-yellow campervan ("sunny", only if the scene describes the van, and only where it can sit on a road or car park in the picture, never on sand or grass).
+
+Scene: ${scene.title}. ${scene.picture || ''}
+Lines (numbered):
+${lines}
+
+Decide:
+- who is in shot (anyone who speaks, plus anyone the picture description includes; narration alone needs nobody unless the description says so)
+- where each stands: x as a fraction of the width (0.08 to 0.92), people at least 0.1 apart, all standing on the open ground in the foreground; facing 1 = looking right, -1 = looking left (towards each other or towards what they talk about)
+- the van, if in the scene: x of its centre (it is about 0.5 of the width long, keep it clear of the people) and facing; it can "drive" (moves away along the road)
+- mark: if a line talks about something visible in the picture (a lighthouse, a river mouth, the headland, the pines), a short description of that thing as it looks in this picture, else null. Stand anyone who points at it so the thing is in front of them, with people on either side of it where possible
+- moves, by line number: point (at the mark, only when the words point at it), open (an open-arm "this place" gesture), nod (agreeing), write (Ruby writing in her notebook), walkin (someone arriving at the start: fromX where they walk in from, at seconds, dur seconds), drive (the van leaving: at seconds from the start, dur seconds)
+Keep it simple and natural: no more than one or two moves per line, and most lines need none.
+
+Reply JSON only: {"cast": {"gran": {"x": 0.3, "facing": 1}}, "van": null or {"x": 0.6, "facing": -1}, "mark": "…" or null, "moves": [{"who": "sam", "kind": "walkin", "fromX": 0.9, "at": 0.2, "dur": 2.4}, {"who": "gran", "kind": "point", "from": 4, "to": 6}], "why": "one sentence on the staging"}` },
+  ] }] }));
+  // tidy: only known cast, sensible numbers
+  const cast = {};
+  for (const [w, c] of Object.entries(j.cast || {})) if (PEOPLE.includes(w)) cast[w] = { x: Math.min(0.92, Math.max(0.08, Number(c.x) || 0.5)), facing: c.facing < 0 ? -1 : 1 };
+  const n = scene.lines.length;
+  const moves = (j.moves || []).filter((m) => (cast[m.who] || (m.who === 'sunny' && j.van)) && ['point', 'open', 'nod', 'write', 'walkin', 'drive'].includes(m.kind))
+    .map((m) => ['walkin', 'drive'].includes(m.kind) ? m : { ...m, from: Math.max(0, Math.min(n - 1, m.from | 0)), to: Math.max(0, Math.min(n - 1, (m.to ?? m.from) | 0)) });
+  return { cast, van: j.van ? { x: Math.min(0.85, Math.max(0.15, Number(j.van.x) || 0.5)), facing: j.van.facing < 0 ? -1 : 1 } : null, mark: j.mark || null, moves, why: j.why || '' };
+}
+
 export default async function handler(req, res) {
   if (!adminFromBasic(req)) return res.status(401).json({ error: 'Sign in' });
   const n = Number(req.query.n || req.body?.n || 1);
@@ -537,19 +582,44 @@ export default async function handler(req, res) {
         await save({ images });
         return res.json(images[sceneId].marks[what]);
       }
-      const bytes = Buffer.from(await (await fetch(bg)).arrayBuffer());
-      // one look can be well off; three looks and the middle answer of each is steady
-      const ask = () => claude({ max_tokens: 300, messages: [{ role: 'user', content: [
-        { type: 'image', source: { type: 'base64', media_type: kindOf(bytes), data: bytes.toString('base64') } },
-        { type: 'text', text: `Find ${what} in this picture. Reply JSON only: {"found": true|false, "x": 0.0, "y": 0.0, "groundY": 0.0, "horizonY": 0.0, "shoreY": 0.0} where x and y are the centre of it as fractions of the picture width and height (0,0 top left), groundY is the height (fraction) of open sand or ground near the bottom where people could stand, horizonY is where the sea meets the sky (null if no sea), and shoreY is where the water meets the sand (null if no sea).` },
-      ] }] }).then(jsonOf);
-      const looks = (await Promise.all([ask(), ask(), ask()].map((p) => p.catch(() => null)))).filter((l) => l?.found);
-      const mid = (k) => { const v = looks.map((l) => l[k]).filter((n) => typeof n === 'number').sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
-      const j = looks.length ? { found: true, x: mid('x'), y: mid('y'), groundY: mid('groundY'), horizonY: mid('horizonY'), shoreY: mid('shoreY'), looks: looks.length, spread: +(Math.max(...looks.map((l) => l.x)) - Math.min(...looks.map((l) => l.x))).toFixed(3) } : { found: false };
+      const j = await locate(bg, what);
       const images = ep.images || {};
       images[sceneId] = { ...(images[sceneId] || {}), marks: { ...(images[sceneId]?.marks || {}), [what]: j } };
       await save({ images });
       return res.json(j);
+    }
+    if (action === 'stage') { // draft staging for scenes that have a painted background; find their landmark
+      const todo = ep.script.scenes.filter((s) => (!only || only.includes(s.id)) && ep.images?.[s.id]?.bg);
+      const stage = { ...(ep.stage || {}) }, images = { ...(ep.images || {}) };
+      await Promise.all(todo.map(async (s) => {
+        const st = await draftStage(s, images[s.id].bg);
+        if (st.mark) {
+          const m = await locate(images[s.id].bg, st.mark).catch(() => ({ found: false }));
+          images[s.id] = { ...images[s.id], marks: { ...(images[s.id].marks || {}), [st.mark]: m } };
+          if (m.found) for (const mv of st.moves.filter((x) => x.kind === 'point')) { const c = st.cast[mv.who]; if (c) c.facing = m.x >= c.x ? 1 : -1; } // pointers face the thing
+        }
+        stage[s.id] = { ...st, at: Date.now(), ok: false, note: stage[s.id]?.note || '' };
+      }));
+      await save({ stage, images });
+      return res.json({ stage });
+    }
+    if (action === 'setStage') {
+      const { sceneId, stage: st } = req.body;
+      if (!ep.script.scenes.some((s) => s.id === sceneId) || !st?.cast) return res.status(400).json({ error: 'Scene and stage needed' });
+      await save({ stage: { ...(ep.stage || {}), [sceneId]: { ...st, at: Date.now(), ok: false } } });
+      return res.json({ ok: true });
+    }
+    if (action === 'saveBoard') { // storyboard stills from the renderer: one per camera shot
+      const { sceneId, stills } = req.body;
+      if (!Array.isArray(stills) || !stills.every((x) => /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(x.url || ''))) return res.status(400).json({ error: 'Blob urls needed' });
+      await save({ board: { ...(ep.board || {}), [sceneId]: { stills: stills.map((x) => ({ url: x.url, t: +x.t || 0, kind: String(x.kind || '').slice(0, 40) })), at: Date.now() } } });
+      return res.json({ ok: true });
+    }
+    if (action === 'boardReview') { // Jeff's yes, or his notes, per scene
+      const { sceneId, ok, note } = req.body;
+      if (!ep.stage?.[sceneId]) return res.status(400).json({ error: 'No staging for that scene' });
+      await save({ stage: { ...ep.stage, [sceneId]: { ...ep.stage[sceneId], ok: !!ok, note: String(note || '').slice(0, 1000) } } });
+      return res.json({ ok: true });
     }
     if (action === 'look') { // a second pair of eyes on a rendered frame (admin checks of puppet renders)
       const { url, question } = req.body;

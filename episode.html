@@ -46,6 +46,23 @@
   button:disabled { opacity: .55; }
   .facts { background: #fff; border-radius: 18px; padding: 18px 20px; box-shadow: inset 0 0 0 1px var(--line); font-size: .95rem; }
   .facts ul { margin: 8px 0 0; padding-left: 1.1em; }
+  .scene.has-board { grid-template-columns: 1fr; }
+  .board { grid-column: 1 / -1; padding: 18px 20px 0; display: grid; gap: 12px; }
+  .board-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; }
+  .board-head h3 { margin: 0; }
+  .chip { font-size: .8rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #eef6fa; color: var(--deep); }
+  .chip.ok { background: #e3f3e8; color: var(--ok); } .chip.note { background: #fdf0e6; color: #9a4a1e; }
+  .strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; }
+  .strip figure { margin: 0; scroll-snap-align: start; }
+  .strip img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; display: block; background: #eef6fa; }
+  .strip figcaption { font-size: .82rem; color: var(--soft); margin-top: 4px; }
+  .staging { margin: 0; font-size: .92rem; color: var(--soft); }
+  .staging b { color: var(--ink); font-weight: 600; }
+  .review { display: grid; gap: 8px; }
+  .review textarea { width: 100%; min-height: 64px; font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+  .review-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  details.place summary { cursor: pointer; font-size: .9rem; color: var(--deep); }
+  details.place img { margin-top: 8px; border-radius: 12px; }
   @media (max-width: 760px) { .films { grid-template-columns: 1fr; } .films .short { max-width: 320px; } .scene { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -89,10 +106,10 @@ async function load() {
         <button type="button" class="ghost" data-aud="${r}">${list.length ? 'Try 5 more voices' : 'Try 5 new voices'}</button></div>`; }).join('')}
     </section>
     <section class="scenes" aria-labelledby="sc"><h2 id="sc">Scenes</h2>
-    ${sc.scenes.map((s, i) => { const img = e.images?.[s.id], au = e.audio?.scenes?.[s.id]; return `<article class="scene">
-      ${img ? `<img src="${esc(img.url)}" alt="Scene ${i + 1}: ${esc(s.title)}" loading="lazy">` : '<div class="pending" style="border-radius:0">No picture yet</div>'}
+    ${sc.scenes.map((s, i) => { const img = e.images?.[s.id], au = e.audio?.scenes?.[s.id], st = e.stage?.[s.id], bd = e.board?.[s.id]; return `<article class="scene${bd ? ' has-board' : ''}">
+      ${bd ? boardHtml(s, i, img, st, bd) : img ? `<img src="${esc(img.url)}" alt="Scene ${i + 1}: ${esc(s.title)}" loading="lazy">` : '<div class="pending" style="border-radius:0">No picture yet</div>'}
       <div class="scene-b"><h3>${i + 1}. ${esc(s.title)}</h3>
-        ${img ? `<p class="check ${img.pass ? 'ok' : 'no'}">${img.pass ? 'Picture checked against the place' : 'Picture check: ' + esc((img.problems || []).join('; '))}</p>` : ''}
+        ${img && !bd ? `<p class="check ${img.pass ? 'ok' : 'no'}">${img.pass ? 'Picture checked against the place' : 'Picture check: ' + esc((img.problems || []).join('; '))}</p>` : ''}
         <div class="photo">${e.photos?.[s.id] ? `<img src="${esc(e.photos[s.id].url)}" alt="Your photo for this scene">` : ''}
           <label>${e.photos?.[s.id] ? 'Replace photo' : 'Add a real photo of this view'}<input type="file" accept="image/*" data-photo="${esc(s.id)}"></label>
           <span class="ph-status" id="ph-${esc(s.id)}"></span>${e.photos?.[s.id]?.credit ? `<span>Photo: <a href="${esc(e.photos[s.id].credit.source)}" rel="noopener">${esc(e.photos[s.id].credit.author)}, ${esc(e.photos[s.id].credit.license)}</a></span>` : ''}</div>
@@ -100,6 +117,39 @@ async function load() {
         <ul class="lines">${s.lines.map((l) => `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}</li>`).join('')}</ul></div></article>`; }).join('')}
     </section>`;
 }
+
+// Storyboard: the place, one still per camera shot, the staging in words, and Jeff's yes or notes.
+const SHOT = (k) => { const [a, b] = k.split(':'); const who = (b || '').split(',').map((w) => NAME[w] || w).join(' and ');
+  return a === 'wide' ? 'Wide' : a === 'close' ? `Close on ${who}` : a === 'mid' ? `Mid shot, ${who}` : a === 'point' ? `${who} pointing` : k; };
+function stagingWords(st) {
+  if (!st) return '';
+  const where = (x) => x < 0.34 ? 'left' : x > 0.66 ? 'right' : 'middle';
+  const people = Object.entries(st.cast || {}).map(([w, c]) => `<b>${NAME[w] || w}</b> ${where(c.x)}, looking ${c.facing > 0 ? 'right' : 'left'}`);
+  if (st.van) people.push(`<b>the van</b> ${where(st.van.x)}`);
+  const moves = (st.moves || []).map((m) => m.kind === 'walkin' ? `${NAME[m.who]} walks in` : m.kind === 'drive' ? 'the van drives off' : m.kind === 'point' ? `${NAME[m.who]} points${st.mark ? ` at ${esc(st.mark)}` : ''}` : m.kind === 'open' ? `${NAME[m.who]} gestures to the place` : m.kind === 'write' ? `${NAME[m.who]} writes` : m.kind === 'nod' ? `${NAME[m.who]} nods` : '').filter(Boolean);
+  return `${people.join(' · ') || 'Nobody in shot (narration over the place)'}${moves.length ? `. ${moves.join(', ')}.` : '.'}`;
+}
+function boardHtml(s, i, img, st, bd) {
+  const state = st?.ok ? '<span class="chip ok">Approved</span>' : st?.note ? '<span class="chip note">Notes sent</span>' : '<span class="chip">To review</span>';
+  return `<div class="board"><div class="board-head"><h3>${i + 1}. ${esc(s.title)}</h3>${state}</div>
+    <div class="strip">${bd.stills.map((x) => `<figure><img src="${esc(x.url)}" alt="${esc(SHOT(x.kind))} at ${x.t.toFixed(1)} seconds" loading="lazy"><figcaption>${esc(SHOT(x.kind))} · ${x.t.toFixed(1)}s</figcaption></figure>`).join('')}</div>
+    <p class="staging">${stagingWords(st)}${st?.why ? ` <span>${esc(st.why)}</span>` : ''}</p>
+    ${img?.bg ? `<details class="place"><summary>The painted place on its own</summary><img src="${esc(img.bg)}" alt="The painted place for scene ${i + 1}" loading="lazy"></details>` : ''}
+    <form class="review" data-review="${esc(s.id)}">
+      <label class="sr" for="note-${esc(s.id)}">Notes on scene ${i + 1}</label>
+      <textarea id="note-${esc(s.id)}" name="note" placeholder="Anything to change: who stands where, who points, the place itself">${esc(st?.note || '')}</textarea>
+      <div class="review-row"><button type="submit" name="ok" value="1"${st?.ok ? ' disabled' : ''}>${st?.ok ? 'Approved' : 'Approve this scene'}</button><button type="submit" name="ok" value="0" class="ghost">Send notes</button><span class="ph-status" id="rv-${esc(s.id)}"></span></div>
+    </form></div>`;
+}
+document.addEventListener('submit', async (ev) => {
+  const f = ev.target.closest('[data-review]'); if (!f) return;
+  ev.preventDefault();
+  const ok = ev.submitter?.value === '1', id = f.dataset.review, st = document.getElementById('rv-' + id);
+  st.textContent = 'Saving…';
+  const r = await fetch('/api/episode', { method: 'POST', headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ n, action: 'boardReview', sceneId: id, ok, note: f.note.value }) });
+  st.textContent = r.ok ? (ok ? 'Approved' : 'Notes saved') : 'Could not save. Try again.';
+  if (r.ok) setTimeout(load, 500);
+});
 // The sound bed is only mixed in at render, so the scene players play it underneath here, at about the same level.
 let bed = null;
 document.addEventListener('play', (ev) => {
