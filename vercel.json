@@ -35,6 +35,9 @@
     },
     "api/journey-art.js": {
       "maxDuration": 300
+    },
+    "api/characters.js": {
+      "maxDuration": 300
     }
   },
   "crons": [
@@ -247,6 +250,14 @@
     {
       "source": "/next/:path*",
       "destination": "/next/index.html"
+    },
+    {
+      "source": "/api/characters",
+      "destination": "/api/characters.js"
+    },
+    {
+      "source": "/cast",
+      "destination": "/cast.html"
     },
     {
       "source": "/(.*)",

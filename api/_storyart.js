@@ -116,3 +116,5 @@ export async function storyPictures(redis, token, sub, story, loc, friend) {
     return null;
   }
 }
+
+export { fal as falRun, keep as keepImage };

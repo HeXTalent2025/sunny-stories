@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Season 1 cast | Sunny Stories</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,400..650,100&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#1a2e3a; --soft:#4a6070; --deep:#306ca4; --paper:#f5fbfd; --line:#d6e6ee; --sun:#d86e59; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.55 'Plus Jakarta Sans', system-ui, sans-serif; }
+  h1, h2 { font-family: 'Fraunces', Georgia, serif; font-variation-settings: 'SOFT' 100; font-weight: 600; margin: 0; line-height: 1.1; }
+  h1 { font-size: clamp(2rem, 5vw, 3rem); }
+  h2 { font-size: 1.7rem; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 32px clamp(16px, 4vw, 40px) 80px; display: grid; gap: 40px; }
+  .lede { color: var(--soft); max-width: 40em; margin-top: 10px; }
+  .who { display: grid; gap: 14px; }
+  .who-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px; }
+  .brief { color: var(--soft); max-width: 60em; font-size: .95rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+  .opt { background: #fff; border-radius: 20px; overflow: hidden; display: grid; box-shadow: inset 0 0 0 1px var(--line); }
+  .opt.chosen { box-shadow: inset 0 0 0 3px var(--deep); }
+  .opt img { width: 100%; aspect-ratio: 7 / 9; object-fit: cover; background: #eef6fa; cursor: zoom-in; }
+  .opt-b { padding: 12px 14px 14px; display: grid; gap: 6px; font-size: .88rem; }
+  .score { font-weight: 700; }
+  .bad { color: #a3342a; }
+  button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--deep); color: #fff; font: 700 .95rem 'Plus Jakarta Sans', sans-serif; cursor: pointer; }
+  button.ghost { background: transparent; color: var(--deep); box-shadow: inset 0 0 0 2px var(--deep); }
+  button:disabled { opacity: .5; cursor: default; }
+  .empty { color: var(--soft); background: #fff; border-radius: 20px; padding: 22px; }
+  .signin { display: flex; gap: 10px; flex-wrap: wrap; }
+  .signin input { min-height: 48px; border-radius: 999px; border: 2px solid var(--line); padding: 0 18px; font: inherit; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  dialog { border: 0; padding: 0; border-radius: 16px; max-width: min(92vw, 900px); }
+  dialog img { display: block; max-width: 100%; max-height: 88vh; }
+  dialog::backdrop { background: rgba(26,46,58,.7); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header>
+    <h1>Season 1 cast</h1>
+    <p class="lede">Each character is drawn in the house style. The notes under each picture are an art director's first read against the brief. Pick one per character: it becomes the reference every episode is drawn from.</p>
+  </header>
+  <div id="app"></div>
+</main>
+<dialog id="zoom" aria-label="Full picture"><img alt=""></dialog>
+<script>
+let KEY = sessionStorage.getItem('ss_admin') || '';
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const api = (opts = {}) => fetch('/api/characters', { ...opts, headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' } });
+let timer;
+async function load() {
+  const r = await api();
+  if (r.status === 401) { $('#app').innerHTML = '<form class="signin" onsubmit="event.preventDefault();KEY=this.pw.value.trim();sessionStorage.setItem(\'ss_admin\',KEY);load()"><label class="sr" for="pw">Password</label><input id="pw" name="pw" type="password" placeholder="Admin password" autocomplete="current-password"><button>Sign in</button></form>'; return; }
+  const { cast } = await r.json();
+  let busy = false;
+  $('#app').innerHTML = Object.entries(cast).map(([who, c]) => {
+    if (c.drawing && Date.now() - c.drawing < 300000) busy = true;
+    const opts = c.options.length ? `<div class="grid">${c.options.map((o) => `<figure class="opt${c.chosen === o.url ? ' chosen' : ''}" style="margin:0">
+        <img src="${esc(o.url)}" alt="${esc(c.name)} option" loading="lazy" data-zoom>
+        <figcaption class="opt-b"><span class="score">${o.score ? o.score + '/10' : ''}</span><span>${esc(o.matches)}</span>${o.problems ? `<span class="bad">${esc(o.problems)}</span>` : ''}
+        <button type="button" ${c.chosen === o.url ? 'class="ghost" disabled' : ''} data-choose="${esc(who)}" data-url="${esc(o.url)}">${c.chosen === o.url ? 'Chosen' : 'Use this one'}</button></figcaption></figure>`).join('')}</div>`
+      : `<p class="empty">${c.drawing ? 'Drawing the first options. This takes about a minute.' : 'No pictures yet.'}</p>`;
+    return `<section class="who" aria-labelledby="h-${who}"><div class="who-head"><h2 id="h-${who}">${esc(c.name)}</h2>
+      <button type="button" class="ghost" data-draw="${esc(who)}" ${c.drawing && Date.now() - c.drawing < 300000 ? 'disabled' : ''}>${c.drawing && Date.now() - c.drawing < 300000 ? 'Drawing…' : 'Draw 3 more'}</button></div>
+      <p class="brief">${esc(c.brief)}</p>${opts}</section>`;
+  }).join('');
+  clearTimeout(timer);
+  if (busy) timer = setTimeout(load, 8000);
+}
+document.addEventListener('click', async (e) => {
+  const d = e.target.closest('[data-draw]'), c = e.target.closest('[data-choose]'), z = e.target.closest('[data-zoom]');
+  if (d) { d.disabled = true; d.textContent = 'Drawing…'; await api({ method: 'POST', body: JSON.stringify({ action: 'draw', who: d.dataset.draw, n: 3 }) }); load(); }
+  if (c) { await api({ method: 'POST', body: JSON.stringify({ action: 'choose', who: c.dataset.choose, url: c.dataset.url }) }); load(); }
+  if (z) { $('#zoom img').src = z.src; $('#zoom').showModal(); }
+});
+$('#zoom').addEventListener('click', () => $('#zoom').close());
+load();
+</script>
+</body>
+</html>
