@@ -189,6 +189,12 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null
     if (bgCheck.pass) break;
   }
   if (!refs.length) return { bytes: bg, check: bgCheck, via: 'place only' };
+  if (photo) { // the place stays exactly as painted from the photo; the cast is laid on top
+    const plan = await staging(scene, refs);
+    const parts = await Promise.all(plan.map(async (c) => ({ who: c.who, x: c.x, png: await cutout(c.who, c.pose, cast) })));
+    const bytes = await composite(bg, parts);
+    return { bytes, check: bgCheck, via: 'photo, cast cut-outs', background: bgCheck };
+  }
   const bgUrl = (await put(`episodes/tmp/bg-${Date.now().toString(36)}.jpg`, bg, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: true })).url;
   // 2. the cast into the place. Kontext multi takes at most four pictures, so the characters go in as one cast sheet.
   const sheetUrl = refs.length > 1 ? await castSheet(refs.map((w) => cast[w].chosen)) : cast[refs[0]].chosen;
@@ -208,6 +214,63 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null
   return { bytes, check, via: photo ? `${via}, from photo` : via, background: bgCheck };
 }
 
+
+
+// ---------- cast cut-outs (photo scenes) ----------
+// Painting the cast into a scene with an image model repainted the place too (palms, trees, roads, extra vans).
+// For photo scenes the place is left untouched: each character is drawn in this scene's pose from their approved
+// picture (Kontext, plain background), cut out (BiRefNet), and laid onto the painted place at its own scale.
+const HEIGHT = { gran: 0.46, ruby: 0.38, sam: 0.31, sunny: 0.40 }; // share of frame height (van: 0.40 tall)
+async function falImage(endpoint, body) { // endpoints that return { image } rather than { images: [] }
+  const r = await fetch(`https://fal.run/${endpoint}`, { method: 'POST', headers: { Authorization: `Key ${process.env.FAL_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(120000) });
+  if (!r.ok) throw new Error(`fal ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const url = (await r.json()).image?.url;
+  if (!url) throw new Error('fal returned no image');
+  return Buffer.from(await (await fetch(url)).arrayBuffer());
+}
+async function staging(scene, who) {
+  const j = await claude({ max_tokens: 600, messages: [{ role: 'user', content: `A still illustration for a children's episode. Scene: ${scene.picture}
+Characters in it: ${who.map((w) => WHO_SAYS[w]).join(', ')}.
+For each character give a short pose to draw them in on their own (one action, full body, which way they face) and where they stand across the picture (x from 0 = left edge to 1 = right edge, spread out so nobody overlaps, kept between 0.15 and 0.85).
+Reply as JSON only: {"cast": [{"who": "ruby|sam|gran|sunny", "pose": "…", "x": 0.0}]}` }] });
+  return (jsonOf(j).cast || []).filter((c) => who.includes(c.who));
+}
+async function cutout(who, pose, cast) {
+  const drawn = await fal('fal-ai/flux-pro/kontext', { image_url: cast[who].chosen, guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2',
+    prompt: `The same ${who === 'sunny' ? 'campervan' : 'character'}, drawn in exactly the same style, with the same ${who === 'sunny' ? 'colours and details' : 'face, hair, clothes and proportions'}. Now: ${pose}. The whole ${who === 'sunny' ? 'van' : 'figure'} in frame, on a plain white background, nothing else in the picture, no shadow, no text.` });
+  await track('content', 'fal', 0.04, 1);
+  const tmp = (await put(`episodes/tmp/pose-${who}-${Date.now().toString(36)}.jpg`, drawn, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: true })).url;
+  return falImage('fal-ai/birefnet/v2', { image_url: tmp, output_format: 'png', refine_foreground: true });
+}
+async function composite(bg, parts) {
+  const { mkdtemp, writeFile: wf, readFile: rf, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { spawn } = await import('node:child_process');
+  const dir = await mkdtemp(join(tmpdir(), 'comp-'));
+  try {
+    await wf(join(dir, 'bg.jpg'), bg);
+    const ins = ['-i', join(dir, 'bg.jpg')];
+    let fc = '[0:v]scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1[b0]';
+    parts.sort((a, b) => (a.who === 'sunny' ? -1 : 0) - (b.who === 'sunny' ? -1 : 0)); // the van behind the people
+    for (let i = 0; i < parts.length; i++) {
+      const p = parts[i];
+      await wf(join(dir, `c${i}.png`), p.png);
+      ins.push('-i', join(dir, `c${i}.png`));
+      // the cut-out keeps the drawing's whole canvas; find the figure's own box from its alpha so the feet sit on the ground
+      const box = await new Promise((ok) => { const q = spawn(process.env.FFMPEG_PATH || 'ffmpeg', ['-i', join(dir, `c${i}.png`), '-vf', 'alphaextract,cropdetect=limit=0.08:round=2:reset=0:skip=0', '-f', 'null', '-']); let e = ''; q.stderr.on('data', (d) => { e += d; }); q.on('close', () => { const m = [...e.matchAll(/crop=(\d+):(\d+):(\d+):(\d+)/g)].pop(); ok(m ? m[0] : null); }); });
+      const h = Math.round(1080 * (HEIGHT[p.who] || 0.36)), base = 1080 * (0.95 - (p.who === 'sunny' ? 0.05 : 0.02 * (i % 2)));
+      const x = `${Math.round(1920 * Math.min(0.88, Math.max(0.12, Number(p.x) || 0.5)))}-w/2`, y = `${Math.round(base)}-h`;
+      // the figure trimmed to its own outline, plus a soft shadow at its feet
+      fc += `;[${i + 1}:v]format=rgba,${box ? box + ',' : ''}scale=-2:${h}[f${i}];[f${i}]split[s${i}][g${i}]`;
+      fc += `;[s${i}]colorchannelmixer=rr=0:gg=0:bb=0:aa=0.28,scale=iw:ih/9,gblur=sigma=8[sh${i}]`;
+      fc += `;[b${i}][sh${i}]overlay=x='${x}':y='${Math.round(base)}-h*0.6'[t${i}];[t${i}][g${i}]overlay=x='${x}':y='${y}'[b${i + 1}]`;
+    }
+    const out = join(dir, 'out.jpg');
+    await new Promise((ok, no) => { const p = spawn(process.env.FFMPEG_PATH || 'ffmpeg', ['-y', ...ins, '-filter_complex', fc, '-map', `[b${parts.length}]`, '-q:v', '2', out]); let e = ''; p.stderr.on('data', (d) => { e = (e + d).slice(-1500); }); p.on('close', (c) => (c ? no(new Error(e)) : ok())); });
+    return await rf(out);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+}
 
 // ---------- freely licensed photos (Wikimedia Commons) ----------
 const UA = { 'User-Agent': 'SunnyStoriesEpisodeBuilder/1.0 (https://sunnystories.co)' };
