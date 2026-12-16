@@ -37,7 +37,8 @@ const DELIVERY = {
   narrator: { stability: 0.55, similarity_boost: 0.85, style: 0.15, speed: 0.97 },
   elder: { stability: 0.6, similarity_boost: 0.85, style: 0.2, speed: 0.92 },
   child: { stability: 0.35, similarity_boost: 0.8, style: 0.45, speed: 1.05 },
-  teen: { stability: 0.45, similarity_boost: 0.8, style: 0.35, speed: 1.0 },
+  // Ruby: steadier and closer to the voice's own (Australian) recording; at 0.45 / style 0.35 her Rs drifted American.
+  teen: { stability: 0.62, similarity_boost: 0.92, style: 0.18, speed: 1.0 },
 };
 
 async function speak(text, voiceId, model, role) {
