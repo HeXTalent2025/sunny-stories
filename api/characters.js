@@ -20,7 +20,7 @@ const kindOf = (b) => b.slice(0, 4).toString('hex') === '89504e47' ? 'image/png'
 const LOOK = 'Hand-painted traditional watercolour and gouache on cold-press paper, loose visible brush strokes, soft pigment blooms and paper texture, pencil underdrawing showing through, like a classic illustrated children\'s picture book. Not a 3D render, not digital vector art, not anime, not chibi, natural human proportions, gentle storybook warmth like a classic Australian picture book for older readers.';
 const FRAME = 'Full-body character design, one character only, standing in a relaxed natural pose, three-quarter view, whole figure from head to shoes in frame with space around, on a plain warm off-white paper background with no scenery, no text, no letters, no logo.';
 export const CAST = {
-  ruby: { name: 'Ruby', brief: 'Ruby, a 10-year-old Australian girl drawn like the lead of an illustrated middle-grade adventure novel: a lanky pre-teen, nearly 140 cm tall, long thin arms and legs, small head relative to her body, a narrow older face, curious and thoughtful. Olive skin, dark-brown curly hair in a low ponytail, light freckles, bright brown eyes. Wears a teal short-sleeved explorer shirt with rolled sleeves, tan shorts, sturdy brown walking sandals, a small canvas satchel across her body, holding a green field notebook with a pencil tucked behind one ear.' },
+  ruby: { name: 'Ruby', brief: 'Ruby, an 8-year-old Australian girl (a school-age kid, taller and slimmer than her 6-year-old brother, not a toddler), curious and thoughtful, the one who asks why. Olive skin, dark-brown curly hair in a low ponytail, light freckles, bright brown eyes. Wears a teal short-sleeved explorer shirt with rolled sleeves, tan shorts, sturdy brown walking sandals, a small canvas satchel across her body, holding a green field notebook with a pencil tucked behind one ear.' },
   sam: { name: 'Sam', brief: 'Sam, Ruby\'s 6-year-old little brother (small, round-cheeked young boy), animal-mad and brave. Sandy-blond messy hair poking out from under an oversized wide-brimmed khaki sun hat, a big gap-toothed grin, rosy cheeks. Wears a mustard-yellow t-shirt with a small turtle on it, navy shorts, red sneakers, binoculars on a cord around his neck.' },
   gran: { name: 'Gran', brief: 'Gran, the children\'s grandmother, an elderly woman of about 70 with visible wrinkles, laughter lines and age spots, slightly stooped but lively, warm and adventurous. Short silver-grey bob, round tortoiseshell glasses, kind laughter lines, sun-kissed skin. Wears a loose sky-blue linen shirt with rolled sleeves, khaki trousers, practical walking boots, a woven straw hat, a folded paper map in one hand.' },
   sunny: { name: 'The Sunny', brief: 'The Sunny, Gran\'s old campervan: a rounded vintage 1970s campervan painted butter yellow with a white roof and white bumpers, a small round sun painted on the side door, round headlights that look friendly, a roof rack with a rolled swag and two camp chairs, gentle dust on the wheels. Seen from the front-left at a three-quarter angle so both the round headlights and the long side are visible, the whole van in frame.', vehicle: true },
@@ -54,7 +54,7 @@ const CHAIN = { recraft: ['recraft', 'fluxPro'], imagen: ['imagen', 'imagenFast'
 
 async function drawOne(who, model = 'imagen') {
   const c = CAST[who];
-  const AGE = 'Realistic body proportions for the stated age (a 10-year-old is about 6.5 heads tall, a 6-year-old about 5.5 heads, an adult about 7.5 heads); no big-head cartoon proportions.';
+  const AGE = 'Realistic body proportions for the stated age (an 8-year-old is about 6 heads tall, a 6-year-old about 5.5 heads, an adult about 7.5 heads); no big-head cartoon proportions.';
   const prompt = c.vehicle
     ? `${LOOK} ${c.brief} Plain warm off-white paper background, no people, no text, no logos.`
     : `${LOOK} ${FRAME} ${c.brief} ${AGE}`;
@@ -82,6 +82,11 @@ export default async function handler(req, res) {
   if (!CAST[who]) return res.status(400).json({ error: 'Unknown character' });
   if (action === 'choose') {
     saved[who] = { ...(saved[who] || {}), chosen: url || null };
+    await redis.set('season_cast', saved);
+    return res.json({ ok: true });
+  }
+  if (action === 'clear') {
+    saved[who] = { ...(saved[who] || {}), options: [], chosen: null };
     await redis.set('season_cast', saved);
     return res.json({ ok: true });
   }
