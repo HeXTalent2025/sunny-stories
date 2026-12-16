@@ -14,7 +14,7 @@ import { trackClaude } from './_costs.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 export const config = { maxDuration: 300 };
 
-const LOOK = 'Hand-painted traditional watercolour and gouache on cold-press paper, loose visible brush strokes, soft pigment blooms and paper texture, pencil underdrawing showing through, like a classic illustrated children\'s picture book. Not a 3D render, not digital vector art, not anime, not chibi, natural human proportions.';
+const LOOK = 'Hand-painted traditional watercolour and gouache on cold-press paper, loose visible brush strokes, soft pigment blooms and paper texture, pencil underdrawing showing through, like a classic illustrated children\'s picture book. Not a 3D render, not digital vector art, not anime, not chibi, natural human proportions, gentle storybook warmth like a classic Australian picture book for older readers.';
 const FRAME = 'Full-body character design, one character only, standing in a relaxed natural pose, three-quarter view, whole figure from head to shoes in frame with space around, on a plain warm off-white paper background with no scenery, no text, no letters, no logo.';
 export const CAST = {
   ruby: { name: 'Ruby', brief: 'Ruby, a 10-year-old Australian girl (pre-teen, tall and slim for her age, long legs, not a toddler), curious and thoughtful. Olive skin, dark-brown curly hair in a low ponytail, light freckles, bright brown eyes. Wears a teal short-sleeved explorer shirt with rolled sleeves, tan shorts, sturdy brown walking sandals, a small canvas satchel across her body, holding a green field notebook with a pencil tucked behind one ear.' },
@@ -42,14 +42,18 @@ const MODELS = {
   flux: (prompt) => ['fal-ai/flux/dev', { prompt, image_size: { width: 896, height: 1152 }, num_inference_steps: 32, guidance_scale: 4.5, num_images: 1, enable_safety_checker: true, seed: Math.floor(Math.random() * 1e9) }],
   imagen: (prompt) => ['fal-ai/imagen4/preview', { prompt, aspect_ratio: '3:4', num_images: 1 }],
   imagenFast: (prompt) => ['fal-ai/imagen4/preview/fast', { prompt, aspect_ratio: '3:4', num_images: 1 }],
+  recraft: (prompt) => ['fal-ai/recraft/v3/text-to-image', { prompt: prompt.slice(0, 1000), image_size: { width: 896, height: 1152 }, style: 'digital_illustration/hand_drawn' }],
   fluxPro: (prompt) => ['fal-ai/flux-pro/v1.1', { prompt, image_size: { width: 896, height: 1152 }, num_images: 1, safety_tolerance: '2' }],
 };
 // When an illustrator isn't available on fal, fall through to the next one.
-const CHAIN = { imagen: ['imagen', 'imagenFast', 'fluxPro', 'flux'], flux: ['flux'], fluxPro: ['fluxPro', 'flux'] };
+const CHAIN = { recraft: ['recraft', 'fluxPro'], imagen: ['imagen', 'imagenFast', 'fluxPro', 'flux'], flux: ['flux'], fluxPro: ['fluxPro', 'flux'] };
 
 async function drawOne(who, model = 'imagen') {
   const c = CAST[who];
-  const prompt = `${LOOK} ${styled(c.vehicle ? c.brief + ' Plain warm off-white paper background, no people, no text, no logos.' : `${FRAME} ${c.brief}`)} ${LOOK}`;
+  const AGE = 'Realistic body proportions for the stated age (a 10-year-old is about 6.5 heads tall, a 6-year-old about 5.5 heads, an adult about 7.5 heads); no big-head cartoon proportions.';
+  const prompt = c.vehicle
+    ? `${LOOK} ${c.brief} Plain warm off-white paper background, no people, no text, no logos.`
+    : `${LOOK} ${FRAME} ${c.brief} ${AGE}`;
   let bytes, used, last;
   for (const m of CHAIN[model] || CHAIN.imagen) {
     const [endpoint, body] = MODELS[m](prompt.slice(0, 1900));
