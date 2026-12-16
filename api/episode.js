@@ -172,9 +172,11 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null
   if (photo) {
     const photoBytes = Buffer.from(await (await fetch(photo)).arrayBuffer());
     for (let t = 0; t < tries; t++) {
-      bg = await fal('fal-ai/flux/dev/image-to-image', { image_url: photo, strength: 0.62 - 0.08 * t, num_inference_steps: 40, guidance_scale: 3.5, num_images: 1, output_format: 'jpeg',
-        prompt: `${look} A picture-book painting of this exact view, keeping every landform, the shoreline, the skyline, the trees, buildings and the real colours just as they are. Remove any people. No text, letters, signs or logos.` });
-      await track('content', 'fal', 0.03, 1);
+      // Kontext restyles the photo by instruction, so the layout stays put (plain image-to-image either drifted —
+      // lighthouse gone, headland reshaped — or stayed a photo).
+      bg = await fal('fal-ai/flux-pro/kontext', { image_url: photo, guidance_scale: 3.5 + t, num_images: 1, output_format: 'jpeg', safety_tolerance: '2', aspect_ratio: '16:9',
+        prompt: `Repaint this photo as a hand-made children's picture-book illustration: ${look} Keep everything exactly where it is: the shoreline, the headland and its shape, the lighthouse, every building, the skyline, the hills on the horizon, every tree and its kind. Change only the medium, not the place. Remove all people.` });
+      await track('content', 'fal', 0.04, 1);
       bgCheck = await checkImage(bg, truth, scene.setting || scene.picture, photoBytes).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
       if (bgCheck.pass) break;
     }
