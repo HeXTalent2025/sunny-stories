@@ -244,11 +244,12 @@ Reply as JSON only: {"picks": {"<scene id>": {"photo": n or null, "why": "a few 
 
 // ---------- cards ----------
 const C = { deep: '#306ca4', ocean: '#38a2c2', bright: '#40dbe1', ink: '#1a2e3a', paper: '#f5fbfd' };
-function card(w, hgt, top, big, small) {
+function card(w, hgt, top, big, small, foot = '') {
   return renderPng(el('div', { width: w, height: hgt, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: `linear-gradient(160deg, #1a4a78 0%, ${C.deep} 55%, ${C.ocean} 100%)`, color: '#fff', padding: 90, boxSizing: 'border-box', textAlign: 'center' },
     el('div', { fontFamily: 'Jakarta', fontSize: w > hgt ? 34 : 44, color: C.bright, letterSpacing: 1 }, top),
     el('div', { fontFamily: 'Fraunces', fontSize: w > hgt ? 110 : 120, lineHeight: 1.05, marginTop: 30, maxWidth: w * 0.8, justifyContent: 'center' }, big),
-    el('div', { fontFamily: 'Jakarta', fontSize: w > hgt ? 36 : 46, marginTop: 40, color: 'rgba(255,255,255,0.88)' }, small)), w, hgt);
+    el('div', { fontFamily: 'Jakarta', fontSize: w > hgt ? 36 : 46, marginTop: 40, color: 'rgba(255,255,255,0.88)' }, small),
+    foot ? el('div', { fontFamily: 'Jakarta', fontSize: w > hgt ? 22 : 28, marginTop: 70, maxWidth: w * 0.8, justifyContent: 'center', color: 'rgba(255,255,255,0.7)' }, foot) : null), w, hgt);
 }
 
 export default async function handler(req, res) {
@@ -373,13 +374,16 @@ export default async function handler(req, res) {
     if (action === 'cards') {
       const t = ep.script?.title || b.place;
       const top = `Season 1  ·  Episode ${n}`;
+      // Credits for freely licensed photos the paintings were made from (CC BY asks for the author and licence).
+      const credits = [...new Set(Object.values(ep.photos || {}).filter((p) => p.credit).map((p) => `${p.credit.author} (${p.credit.license})`))];
+      const foot = credits.length ? `Paintings based on photos by ${credits.join(', ')}, Wikimedia Commons` : '';
       const [title, end, endShort] = await Promise.all([
         card(1920, 1080, top, t, b.place),
-        card(1920, 1080, 'Sunny Stories', 'A new place every Monday', 'Learn the place at sunnystories.co'),
+        card(1920, 1080, 'Sunny Stories', 'A new place every Monday', 'Learn the place at sunnystories.co', foot),
         card(1080, 1920, 'Sunny Stories', 'A new place every Monday', 'sunnystories.co'),
       ]);
       const keep = (name, bytes) => put(`episodes/${n}/${name}.png`, bytes, { access: 'public', contentType: 'image/png', addRandomSuffix: false, allowOverwrite: true }).then((x) => x.url);
-      const cards = { title: await keep('title', title), end: await keep('end', end), endShort: await keep('end-short', endShort) };
+      const cards = { title: await keep('title', title), end: await keep('end', end), endShort: await keep('end-short', endShort), credits };
       await save({ cards });
       return res.json({ cards });
     }
