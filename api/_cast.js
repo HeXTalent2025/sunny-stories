@@ -80,10 +80,13 @@ export async function castMix(lines, model, opts = {}) {
 }
 
 /** The mixing half of castMix, on clips already made (MP3 buffers), one per line. */
-// opts.room: put every voice in the same small room. Library voices were recorded in different places (one sounded
-// further away than the others); a shared tone shape (rumble and fizz cut) and the same faint early reflections on every
-// line make them sound like one recording session.
-const ROOM = 'highpass=f=80,lowpass=f=13500,equalizer=f=3000:t=q:w=1.2:g=-1.5,aecho=0.85:0.5:14|27:0.07|0.04';
+// opts.room: make every voice sound like one recording session. The first version added faint early reflections
+// (aecho at 14/27 ms) to every line: that is exactly the sound of a small tiled room, and on Sam's voice, already
+// recorded with some room in it and lifted ~20 dB to match, it sounded like a toilet. Now nothing is added: each line
+// gets the same tone shape (rumble and fizz cut, a little boxiness out), a gentle expander that pulls down room tails
+// between words, and the same light compression, so dry and roomy voices meet in the middle, dry.
+const ROOM = 'highpass=f=85,lowpass=f=12500,equalizer=f=350:t=q:w=1.0:g=-2.5,equalizer=f=3200:t=q:w=1.4:g=-1,' +
+  'agate=threshold=0.012:ratio=1.8:range=0.25:attack=4:release=90,acompressor=threshold=-22dB:ratio=2.5:attack=8:release=140:makeup=1';
 export async function mixClips(raw, lines, opts = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'cast-'));
   try {
