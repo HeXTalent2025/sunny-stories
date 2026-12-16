@@ -1,3 +1,4 @@
+import { put } from '@vercel/blob';
 // The Season 1 cast as pictures (admin). Each character is drawn as a few options in the house style (api/_style.js);
 // Claude looks at each one against the brief and notes what works and what doesn't, so options can be judged
 // without opening every image. Jeff picks one per character; the pick becomes the reference every episode draws from.
@@ -14,6 +15,8 @@ import { trackClaude } from './_costs.js';
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 export const config = { maxDuration: 300 };
 
+// fal returns jpeg, png or webp depending on the illustrator.
+const kindOf = (b) => b.slice(0, 4).toString('hex') === '89504e47' ? 'image/png' : b.slice(8, 12).toString() === 'WEBP' ? 'image/webp' : 'image/jpeg';
 const LOOK = 'Hand-painted traditional watercolour and gouache on cold-press paper, loose visible brush strokes, soft pigment blooms and paper texture, pencil underdrawing showing through, like a classic illustrated children\'s picture book. Not a 3D render, not digital vector art, not anime, not chibi, natural human proportions, gentle storybook warmth like a classic Australian picture book for older readers.';
 const FRAME = 'Full-body character design, one character only, standing in a relaxed natural pose, three-quarter view, whole figure from head to shoes in frame with space around, on a plain warm off-white paper background with no scenery, no text, no letters, no logo.';
 export const CAST = {
@@ -28,7 +31,7 @@ async function review(bytes, brief) {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 400, messages: [{ role: 'user', content: [
-      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: bytes.toString('base64') } },
+      { type: 'image', source: { type: 'base64', media_type: kindOf(bytes), data: bytes.toString('base64') } },
       { type: 'text', text: `You are art-directing a children's picture-book series. The brief for this character:\n${brief}\nThe house style: soft watercolour and gouache picture-book illustration on textured paper.\nJudge the image strictly. Reply as JSON only: {"score": 1-10, "matches": "what matches the brief, one short sentence", "problems": "what is wrong or missing (wrong age, extra characters, text, missing items, off-style, anatomy issues, cropped), one or two short sentences, or empty"}` },
     ] }] }),
   });
@@ -62,7 +65,8 @@ async function drawOne(who, model = 'imagen') {
   }
   if (!bytes) throw last;
   model = used;
-  const url = await keepImage(`cast/${who}/${Date.now().toString(36)}.jpg`, bytes);
+  const ext = { 'image/png': 'png', 'image/webp': 'webp' }[kindOf(bytes)] || 'jpg';
+  const url = (await put(`cast/${who}/${Date.now().toString(36)}.${ext}`, bytes, { access: 'public', contentType: kindOf(bytes), addRandomSuffix: false, allowOverwrite: true })).url;
   const notes = await review(bytes, c.brief).catch(() => ({ score: 0 }));
   return { url, model, score: notes.score || 0, matches: notes.matches || '', problems: notes.problems || '', at: Date.now() };
 }
