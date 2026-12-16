@@ -16,7 +16,7 @@ const BUILD = { gran: [P.gran, P.granShoulder], ruby: [P.ruby, P.rubyShoulder], 
 // point/open aim at a named mark found in the background (images[id].marks).
 const STAGE = {
   s3: {
-    cast: { ruby: { x: 0.085, facing: 1 }, gran: { x: 0.2, facing: 1 }, sam: { x: 0.64, facing: -1 } },
+    cast: { ruby: { x: 0.1, facing: 1 }, gran: { x: 0.215, facing: 1 }, sam: { x: 0.55, facing: -1 } },
     mark: 'the white lighthouse tower on the headland',
     moves: [
       { who: 'gran', kind: 'open', from: 1, to: 1 },
@@ -87,12 +87,12 @@ console.log('timings', times.map((t) => `${t.who} ${t.start.toFixed(2)}-${t.end.
 const ease = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 const span = (m) => [times[m.from].start - 0.35, times[m.to].end + 0.25];
 const on = (m, t) => { const [a, b] = span(m); return ease(a, a + 0.5, t) * (1 - ease(b, b + 0.6, t)); };
-const target = mark?.found ? { x: mark.x * W, y: mark.y * H } : null;
+const target = mark?.found ? { x: mark.x * W, y: (mark.y - 0.07) * H } : null;
 const people = Object.entries(stage.cast).map(([who, c]) => {
   const pos = { x: c.x * W, y: GROUND, scale: (HEIGHT[who] * H) / 1000, facing: c.facing };
   const sh = BUILD[who][1](pos);
   const local = (wx, wy) => { let a = Math.atan2(wy - sh.y, wx - sh.x) * 180 / Math.PI; if (c.facing < 0) a = 180 - a; return ((a + 540) % 360) - 180; };
-  return { who, pos, aim: target ? local(target.x, target.y) : -10, open: target ? local(target.x, target.y) + 25 : 10 };
+  return { who, pos, aim: target ? local(target.x, target.y) - 7 : -10, open: target ? local(target.x, target.y) + 25 : 10 };
 });
 const blinkAt = (who) => { const seed = { gran: 0.7, ruby: 1.9, sam: 3.1 }[who]; return (t) => ((t + seed) % 3.7) < 0.13; };
 

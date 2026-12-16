@@ -23,7 +23,7 @@ const C = {
   boot: '#8a5a35', bootD: '#5f3c22',
   belt: '#6b4423', buckle: '#d4ad62',
   straw: '#dfc78f', strawD: '#b89e62', band: '#2f3e5c',
-  ink: '#2b2523', glass: '#3b3430', lip: '#7c2f2c', tongue: '#d8706a', book: '#f2e8cf', bookD: '#c8b58b',
+  ink: '#2b2523', glass: '#3b3430', lip: '#b4485a', tongue: '#d8706a', book: '#f2e8cf', bookD: '#c8b58b',
 };
 
 // mouth: 0 closed … 1 wide. blink: 0 open … 1 shut.
@@ -31,19 +31,19 @@ function granHead({ mouth = 0, blink = 0, look = 0 }) {
   const ex = 6 * look; // eyes drift towards what she looks at
   const eye = (x) => blink > 0.5
     ? `<path d="M${x - 10 + ex} -776 Q${x + ex} -770 ${x + 10 + ex} -776" stroke="${C.ink}" stroke-width="6" fill="none" stroke-linecap="round"/>`
-    : `<ellipse cx="${x + ex}" cy="-776" rx="8.5" ry="${10 * (1 - blink * 0.6)}" fill="${C.ink}"/><circle cx="${x + 3 + ex}" cy="-780" r="2.6" fill="#fff"/>`;
+    : `<ellipse cx="${x + ex}" cy="-776" rx="8.5" ry="${10 * (1 - blink * 0.6)}" fill="${C.ink}"/><circle cx="${x + 3 + ex}" cy="-780" r="2.6" fill="#fff"/><path d="M${x + 8 + ex} -785 L${x + 15 + ex} -791 M${x + 9 + ex} -780 L${x + 17 + ex} -783" stroke="${C.ink}" stroke-width="3" stroke-linecap="round"/>`;
   const m = Math.max(0, Math.min(1, mouth));
   const mouthSvg = m < 0.12
-    ? `<path d="M30 -716 Q47 -704 66 -717" stroke="${C.lip}" stroke-width="6" fill="none" stroke-linecap="round"/>`
+    ? `<path d="M28 -717 Q47 -702 68 -718" stroke="${C.lip}" stroke-width="8" fill="none" stroke-linecap="round"/>`
     : `<path d="M28 -718 Q47 -714 68 -718 Q66 ${-716 + 30 * m} 48 ${-712 + 32 * m} Q30 ${-716 + 30 * m} 28 -718 Z" fill="${C.lip}"/>
        <ellipse cx="48" cy="${-711 + 24 * m}" rx="${11 * m}" ry="${6 * m}" fill="${C.tongue}"/>`;
   return `
   <g filter="url(#lift)">
-    <circle cx="-112" cy="-812" r="54" fill="${C.hair}" stroke="${C.hairD}" stroke-width="4"/>
+    <circle cx="-128" cy="-790" r="70" fill="${C.hair}" stroke="${C.hairD}" stroke-width="4"/><path d="M-176 -800 Q-128 -770 -80 -800" stroke="${C.hairD}" stroke-width="4" fill="none"/><path d="M-170 -770 Q-128 -748 -86 -770" stroke="${C.hairD}" stroke-width="3" fill="none"/>
     <path d="M-128 -760 Q-140 -900 -10 -912 Q110 -915 128 -800 L120 -760 Z" fill="${C.hair}" stroke="${C.hairD}" stroke-width="4"/>
     <circle cx="4" cy="-768" r="124" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/>
     <path d="M-120 -790 Q-118 -880 -30 -890 Q-80 -850 -95 -760 Q-108 -720 -122 -735 Z" fill="${C.hair}" stroke="${C.hairD}" stroke-width="4"/>
-    <ellipse cx="-96" cy="-760" rx="20" ry="28" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/>
+    <ellipse cx="-96" cy="-760" rx="20" ry="28" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/><circle cx="-98" cy="-726" r="10" fill="#f6f1e6" stroke="#cfc6b4" stroke-width="3"/>
     <circle cx="-6" cy="-738" r="22" fill="${C.cheek}" opacity="0.38"/><circle cx="96" cy="-738" r="18" fill="${C.cheek}" opacity="0.38"/>
     <path d="M8 -818 Q28 -830 48 -820" stroke="${C.hairD}" stroke-width="7" fill="none" stroke-linecap="round"/>
     <path d="M72 -820 Q88 -828 104 -818" stroke="${C.hairD}" stroke-width="7" fill="none" stroke-linecap="round"/>
@@ -104,6 +104,8 @@ export function gran({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
         <path d="M-40 -646 L0 -596 L-12 -646 Z" fill="${C.shirtL}" stroke="${C.shirtD}" stroke-width="3"/>
         <path d="M40 -646 L0 -596 L12 -646 Z" fill="${C.shirtL}" stroke="${C.shirtD}" stroke-width="3"/>
         <path d="M0 -596 L0 -360" stroke="${C.shirtD}" stroke-width="3"/>
+        <path d="M-46 -640 Q0 -572 46 -640" fill="none" stroke="#e98a6f" stroke-width="0"/>
+        ${Array.from({ length: 9 }, (_, i) => { const a = Math.PI * (0.15 + 0.7 * i / 8); return `<circle cx="${(-Math.cos(a) * 48).toFixed(1)}" cy="${(-640 + Math.sin(a) * 52).toFixed(1)}" r="9" fill="${i % 2 ? '#e98a6f' : '#f3c34a'}" stroke="#b5654c" stroke-width="2"/>`; }).join('')}
         ${[-560, -500, -440].map((b) => `<circle cx="10" cy="${b}" r="6" fill="${C.shirtL}" stroke="${C.shirtD}" stroke-width="2"/>`).join('')}
         <path d="M44 -560 L92 -560 L92 -510 L44 -510 Z" fill="none" stroke="${C.shirtD}" stroke-width="3"/>
         <rect x="-118" y="-372" width="236" height="34" fill="${C.belt}"/>
