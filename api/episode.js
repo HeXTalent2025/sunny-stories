@@ -533,7 +533,7 @@ export default async function handler(req, res) {
       const bytes = Buffer.from(await (await fetch(bg)).arrayBuffer());
       const j = jsonOf(await claude({ max_tokens: 300, messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: kindOf(bytes), data: bytes.toString('base64') } },
-        { type: 'text', text: `Find ${what} in this picture. Reply JSON only: {"found": true|false, "x": 0.0, "y": 0.0, "groundY": 0.0} where x and y are the centre of it as fractions of the picture width and height (0,0 top left), and groundY is the height (fraction) of open sand or ground near the bottom where people could stand.` },
+        { type: 'text', text: `Find ${what} in this picture. Reply JSON only: {"found": true|false, "x": 0.0, "y": 0.0, "groundY": 0.0, "horizonY": 0.0, "shoreY": 0.0} where x and y are the centre of it as fractions of the picture width and height (0,0 top left), groundY is the height (fraction) of open sand or ground near the bottom where people could stand, horizonY is where the sea meets the sky (null if no sea), and shoreY is where the water meets the sand (null if no sea).` },
       ] }] }));
       const images = ep.images || {};
       images[sceneId] = { ...(images[sceneId] || {}), marks: { ...(images[sceneId]?.marks || {}), [what]: j } };

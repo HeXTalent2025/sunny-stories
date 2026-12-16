@@ -21,6 +21,7 @@ const STAGE = {
     cast: { ruby: { x: 0.1, facing: 1 }, gran: { x: 0.215, facing: 1 }, sam: { x: 0.55, facing: -1 } },
     mark: 'the white lighthouse tower on the headland',
     moves: [
+      { who: 'sam', kind: 'walkin', fromX: 0.86, at: 0.2, dur: 2.4 },
       { who: 'gran', kind: 'open', from: 1, to: 1 },
       { who: 'ruby', kind: 'nod', from: 3, to: 3 },
       { who: 'gran', kind: 'point', from: 4, to: 6 },
@@ -89,6 +90,26 @@ function fitTimes() {
 }
 if (process.env.PART === undefined) console.log('timings', times.map((t) => `${t.who} ${t.start.toFixed(2)}-${t.end.toFixed(2)}`).join(' | '));
 
+const WIDE_CAM = { z: 1, cx: W / 2, cy: H / 2 };
+// ambient life: light on the water, and now and then a gull crossing the sky
+const horizon = (mark?.horizonY ?? 0.5) * H, shore = (mark?.shoreY ?? 0.6) * H;
+const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+const sparks = mark?.horizonY != null && mark?.shoreY != null && shore > horizon + 10
+  ? Array.from({ length: 46 }, (_, i) => ({ x: rnd(i) * W, y: horizon + 6 + rnd(i + 99) * (shore - horizon - 12), w: 6 + rnd(i + 7) * 16, sp: 0.6 + rnd(i + 3) * 1.6, ph: rnd(i + 5) * 6.28 }))
+  : [];
+const GULLS = [{ at: 3, y: 0.18, dir: 1, dur: 9 }, { at: 15, y: 0.12, dir: -1, dur: 11 }, { at: 28, y: 0.22, dir: 1, dur: 8 }];
+function ambient(t, c) {
+  const vw = W / c.z, vh = H / c.z, inView = (x, y, m = 40) => x > c.cx - vw / 2 - m && x < c.cx + vw / 2 + m && y > c.cy - vh / 2 - m && y < c.cy + vh / 2 + m; // off-camera shapes crash resvg
+  const glints = sparks.map((g) => { if (!inView(g.x, g.y)) return ''; const o = Math.pow(Math.max(0, Math.sin(t * g.sp + g.ph)), 6) * 0.85; if (o < 0.04) return '';
+    const persp = 0.5 + 0.5 * (g.y - horizon) / Math.max(1, shore - horizon);
+    return `<rect x="${(g.x + Math.sin(t * 0.3 + g.ph) * 6).toFixed(1)}" y="${g.y.toFixed(1)}" width="${(g.w * persp).toFixed(1)}" height="${(2.2 * persp + 0.8).toFixed(1)}" rx="1.5" fill="#ffffff" opacity="${o.toFixed(2)}"/>`; }).join('');
+  const gulls = GULLS.map((g) => { const k = (t - g.at) / g.dur; if (k < 0 || k > 1) return '';
+    const x = g.dir > 0 ? -60 + k * (W + 120) : W + 60 - k * (W + 120), y = g.y * H + Math.sin(k * 9) * 10, flap = Math.sin(t * 9 + g.at) * 9;
+    if (!inView(x, y)) return '';
+    return `<path d="M${x - 22} ${y} Q${x - 11} ${y - 8 - flap} ${x} ${y} Q${x + 11} ${y - 8 - flap} ${x + 22} ${y}" fill="none" stroke="#3f4a55" stroke-width="3.2" stroke-linecap="round" opacity="0.8"/>`; }).join('');
+  return glints + gulls;
+}
+
 // positions and gesture curves
 const ease = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 const span = (m) => [times[m.from].start - 0.35, times[m.to].end + 0.25];
@@ -104,11 +125,19 @@ const people = Object.entries(stage.cast).map(([who, c]) => {
 });
 const blinkAt = (who) => { const seed = { gran: 0.7, ruby: 1.9, sam: 3.1 }[who]; return (t) => ((t + seed) % 3.7) < 0.13; };
 
-function frame(t, f) {
+function frame(t, f, c = WIDE_CAM) {
   const speaking = times.find((l) => t >= l.start - 0.05 && t <= l.end + 0.05);
   const pointing = stage.moves.filter((m) => m.kind === 'point').reduce((a, m) => Math.max(a, on(m, t)), 0);
-  return people.map((p) => {
+  return ambient(t, c) + people.map((p) => {
     const mine = stage.moves.filter((m) => m.who === p.who);
+    const walk = mine.find((m) => m.kind === 'walkin' && t < m.at + m.dur);
+    let pos = p.pos, step = 0;
+    if (walk) {
+      const k = Math.max(0, Math.min(1, (t - walk.at) / walk.dur)), e = 1 - (1 - k) * (1 - k);
+      const phase = Math.sin(t * Math.PI * 2 * 1.7) * (k < 1 ? 1 : 0);
+      pos = { ...p.pos, x: walk.fromX * W + (p.pos.x - walk.fromX * W) * e, y: p.pos.y - Math.abs(phase) * 9 * p.pos.scale * 2 };
+      step = phase;
+    }
     const w = (kind) => mine.filter((m) => m.kind === kind).reduce((a, m) => Math.max(a, on(m, t)), 0);
     const talking = speaking?.who === p.who;
     const mouth = talking ? env[f] || 0 : 0;
@@ -121,7 +150,7 @@ function frame(t, f) {
     if (pointing > 0.3 && target) look = Math.sign((target.x - p.pos.x) * p.pos.facing) * pointing;
     else if (speaking && !talking) { const s = people.find((q) => q.who === speaking.who); if (s) look = Math.sign((s.pos.x - p.pos.x) * p.pos.facing) * 0.7; }
     const nod = (w('nod') * Math.sin(t * 9) * 5) + (talking ? mouth * 5 + Math.sin(t * 4.7) * 2 : 0);
-    return BUILD[p.who][0]({ ...p.pos, t, mouth, blink: blinkAt(p.who)(t) ? 1 : 0, arm, point: pt > 0.4 ? 1 : 0, look, nod, write: w('write') });
+    return BUILD[p.who][0]({ ...pos, step, t, mouth, blink: blinkAt(p.who)(t) ? 1 : 0, arm, point: pt > 0.4 ? 1 : 0, look, nod, write: w('write') });
   }).join('');
 }
 
@@ -133,7 +162,14 @@ function closeOn(who) {
   const p = people.find((q) => q.who === who); const s = p.pos.scale;
   const top = GROUND - 1010 * s, boxH = 620 * s;                    // hat to chest
   const z = Math.min(3.1, Math.max(1.6, (H * 0.86) / boxH)), vw = W / z, vh = H / z;
-  return clampCam({ z, cx: p.pos.x + p.pos.facing * vw * 0.07, cy: top - vh * 0.06 + vh / 2 });
+  let cx = p.pos.x + p.pos.facing * vw * 0.07;
+  for (const q of people) {
+    if (q === p) continue;
+    const half = 150 * q.pos.scale, l = cx - vw / 2, r = cx + vw / 2;
+    if (q.pos.x + half > l && q.pos.x - half < l) cx += Math.min(q.pos.x + half - l + 10, vw * 0.16);      // cut by the left edge
+    else if (q.pos.x - half < r && q.pos.x + half > r) cx -= Math.min(r - (q.pos.x - half) + 10, vw * 0.16); // cut by the right edge
+  }
+  return clampCam({ z, cx, cy: top - vh * 0.06 + vh / 2 });
 }
 function pointShot(whos) {
   const xs = [], ys = [];
@@ -190,7 +226,7 @@ const BG_B = `data:image/jpeg;base64,${readFileSync('/tmp/bg_b.jpg').toString('b
 if (process.env.STILLS) {
   for (const ts of process.env.STILLS.split(',')) {
     const t = Number(ts), c = camAt(t), soft = Math.max(0, Math.min(1, (c.z - 1.15) / 0.9));
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs><g transform="translate(${W / 2} ${H / 2}) scale(${c.z}) translate(${-c.cx} ${-c.cy})"><image href="${BG_B}" width="${W}" height="${H}"/><image href="${BG_S}" width="${W}" height="${H}" opacity="${1 - soft}"/>${frame(t, Math.round(t * FPS))}</g></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs><g transform="translate(${W / 2} ${H / 2}) scale(${c.z}) translate(${-c.cx} ${-c.cy})"><image href="${BG_B}" width="${W}" height="${H}"/><image href="${BG_S}" width="${W}" height="${H}" opacity="${1 - soft}"/>${frame(t, Math.round(t * FPS), c)}</g></svg>`;
     writeFileSync(`${out}.${ts}.png`, new Resvg(svg, { fitTo: { mode: 'width', value: 960 } }).render().asPng());
   }
   process.exit(0);
@@ -203,7 +239,7 @@ function svgAt(f) {
   const t = f / FPS, c = camAt(t), bg = c.z >= 1.35 ? BG_B : BG_S;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs>
     <g transform="translate(${W / 2} ${H / 2}) scale(${c.z.toFixed(4)}) translate(${(-c.cx).toFixed(1)} ${(-c.cy).toFixed(1)})">
-      <image href="${bg}" width="${W}" height="${H}"/>${frame(t, f).replace(/ filter="url\(#paper\)"/g, '')}</g></svg>`;
+      <image href="${bg}" width="${W}" height="${H}"/>${frame(t, f, c).replace(/ filter="url\(#paper\)"/g, '')}</g></svg>`;
 }
 if (PART !== undefined) {
   const k = Number(PART), a = Math.floor((total * k) / PARTS), b = Math.floor((total * (k + 1)) / PARTS);
