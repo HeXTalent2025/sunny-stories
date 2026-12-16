@@ -221,7 +221,7 @@ async function commonsCandidates(cats) {
       if (i.width < 1600 || i.width < i.height * 1.25) continue;           // landscape, big enough
       if (!/CC BY|CC0|Public domain/i.test(lic) || /NC|ND/i.test(lic)) continue; // free for commercial use, edits allowed
       if (out.some((o) => o.title === p.title)) continue;
-      out.push({ title: p.title, big: i.thumburl, small: i.thumburl.replace(/\/1920px-/, '/640px-'), source: i.descriptionurl, license: lic, author: strip(m.Artist?.value).slice(0, 120) || 'Wikimedia Commons contributor' });
+      out.push({ title: p.title, big: i.thumburl, small: i.thumburl.replace(/\/1920px-/, '/500px-'), source: i.descriptionurl, license: lic, author: strip(m.Artist?.value).slice(0, 120) || 'Wikimedia Commons contributor' });
     }
   }
   return out;
@@ -230,7 +230,9 @@ async function commonsCandidates(cats) {
 /** Claude looks at the candidates and picks one photo per scene that shows that scene's view. */
 async function pickPhotos(cands, scenes, place) {
   const content = [];
-  const imgs = await Promise.all(cands.map(async (c) => Buffer.from(await (await fetch(c.small, { headers: UA })).arrayBuffer())));
+  // Wikimedia only serves its standard thumbnail widths; anything that doesn't come back as a JPEG is skipped.
+  const imgs = await Promise.all(cands.map(async (c) => { const r = await fetch(c.small, { headers: UA }); const b = Buffer.from(await r.arrayBuffer()); return r.ok && b[0] === 0xff && b[1] === 0xd8 ? b : null; }));
+  for (let i = cands.length - 1; i >= 0; i--) if (!imgs[i]) { cands.splice(i, 1); imgs.splice(i, 1); }
   cands.forEach((c, i) => { content.push({ type: 'text', text: `Photo ${i + 1}` }); content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: imgs[i].toString('base64') } }); });
   content.push({ type: 'text', text: `These are freely licensed photos of ${place}. Each scene of a children's episode will be painted from one photo, so the photo must show the scene's view: the right landmarks, shoreline and trees, in daylight, without people close up, crowds, cars filling the frame or text. A photo can serve several scenes.
 SCENES:
