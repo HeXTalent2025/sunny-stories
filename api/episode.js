@@ -168,9 +168,9 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null
   const place = `${truth.place}, Australia. ${String(truth.landform || '').split('. ')[0]}. Colours: ${String(truth.colours || '').slice(0, 120)}.${trees ? ` The only trees: ${trees}.` : ''}`;
   // 1. the place on its own. From a real photo of this exact view when there is one (the model has never seen most
   // places, so text alone gives a generic beach); each retry stays closer to the photo.
-  let bg, bgCheck;
+  let bg, bgCheck, photoBytes;
   if (photo) {
-    const photoBytes = Buffer.from(await (await fetch(photo)).arrayBuffer());
+    photoBytes = Buffer.from(await (await fetch(photo)).arrayBuffer());
     for (let t = 0; t < tries; t++) {
       // Kontext restyles the photo by instruction, so the layout stays put (plain image-to-image either drifted —
       // lighthouse gone, headland reshaped — or stayed a photo).
@@ -204,7 +204,7 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null
     via = 'kontext (no cast refs)';
   }
   await track('content', 'fal', 0.04, 1);
-  const check = photo ? { pass: bgCheck.pass, problems: bgCheck.problems } : await checkImage(bytes, truth, scene.picture).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
+  const check = photo ? await checkImage(bytes, truth, scene.picture, photoBytes).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] })) : await checkImage(bytes, truth, scene.picture).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
   return { bytes, check, via: photo ? `${via}, from photo` : via, background: bgCheck };
 }
 
