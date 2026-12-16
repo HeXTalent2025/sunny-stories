@@ -527,14 +527,25 @@ export default async function handler(req, res) {
       return res.json({ images });
     }
     if (action === 'mark') { // where a named landmark sits in a scene's background, as fractions of the frame
-      const { sceneId, what } = req.body;
+      const { sceneId, what, manual } = req.body;
       const bg = ep.images?.[sceneId]?.bg;
       if (!bg || !what) return res.status(400).json({ error: 'Background and what first' });
+      if (manual) { // positions read off a rendered frame by a person: kept as given
+        const images = ep.images || {};
+        const keep = Object.fromEntries(['x', 'y', 'groundY', 'horizonY', 'shoreY'].filter((k) => typeof manual[k] === 'number').map((k) => [k, manual[k]]));
+        images[sceneId] = { ...(images[sceneId] || {}), marks: { ...(images[sceneId]?.marks || {}), [what]: { found: true, ...keep, manual: true } } };
+        await save({ images });
+        return res.json(images[sceneId].marks[what]);
+      }
       const bytes = Buffer.from(await (await fetch(bg)).arrayBuffer());
-      const j = jsonOf(await claude({ max_tokens: 300, messages: [{ role: 'user', content: [
+      // one look can be well off; three looks and the middle answer of each is steady
+      const ask = () => claude({ max_tokens: 300, messages: [{ role: 'user', content: [
         { type: 'image', source: { type: 'base64', media_type: kindOf(bytes), data: bytes.toString('base64') } },
         { type: 'text', text: `Find ${what} in this picture. Reply JSON only: {"found": true|false, "x": 0.0, "y": 0.0, "groundY": 0.0, "horizonY": 0.0, "shoreY": 0.0} where x and y are the centre of it as fractions of the picture width and height (0,0 top left), groundY is the height (fraction) of open sand or ground near the bottom where people could stand, horizonY is where the sea meets the sky (null if no sea), and shoreY is where the water meets the sand (null if no sea).` },
-      ] }] }));
+      ] }] }).then(jsonOf);
+      const looks = (await Promise.all([ask(), ask(), ask()].map((p) => p.catch(() => null)))).filter((l) => l?.found);
+      const mid = (k) => { const v = looks.map((l) => l[k]).filter((n) => typeof n === 'number').sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
+      const j = looks.length ? { found: true, x: mid('x'), y: mid('y'), groundY: mid('groundY'), horizonY: mid('horizonY'), shoreY: mid('shoreY'), looks: looks.length, spread: +(Math.max(...looks.map((l) => l.x)) - Math.min(...looks.map((l) => l.x))).toFixed(3) } : { found: false };
       const images = ep.images || {};
       images[sceneId] = { ...(images[sceneId] || {}), marks: { ...(images[sceneId]?.marks || {}), [what]: j } };
       await save({ images });
