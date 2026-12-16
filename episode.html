@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Episode review | Sunny Stories</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,400..650,100&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#1a2e3a; --soft:#4a6070; --deep:#306ca4; --paper:#f5fbfd; --line:#d6e6ee; --bad:#a3342a; --ok:#2f7a4f; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.55 'Plus Jakarta Sans', system-ui, sans-serif; }
+  h1, h2, h3 { font-family: 'Fraunces', Georgia, serif; font-variation-settings: 'SOFT' 100; font-weight: 600; margin: 0; line-height: 1.1; }
+  h1 { font-size: clamp(2rem, 5vw, 3.2rem); }
+  h2 { font-size: 1.5rem; }
+  h3 { font-size: 1.15rem; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 32px clamp(16px, 4vw, 40px) 80px; display: grid; gap: 36px; }
+  .eyebrow { color: var(--soft); font-weight: 600; }
+  .lede { color: var(--soft); max-width: 46em; margin: 10px 0 0; }
+  .films { display: grid; grid-template-columns: 3fr 1fr; gap: 16px; align-items: start; }
+  video { width: 100%; border-radius: 18px; background: #0d1a22; display: block; }
+  .films figcaption { color: var(--soft); font-size: .9rem; margin-top: 6px; }
+  .pending { background: #fff; border-radius: 18px; padding: 22px; color: var(--soft); box-shadow: inset 0 0 0 1px var(--line); }
+  .scenes { display: grid; gap: 22px; }
+  .scene { background: #fff; border-radius: 22px; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); box-shadow: inset 0 0 0 1px var(--line); }
+  .scene img { width: 100%; height: 100%; object-fit: cover; aspect-ratio: 16 / 9; background: #eef6fa; }
+  .scene-b { padding: 18px 20px; display: grid; gap: 10px; align-content: start; }
+  .lines { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: .95rem; }
+  .lines b { display: inline-block; min-width: 4.6em; color: var(--deep); font-weight: 700; }
+  audio { width: 100%; height: 36px; }
+  .check { font-size: .85rem; }
+  .check.ok { color: var(--ok); } .check.no { color: var(--bad); }
+  .signin { display: flex; gap: 10px; flex-wrap: wrap; }
+  .signin input { min-height: 48px; border-radius: 999px; border: 2px solid var(--line); padding: 0 18px; font: inherit; }
+  button { min-height: 44px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--deep); color: #fff; font: 700 .95rem 'Plus Jakarta Sans', sans-serif; cursor: pointer; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .facts { background: #fff; border-radius: 18px; padding: 18px 20px; box-shadow: inset 0 0 0 1px var(--line); font-size: .95rem; }
+  .facts ul { margin: 8px 0 0; padding-left: 1.1em; }
+  @media (max-width: 760px) { .films { grid-template-columns: 1fr; } .films .short { max-width: 320px; } .scene { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main class="wrap" id="app" aria-live="polite"></main>
+<script>
+let KEY = sessionStorage.getItem('ss_admin') || '';
+const n = Number(new URLSearchParams(location.search).get('n') || 1);
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const NAME = { narrator: 'Narrator', gran: 'Gran', ruby: 'Ruby', sam: 'Sam' };
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
+async function load() {
+  const r = await fetch(`/api/episode?n=${n}`, { headers: { 'x-admin-key': KEY } });
+  if (r.status === 401) {
+    $('#app').innerHTML = '<h1>Episode review</h1><form class="signin" onsubmit="event.preventDefault();KEY=this.pw.value.trim();sessionStorage.setItem(\'ss_admin\',KEY);load()"><label class="sr" for="pw">Password</label><input id="pw" name="pw" type="password" placeholder="Admin password" autocomplete="current-password"><button>Sign in</button></form>';
+    return;
+  }
+  const e = await r.json();
+  const sc = e.script;
+  if (!sc) { $('#app').innerHTML = '<h1>Episode review</h1><p class="pending">No script yet.</p>'; return; }
+  const v = e.video || {};
+  const films = v.main
+    ? `<div class="films"><figure style="margin:0"><video controls preload="metadata" src="${esc(v.main.url)}" poster="${esc(e.cards?.title || '')}"></video><figcaption>Episode, ${mmss(v.main.seconds)}, 16:9 for YouTube</figcaption></figure>
+       ${v.short ? `<figure class="short" style="margin:0"><video controls preload="metadata" src="${esc(v.short.url)}"></video><figcaption>Short, ${mmss(v.short.seconds)}, 9:16</figcaption></figure>` : ''}</div>`
+    : '<p class="pending">The video is being made. The scenes, voices and pictures are below.</p>';
+  const facts = sc.factsUsed?.length ? sc.factsUsed : [];
+  const prob = e.scriptCheck?.problems || [];
+  $('#app').innerHTML = `
+    <header><p class="eyebrow">Season 1, episode ${n}${e.truth?.place ? ` · ${esc(e.truth.place.split(' — ')[0])}` : ''}</p><h1>${esc(sc.title)}</h1><p class="lede">${esc(sc.logline)}</p></header>
+    ${films}
+    <section class="facts" aria-labelledby="fc"><h2 id="fc">Fact check</h2>
+      <p>${e.scriptCheck?.words || ''} words. Every claim about the place is checked against the official sources.${prob.length ? '' : ' No problems found.'}</p>
+      ${prob.length ? `<ul>${prob.map((p) => `<li><b>${esc(p.line)}</b> ${esc(p.why)}</li>`).join('')}</ul>` : ''}</section>
+    <section class="scenes" aria-labelledby="sc"><h2 id="sc">Scenes</h2>
+    ${sc.scenes.map((s, i) => { const img = e.images?.[s.id], au = e.audio?.scenes?.[s.id]; return `<article class="scene">
+      ${img ? `<img src="${esc(img.url)}" alt="Scene ${i + 1}: ${esc(s.title)}" loading="lazy">` : '<div class="pending" style="border-radius:0">No picture yet</div>'}
+      <div class="scene-b"><h3>${i + 1}. ${esc(s.title)}</h3>
+        ${img ? `<p class="check ${img.pass ? 'ok' : 'no'}">${img.pass ? 'Picture checked against the place' : 'Picture check: ' + esc((img.problems || []).join('; '))}</p>` : ''}
+        ${au ? `<audio controls preload="none" src="${esc(au.url)}"></audio>` : ''}
+        <ul class="lines">${s.lines.map((l) => `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}</li>`).join('')}</ul></div></article>`; }).join('')}
+    </section>`;
+}
+load();
+</script>
+</body>
+</html>

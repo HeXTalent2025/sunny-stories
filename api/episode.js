@@ -103,8 +103,8 @@ Reply with JSON only:
 /** Second read: every claim about the place must be one of the given facts. Returns problems (empty = clean). */
 async function checkScript(script, b) {
   const words = script.scenes.flatMap((s) => s.lines.map((l) => `${l.who}: ${l.text}`)).join('\n');
-  const j = await claude({ max_tokens: 1500, messages: [{ role: 'user', content: `Fact-check a children's episode script. The ONLY allowed facts about the place and its people are:\n${[...b.facts, ...b.country].map((f) => `- ${f}`).join('\n')}\n\nSCRIPT:\n${words}\n\nList every line that states something factual about the place, its history, its name, its animals or its First Peoples that is NOT supported by the allowed facts (made-up dates, numbers, word meanings, stories, species). Ordinary story events and feelings are fine. Also list anything unsafe shown as fun. Reply as JSON only: {"problems": [{"line": "…", "why": "…"}]}` }] });
-  return jsonOf(j).problems || [];
+  const j = await claude({ max_tokens: 1500, messages: [{ role: 'user', content: `Fact-check a children's episode script. The ONLY allowed facts about the place and its people are:\n${[...b.facts, ...b.country].map((f) => `- ${f}`).join('\n')}\n\nSCRIPT:\n${words}\n\nList every line that states something factual about the place, its history, its name, its animals or its First Peoples that is NOT supported by the allowed facts (made-up dates, numbers, word meanings, stories, species). Ordinary story events and feelings are fine. Also list anything unsafe shown as fun. List only real problems: leave out any line you checked and found fine. Reply as JSON only: {"problems": [{"line": "…", "why": "…"}]}` }] });
+  return (jsonOf(j).problems || []).filter((p) => !/no (factual )?error|is fine|no issue|is supported|this line is supported/i.test(p.why || ''));
 }
 
 // ---------- voices ----------

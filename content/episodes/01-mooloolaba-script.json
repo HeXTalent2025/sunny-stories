@@ -1,0 +1,117 @@
+{
+  "n": 1,
+  "action": "lines",
+  "title": "One Last Walk at Mooloolaba",
+  "logline": "Before Gran, Ruby and Sam set off around Australia in the Sunny, they take one last walk at home: Mooloolaba, where the river meets the sea.",
+  "scenes": [
+    { "id": "s1", "lines": [
+      { "who": "narrator", "text": "Early morning on the Sunshine Coast. The sand is still cool, and the sky is already that deep Queensland blue." },
+      { "who": "narrator", "text": "Down on Mooloolaba Beach, three people are taking one last walk." },
+      { "who": "narrator", "text": "Gran, with her straw hat and her folded paper map. Ruby, eight, with a green notebook she hasn't put down all week. And Sam, six, with binoculars, a turtle on his shirt, and one shoe already full of sand." },
+      { "who": "sam", "text": "It's not goodbye forever. We're coming back." },
+      { "who": "gran", "text": "That's right, love. Fifty-two places, one every Monday, and then home again." },
+      { "who": "gran", "text": "But things look different when you know you're leaving." },
+      { "who": "ruby", "text": "Everything looks more..." },
+      { "who": "sam", "text": "Beachy?" },
+      { "who": "ruby", "text": "I was going to say beautiful. But yes. Beachy." }
+    ]},
+    { "id": "s2", "lines": [
+      { "who": "ruby", "text": "Gran, why is it called Mooloolaba?" },
+      { "who": "gran", "text": "Nobody knows for certain. One idea is that it comes from mulu, a word for snapper fish." },
+      { "who": "sam", "text": "Fish?" },
+      { "who": "gran", "text": "Or it might come from mullu, which means red-bellied black snake." },
+      { "who": "sam", "text": "Even better." },
+      { "who": "ruby", "text": "So it's either a fish place or a snake place." },
+      { "who": "gran", "text": "Either way, it's a good name." },
+      { "who": "sam", "text": "Snake place. I'm going with snake place." },
+      { "who": "ruby", "text": "You can't just pick one, Sam." },
+      { "who": "sam", "text": "I just did." }
+    ]},
+    { "id": "s3", "lines": [
+      { "who": "gran", "text": "Before we go anywhere, there's something important to know about this place." },
+      { "who": "gran", "text": "This is Kabi Kabi Country." },
+      { "who": "gran", "text": "The Murulla people of Jhdungah Country are saltwater people. Shellfish eaters, canoe makers, people of the fishing nets." },
+      { "who": "ruby", "text": "Saltwater people." },
+      { "who": "gran", "text": "And the Kabi Kabi had a camp at Point Cartwright, right over there. Not just for a visit. A permanent camp." },
+      { "who": "sam", "text": "Where the lighthouse is?" },
+      { "who": "gran", "text": "That's the one." },
+      { "who": "ruby", "text": "I'm writing that down first. Before anything else." },
+      { "who": "gran", "text": "Good choice, Ruby." }
+    ]},
+    { "id": "s4", "lines": [
+      { "who": "narrator", "text": "They wander north, towards The Spit, where the sand runs out between the ocean and the river." },
+      { "who": "sam", "text": "Gran. Gran! There are tiny shells everywhere." },
+      { "who": "gran", "text": "Those are pipis. Little shellfish. Lots of them live in the sand around here." },
+      { "who": "ruby", "text": "They've got another name too. Eugarie." },
+      { "who": "gran", "text": "Eugarie. Well remembered." },
+      { "who": "sam", "text": "They're so small. How do they not get washed away?" },
+      { "who": "gran", "text": "Now that's a good question to find out together." },
+      { "who": "ruby", "text": "Writing it down. Question number one." },
+      { "who": "sam", "text": "Don't touch them, Rubes. Gran said leave them be." },
+      { "who": "ruby", "text": "I know, Sam. I'm writing, not picking." }
+    ]},
+    { "id": "s5", "lines": [
+      { "who": "narrator", "text": "At the end of The Spit, the river finds the sea." },
+      { "who": "gran", "text": "This is where the Mooloolah River meets the ocean." },
+      { "who": "ruby", "text": "It just... slides in." },
+      { "who": "gran", "text": "And do you know what's under our feet? This whole Spit sits on a bar of sandstone. On top of that is something called coffee rock." },
+      { "who": "sam", "text": "Coffee rock? Can you drink it?" },
+      { "who": "gran", "text": "No, love. It's squashed-up plant bits and sand." },
+      { "who": "sam", "text": "Disappointing." },
+      { "who": "gran", "text": "This place had a different name once, too. Mooloolah Heads." },
+      { "who": "sam", "text": "What happened to that name?" },
+      { "who": "gran", "text": "When the first blocks of land were sold here, on the first of January, nineteen twenty-one, the name Mooloolaba was adopted." },
+      { "who": "ruby", "text": "New Year's Day! I'm putting that in." },
+      { "who": "sam", "text": "Moo-loo-LAH-ba. Much more fun to say." }
+    ]},
+    { "id": "s6", "lines": [
+      { "who": "sam", "text": "Pelicans! Two of them. They're enormous." },
+      { "who": "ruby", "text": "They look like they own the place." },
+      { "who": "gran", "text": "They probably think they do." },
+      { "who": "sam", "text": "Look at that beak. It's bigger than my head." },
+      { "who": "gran", "text": "A long time ago, from eighteen seventy to eighteen eighty-four, this river mouth was a port. Boats came in here, sheltered by that headland. Point Cartwright." },
+      { "who": "ruby", "text": "Sheltered from what?" },
+      { "who": "gran", "text": "What do you think?" },
+      { "who": "ruby", "text": "The big waves? The headland sort of stands in front of them." },
+      { "who": "gran", "text": "That's it." },
+      { "who": "sam", "text": "So the pelicans picked the safe spot. Smart birds." }
+    ]},
+    { "id": "s7", "lines": [
+      { "who": "narrator", "text": "They stand there a moment, just the three of them." },
+      { "who": "narrator", "text": "The ocean rolls in soft and low, and the tall pines along the foreshore throw long morning shadows across the grass." },
+      { "who": "ruby", "text": "Will every place be like this? Like it has all these stories underneath it?" },
+      { "who": "gran", "text": "Every single one." },
+      { "who": "sam", "text": "Even the boring ones?" },
+      { "who": "gran", "text": "There aren't any boring ones, Sam." },
+      { "who": "sam", "text": "Okay, but hypothetically." },
+      { "who": "gran", "text": "Still no." }
+    ]},
+    { "id": "s8", "lines": [
+      { "who": "narrator", "text": "Back on the foreshore, it's time for something important." },
+      { "who": "ruby", "text": "Stamp number one." },
+      { "who": "gran", "text": "Fifty-two places. Fifty-two stamps. Ready?" },
+      { "who": "sam", "text": "Do it. Do it do it do it." },
+      { "who": "narrator", "text": "Gran presses the stamp down. Place one: Mooloolaba." },
+      { "who": "ruby", "text": "It's real now." },
+      { "who": "sam", "text": "It was always real." },
+      { "who": "ruby", "text": "More real, then." }
+    ]},
+    { "id": "s9", "lines": [
+      { "who": "narrator", "text": "The Sunny waits in the morning light, butter-yellow and ready, with the sun painted on her door." },
+      { "who": "sam", "text": "She looks happy." },
+      { "who": "gran", "text": "She's been waiting for this trip for years." },
+      { "who": "ruby", "text": "So have I." },
+      { "who": "gran", "text": "So have I, love." },
+      { "who": "sam", "text": "Where are we going next?" },
+      { "who": "gran", "text": "Further north. Up the Queensland coast." },
+      { "who": "sam", "text": "What's up there?" },
+      { "who": "gran", "text": "You'll find out next Monday." }
+    ]},
+    { "id": "s10", "lines": [
+      { "who": "narrator", "text": "And just like that, the Sunny rolls north." },
+      { "who": "narrator", "text": "Fifty-one places still to go. Fifty-one Mondays." },
+      { "who": "narrator", "text": "Somewhere up the Queensland coast, the next story is already waiting." },
+      { "who": "narrator", "text": "See you next Monday." }
+    ]}
+  ]
+}
