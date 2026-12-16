@@ -194,6 +194,20 @@ export default async function handler(req, res) {
       await save({ script, scriptCheck: { problems, words, at: Date.now() }, audio: null, images: null });
       return res.json({ script, problems, words });
     }
+    if (action === 'lines') { // an edited script: replace the spoken lines (and title/logline) of named scenes
+      if (!ep.script) return res.status(409).json({ error: 'Write the script first' });
+      const { scenes = [], title, logline } = req.body;
+      for (const e of scenes) {
+        const s = ep.script.scenes.find((x) => x.id === e.id);
+        if (s && Array.isArray(e.lines)) s.lines = e.lines.filter((l) => CAST[l.who] && l.text).map((l) => ({ who: l.who, text: String(l.text).slice(0, 600) }));
+      }
+      if (title) ep.script.title = title;
+      if (logline) ep.script.logline = logline;
+      const problems = await checkScript(ep.script, b);
+      const words = ep.script.scenes.reduce((t, s) => t + s.lines.reduce((u, l) => u + l.text.split(/\s+/).length, 0), 0);
+      await save({ script: ep.script, scriptCheck: { problems, words, edited: true, at: Date.now() } });
+      return res.json({ problems, words });
+    }
     if (action === 'audio') {
       if (!ep.script) return res.status(409).json({ error: 'Write the script first' });
       const v = await voices();
