@@ -161,15 +161,26 @@ const WIDE = { z: 1, cx: W / 2, cy: H / 2 };
 function closeOn(who) {
   const p = people.find((q) => q.who === who); const s = p.pos.scale;
   const top = GROUND - 1010 * s, boxH = 620 * s;                    // hat to chest
-  const z = Math.min(3.1, Math.max(1.6, (H * 0.86) / boxH)), vw = W / z, vh = H / z;
-  let cx = p.pos.x + p.pos.facing * vw * 0.07;
-  for (const q of people) {
-    if (q === p) continue;
-    const half = 150 * q.pos.scale, l = cx - vw / 2, r = cx + vw / 2;
-    if (q.pos.x + half > l && q.pos.x - half < l) cx += Math.min(q.pos.x + half - l + 10, vw * 0.16);      // cut by the left edge
-    else if (q.pos.x - half < r && q.pos.x + half > r) cx -= Math.min(r - (q.pos.x - half) + 10, vw * 0.16); // cut by the right edge
+  let z = Math.min(3.1, Math.max(1.6, (H * 0.86) / boxH));
+  // nobody half in frame: push a neighbour fully out or fully in, whichever moves the camera less; if neither fits, widen a little and try again
+  for (let tries = 0; tries < 6; tries++) {
+    const vw = W / z, vh = H / z;
+    let cx = p.pos.x + p.pos.facing * vw * 0.07, ok = true;
+    for (const q of people) {
+      if (q === p) continue;
+      const half = 160 * q.pos.scale, l = cx - vw / 2, r = cx + vw / 2, ql = q.pos.x - half, qr = q.pos.x + half;
+      const mm = vw * 0.035; if (qr <= l + mm || ql >= r - mm || (ql >= l + mm && qr <= r - mm)) continue; // fully out or fully in, even after the push-in
+      const m = vw * 0.035 + 12;                                       // room for the slow push-in
+      const out = ql < l ? qr - l + m : -(r - ql + m);              // shift that pushes them out
+      const inn = ql < l ? -(l - ql + m) : qr - r + m;              // shift that brings them in
+      const pick = Math.abs(out) <= Math.abs(inn) ? out : inn;
+      const keep = Math.abs((p.pos.x - (cx + pick)) / vw) < 0.34;     // the speaker stays well inside the frame
+      if (keep) cx += pick; else { ok = false; break; }
+    }
+    if (ok) return clampCam({ z, cx, cy: top - vh * 0.06 + vh / 2 });
+    z = Math.max(1.3, z * 0.85);
   }
-  return clampCam({ z, cx, cy: top - vh * 0.06 + vh / 2 });
+  return clampCam({ z, cx: p.pos.x, cy: top - (H / z) * 0.06 + H / z / 2 });
 }
 function pointShot(whos) {
   const xs = [], ys = [];

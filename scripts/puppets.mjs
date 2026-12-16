@@ -85,11 +85,11 @@ export function gran({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
     <ellipse cx="0" cy="-2" rx="150" ry="20" fill="#2a1d10" opacity="0.2"/>
     <g filter="url(#paper)">
     <g filter="url(#lift)">
-      <g transform="rotate(${-step * 16} -48 -350)">
+      <g transform="rotate(${-step * 26} -48 -350)">
       <rect x="-82" y="-350" width="68" height="300" rx="14" fill="${C.pantsD}"/>
       <rect x="-86" y="-108" width="76" height="40" rx="10" fill="${C.pantsL}" stroke="${C.pantsD}" stroke-width="4"/>
       <path d="M-92 -70 L-12 -70 L-8 -4 L-100 -4 Q-104 -40 -92 -70 Z" fill="${C.bootD}"/></g>
-      <g transform="rotate(${step * 16} 36 -350)">
+      <g transform="rotate(${step * 26} 36 -350)">
       <rect x="2" y="-350" width="70" height="300" rx="14" fill="${C.pants}" stroke="${C.pantsD}" stroke-width="4"/>
       <rect x="-2" y="-108" width="78" height="40" rx="10" fill="${C.pantsL}" stroke="${C.pantsD}" stroke-width="4"/>
       <path d="M-4 -70 L74 -70 Q120 -40 112 -4 L-6 -4 Z" fill="${C.boot}" stroke="${C.bootD}" stroke-width="4"/></g>
@@ -163,9 +163,9 @@ export function ruby({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
     <ellipse cx="0" cy="-2" rx="125" ry="18" fill="#2a1d10" opacity="0.2"/>
     <g filter="url(#paper)">
     <g filter="url(#lift)">
-      <g transform="rotate(${-step * 18} -36 -300)"><rect x="-62" y="-300" width="52" height="270" rx="20" fill="${K.rubySkinD}"/>
+      <g transform="rotate(${-step * 28} -36 -300)"><rect x="-62" y="-300" width="52" height="270" rx="20" fill="${K.rubySkinD}"/>
       <path d="M-74 -30 L-6 -30 L-2 -4 L-80 -4 Z" fill="${K.sandal}"/></g>
-      <g transform="rotate(${step * 18} 35 -300)"><rect x="8" y="-300" width="54" height="270" rx="20" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/>
+      <g transform="rotate(${step * 28} 35 -300)"><rect x="8" y="-300" width="54" height="270" rx="20" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/>
       <path d="M2 -32 L68 -32 Q98 -18 96 -4 L0 -4 Z" fill="${K.sandal}"/>
       <path d="M12 -32 L40 -52 L64 -32" stroke="${K.sandal}" stroke-width="9" fill="none"/></g>
     </g>
@@ -217,10 +217,10 @@ export function sam({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm 
     <ellipse cx="0" cy="-2" rx="115" ry="17" fill="#2a1d10" opacity="0.2"/>
     <g filter="url(#paper)">
     <g filter="url(#lift)">
-      <g transform="rotate(${-step * 20} -33 -250)"><rect x="-58" y="-250" width="50" height="200" rx="20" fill="${K.samSkinD}"/>
+      <g transform="rotate(${-step * 30} -33 -250)"><rect x="-58" y="-250" width="50" height="200" rx="20" fill="${K.samSkinD}"/>
       <path d="M-74 -62 L-4 -62 L0 -22 L-80 -22 Q-84 -46 -74 -62 Z" fill="${K.redD}"/>
       <rect x="-82" y="-24" width="86" height="20" rx="8" fill="${K.sole}"/></g>
-      <g transform="rotate(${step * 20} 32 -250)"><rect x="6" y="-250" width="52" height="200" rx="20" fill="${K.samSkin}" stroke="${K.samSkinD}" stroke-width="4"/>
+      <g transform="rotate(${step * 30} 32 -250)"><rect x="6" y="-250" width="52" height="200" rx="20" fill="${K.samSkin}" stroke="${K.samSkinD}" stroke-width="4"/>
       <path d="M0 -64 L60 -64 Q104 -44 100 -22 L-2 -22 Z" fill="${K.red}" stroke="${K.redD}" stroke-width="4"/>
       <rect x="-4" y="-24" width="108" height="20" rx="8" fill="${K.sole}" stroke="#d9d2c2" stroke-width="3"/>
       <path d="M20 -56 L44 -48 M18 -44 L42 -36" stroke="${K.sole}" stroke-width="5"/></g>
