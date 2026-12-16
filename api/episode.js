@@ -314,10 +314,13 @@ async function composite(bg, parts) {
 // ---------- freely licensed photos (Wikimedia Commons) ----------
 const UA = { 'User-Agent': 'SunnyStoriesEpisodeBuilder/1.0 (https://sunnystories.co)' };
 const strip = (h) => String(h || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-async function commonsCandidates(cats) {
+async function commonsCandidates(cats, searches = []) {
   const out = [];
-  for (const c of cats) {
-    const u = `https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=categorymembers&gcmtitle=Category:${encodeURIComponent(c)}&gcmtype=file&gcmlimit=200&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=1920`;
+  // categories, and plain searches ("search:Mooloolaba Esplanade") for views a category doesn't cover, like a street
+  for (const c of [...cats, ...searches.map((q) => `search:${q}`)]) {
+    const u = c.startsWith('search:')
+      ? `https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=40&gsrsearch=${encodeURIComponent(c.slice(7))}&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=1920`
+      : `https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=categorymembers&gcmtitle=Category:${encodeURIComponent(c)}&gcmtype=file&gcmlimit=200&prop=imageinfo&iiprop=url|size|extmetadata&iiurlwidth=1920`;
     const j = await (await fetch(u, { headers: UA })).json();
     for (const p of Object.values(j.query?.pages || {})) {
       const i = p.imageinfo?.[0]; if (!i) continue;
@@ -525,7 +528,7 @@ export default async function handler(req, res) {
     }
     if (action === 'commonsPhotos') { // pick a freely licensed photo per scene from the brief's Commons categories
       if (!ep.script) return res.status(409).json({ error: 'Write the script first' });
-      let cands = await commonsCandidates(b.commons || []);
+      let cands = await commonsCandidates(req.body.only && req.body.search ? [] : b.commons || [], req.body.search || b.commonsSearch || []);
       // spread the picks across categories, at most 24 photos to look at
       const byCat = {}; for (const c of cands) (byCat[c.title.split(' ')[0]] ||= []).push(c);
       cands = cands.filter((_, i) => i % Math.max(1, Math.ceil(cands.length / 24)) === 0).slice(0, 24);
