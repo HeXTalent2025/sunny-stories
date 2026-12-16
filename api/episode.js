@@ -19,6 +19,11 @@ import { researchPlace, placeAnchor, checkImage } from './_truth.js';
 import { ambience, renderPng, el } from './_reel.js';
 import { track, trackClaude, trackEleven } from './_costs.js';
 import ffmpegStatic from 'ffmpeg-static';
+import { Resvg } from '@resvg/resvg-js';
+import { writeFile as writeFileP } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { planScene, W as SW, H as SH } from '../scripts/scene-core.mjs';
+import { defs as puppetDefs } from '../scripts/puppets.mjs';
 if (ffmpegStatic) process.env.FFMPEG_PATH = ffmpegStatic;
 
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
@@ -448,6 +453,32 @@ async function locate(bg, what) {
   return looks.length ? { found: true, x: mid('x'), y: mid('y'), groundY: mid('groundY'), horizonY: mid('horizonY'), shoreY: mid('shoreY'), looks: looks.length, spread: +(Math.max(...looks.map((l) => l.x)) - Math.min(...looks.map((l) => l.x))).toFixed(3) } : { found: false };
 }
 
+// Storyboard stills for one scene, drawn here (no render machine): one per camera shot, a little way into it.
+async function drawBoard(ep, sceneId, n) {
+  const FF = process.env.FFMPEG_PATH || 'ffmpeg';
+  const img = ep.images?.[sceneId], voice = ep.audio?.scenes?.[sceneId];
+  if (!img?.bg || !voice?.url) throw new Error(`Scene ${sceneId} needs its painted place and its voices first`);
+  const tag = `${sceneId}-${Date.now().toString(36)}`, bgRaw = `/tmp/bg-${tag}`, bgS = `/tmp/bgs-${tag}.jpg`, bgB = `/tmp/bgb-${tag}.jpg`, vo = `/tmp/vo-${tag}.mp3`;
+  await writeFileP(bgRaw, Buffer.from(await (await fetch(img.bg)).arrayBuffer()));
+  await writeFileP(vo, Buffer.from(await (await fetch(voice.url)).arrayBuffer()));
+  execFileSync(FF, ['-y', '-loglevel', 'error', '-i', bgRaw, '-vf', `scale=${SW}:${SH}:force_original_aspect_ratio=increase,crop=${SW}:${SH}`, '-q:v', '3', bgS]);
+  execFileSync(FF, ['-y', '-loglevel', 'error', '-i', bgS, '-vf', 'gblur=sigma=7', '-q:v', '4', bgB]);
+  const S = `data:image/jpeg;base64,${(await readFile(bgS)).toString('base64')}`, B = `data:image/jpeg;base64,${(await readFile(bgB)).toString('base64')}`;
+  const { shots, camAt, frame } = planScene({ ep, sceneId, ffmpeg: FF, voiceFile: vo });
+  const stills = [];
+  for (let i = 0; i < shots.length; i++) {
+    const sh = shots[i], t = +(sh.from + Math.min(1.2, (sh.to - sh.from) / 2)).toFixed(2), c = camAt(t);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SW}" height="${SH}"><defs>${puppetDefs()}</defs><g transform="translate(${SW / 2} ${SH / 2}) scale(${c.z}) translate(${-c.cx} ${-c.cy})"><image href="${c.z >= 1.35 ? B : S}" width="${SW}" height="${SH}"/>${frame(t, Math.round(t * 25), c).replace(/ filter="url\(#paper\)"/g, '')}</g></svg>`;
+    const png = new Resvg(svg, { fitTo: { mode: 'width', value: 960 } }).render().asPng();
+    const pf = `/tmp/st-${tag}-${i}.png`, jf = `/tmp/st-${tag}-${i}.jpg`;
+    await writeFileP(pf, png);
+    execFileSync(FF, ['-y', '-loglevel', 'error', '-i', pf, '-q:v', '4', jf]);
+    const url = (await put(`episodes/${n}/board-${sceneId}-${tag}-${i}.jpg`, await readFile(jf), { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
+    stills.push({ url, t, kind: sh.kind });
+  }
+  return stills;
+}
+
 // Staging for one scene, drafted by Claude from the painted place and the lines (reviewed by Jeff before anything renders).
 const PEOPLE = ['gran', 'ruby', 'sam'];
 async function draftStage(scene, bgUrl) {
@@ -608,6 +639,13 @@ export default async function handler(req, res) {
       if (!ep.script.scenes.some((s) => s.id === sceneId) || !st?.cast) return res.status(400).json({ error: 'Scene and stage needed' });
       await save({ stage: { ...(ep.stage || {}), [sceneId]: { ...st, at: Date.now(), ok: false } } });
       return res.json({ ok: true });
+    }
+    if (action === 'board') { // redraw storyboard stills for scenes (after a new photo or new staging)
+      const todo = ep.script.scenes.filter((s) => !only || only.includes(s.id));
+      const board = { ...(ep.board || {}) }, errors = {};
+      for (const s of todo) { try { board[s.id] = { stills: await drawBoard(ep, s.id, n), at: Date.now() }; } catch (e) { errors[s.id] = e.message; console.error('board', s.id, e.message); } }
+      await save({ board });
+      return res.json({ board, errors });
     }
     if (action === 'saveBoard') { // storyboard stills from the renderer: one per camera shot
       const { sceneId, stills } = req.body;

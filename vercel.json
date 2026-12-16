@@ -42,7 +42,7 @@
     "api/episode.js": {
       "maxDuration": 300,
       "memory": 2048,
-      "includeFiles": "{node_modules/ffmpeg-static/ffmpeg,content/fonts/**,content/episodes/**}"
+      "includeFiles": "{node_modules/ffmpeg-static/ffmpeg,content/fonts/**,content/episodes/**,scripts/scene-core.mjs,scripts/puppets.mjs}"
     }
   },
   "crons": [
