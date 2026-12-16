@@ -63,7 +63,19 @@ async function speak(text, voiceId, model, role) {
  * returns { mp3: Buffer, seconds, report: [{ who, before, after }], master: { I, TP } }
  */
 export async function castMix(lines, model) {
-  const raw = await Promise.all(lines.map((l) => speak(l.text, l.voiceId, model, l.role)));
+  // ElevenLabs caps concurrent requests by plan: four at a time, with a retry when it says slow down
+  const raw = new Array(lines.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < lines.length) {
+      const i = next++;
+      for (let t = 0; ; t++) {
+        try { raw[i] = await speak(lines[i].text, lines[i].voiceId, model, lines[i].role); break; }
+        catch (e) { if (!/ 429/.test(e.message) || t >= 4) throw e; await new Promise((r) => setTimeout(r, 1500 * (t + 1))); }
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
   return mixClips(raw, lines);
 }
 
