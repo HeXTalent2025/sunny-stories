@@ -572,7 +572,7 @@ Reply JSON only: {"cast": {"gran": {"x": 0.3, "facing": 1}}, "van": null or {"x"
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
 const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
-  cards: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse' };
+  cards: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse' };
 const firstMonday = '2027-01-04';
 const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
 const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -693,6 +693,13 @@ export default async function handler(req, res) {
       }));
       await save({ images });
       return res.json({ images });
+    }
+    if (action === 'episodeSettings') { // episode-wide: the setting for scenes staged without one, and Ruby's notebook line
+      const { env, notebook } = req.body, patch = {};
+      if (env && SETTINGS.includes(env)) patch.env = env;
+      if (typeof notebook === 'string' && ep.script) patch.script = { ...ep.script, notebook: notebook.slice(0, 120) };
+      await save(patch);
+      return res.json({ ok: true, ...patch.env ? { env: patch.env } : {} });
     }
     if (action === 'readNote') { // Jeff's storyboard note: is it about the painted place, the staging, or both?
       const { sceneId } = req.body, note = ep.stage?.[sceneId]?.note;

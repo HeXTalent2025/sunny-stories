@@ -86,7 +86,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const WIDE_CAM = { z: 1, cx: W / 2, cy: H / 2 };
   const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
   // ---- the setting's own life (stage.env). Everything is drawn in the place's space and culled off camera ----
-  const ENV = stage.env || (mark?.horizonY != null ? 'beach' : 'none');
+  const ENV = stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none');
   const horizon = (mark?.horizonY ?? 0.5) * H, shore = (mark?.shoreY ?? 0.6) * H;
   const sparks = ['beach', 'river'].includes(ENV) && mark?.horizonY != null && mark?.shoreY != null && shore > horizon + 10
     ? Array.from({ length: 46 }, (_, i) => ({ x: rnd(i) * W, y: horizon + 6 + rnd(i + 99) * (shore - horizon - 12), w: 6 + rnd(i + 7) * 16, sp: 0.6 + rnd(i + 3) * 1.6, ph: rnd(i + 5) * 6.28 }))
@@ -330,7 +330,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
 
   // ---- one finished picture: the place (moving a little less than the cast), the cast, the setting's foreground
   // (moving a little more), or a close-up of a prop. bg = { sharp, soft } image hrefs; returns the inside of an <svg> ----
-  const FG = stage.fg === false ? '' : (stage.env || (mark?.horizonY != null ? 'beach' : ''));
+  const FG = stage.fg === false ? '' : (stage.env || ep.env || (mark?.horizonY != null ? 'beach' : ''));
   const layerCam = (c, k) => { const z = 1 + (c.z - 1) * k, vw = W / z, vh = H / z;
     const cx = Math.min(W - vw / 2, Math.max(vw / 2, W / 2 + (c.cx - W / 2) * k)), cy = Math.min(H - vh / 2, Math.max(vh / 2, H / 2 + (c.cy - H / 2) * k));
     return `translate(${W / 2} ${H / 2}) scale(${z.toFixed(4)}) translate(${(-cx).toFixed(1)} ${(-cy).toFixed(1)})`; };
@@ -352,7 +352,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // footfalls for the sound: two steps per stride while anyone walks
   const steps = [];
   for (const p of people) for (const w of WALKS[p.who]) for (let tt = w.at + 0.15; tt < w.at + w.dur; tt += 1 / 3.4) steps.push({ t: +tt.toFixed(3), who: p.who });
-  const sounds = { env: stage.env || (mark?.horizonY != null ? 'beach' : 'none'), steps: steps.sort((a, b) => a.t - b.t) };
+  const sounds = { env: stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none'), steps: steps.sort((a, b) => a.t - b.t) };
 
   return { scene, stage, times, shots, camAt, shotAt, frame, compose, DUR, people, env, sounds };
 }
