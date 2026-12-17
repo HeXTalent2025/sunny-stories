@@ -890,6 +890,12 @@ export default async function handler(req, res) {
       await save({ stage, images });
       return res.json({ stage });
     }
+    if (action === 'copyPlace') { // a new scene set in the same place as another (Calling Home beside the van): its painting and photo
+      const { from, to } = req.body;
+      if (!ep.images?.[from] || !ep.script.scenes.some((s) => s.id === to)) return res.status(400).json({ error: 'from (a painted scene) and to (a scene) needed' });
+      await save({ images: { ...ep.images, [to]: { ...ep.images[from] } }, ...(ep.photos?.[from] ? { photos: { ...ep.photos, [to]: ep.photos[from] } } : {}) });
+      return res.json({ ok: true });
+    }
     if (action === 'setStage') {
       const { sceneId, stage: st } = req.body;
       if (!ep.script.scenes.some((s) => s.id === sceneId) || !st?.cast) return res.status(400).json({ error: 'Scene and stage needed' });

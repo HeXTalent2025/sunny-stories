@@ -78,8 +78,8 @@ function hand(cx, r, skin, skinD, point) {
 }
 
 // Front arm, drawn pointing along +x from the shoulder; angle in degrees (0 = straight ahead, 90 = hanging down).
-function granArm(angle, point = 1) {
-  return `<g transform="rotate(${angle})" filter="url(#lift)">
+function granArm(angle, point = 1, phone = 0) {
+  return `<g transform="rotate(${angle})" filter="url(#lift)">${phone ? `<g transform="translate(250 0) rotate(${-angle})"><rect x="-30" y="-110" width="60" height="112" rx="12" fill="#2b2b2e" stroke="#151517" stroke-width="4"/><rect x="-22" y="-100" width="44" height="88" rx="6" fill="#f4e6cf"/></g>` : ''}
     <rect x="-30" y="-34" width="140" height="68" rx="30" fill="${C.shirt}" stroke="${C.shirtD}" stroke-width="4"/>
     <rect x="96" y="-36" width="32" height="72" rx="12" fill="${C.shirtL}" stroke="${C.shirtD}" stroke-width="4"/>
     <rect x="122" y="-23" width="112" height="46" rx="22" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/>
@@ -88,7 +88,7 @@ function granArm(angle, point = 1) {
   <circle r="40" fill="${C.shirt}" stroke="${C.shirtD}" stroke-width="4"/>`;
 }
 
-export function gran({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0 }) {
+export function gran({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0, phone = 0 }) {
   const bob = Math.sin(t * 2 * Math.PI / 3.2) * 4;
   const tilt = Math.sin(t * 2 * Math.PI / 4.1) * 1.2 + nod - look * 3;
   return `<g transform="translate(${x} ${y}) scale(${scale * facing} ${scale})">
@@ -127,7 +127,7 @@ export function gran({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
         <rect x="-16" y="-376" width="34" height="42" rx="4" fill="none" stroke="${C.buckle}" stroke-width="7"/>
       </g>
       <g transform="rotate(${tilt} 0 -650)">${granHead({ mouth, blink, look, lookY, face })}</g>
-      <g transform="translate(96 -596)">${granArm(arm, point)}</g>
+      <g transform="translate(96 -596)">${granArm(arm, point, phone)}</g>
     </g>
     </g>
   </g>`;
@@ -308,4 +308,91 @@ export function van({ x, y, scale, facing = 1, roll = 0, t = 0 }) {
     ${wheel(-300)}${wheel(300)}
     </g>
   </g>`;
+}
+
+// ---- Mum and Dad (Jeff, 17 Dec 2026): at home while Gran takes the kids round Australia. Same paper style as the cast.
+// Mum shares Ruby's dark curls and warm brown skin; Dad shares Sam's sandy colouring. Units as for the others.
+const F = {
+  mum: { skin: '#c48f6a', skinD: '#a06e4b', hair: '#3a2a22', hairD: '#241912', top: '#e3876d', topD: '#bb664f', topL: '#f0a892', legs: '#4f6f9a', legsD: '#3b5679', shoe: '#e9e3d6', lip: '#8a3b33' },
+  dad: { skin: '#f1c7a3', skinD: '#d6a37e', hair: '#a07a4a', hairD: '#7a5a32', top: '#6f9f84', topD: '#527d66', topL: '#93bda5', legs: '#c2b08a', legsD: '#9e8c66', shoe: '#5f4a3a', lip: '#8a3b33' },
+};
+function parentArm(angle, c, point) {
+  return `<g transform="rotate(${angle})" filter="url(#lift)">
+    <rect x="44" y="-21" width="160" height="42" rx="21" fill="${c.skin}" stroke="${c.skinD}" stroke-width="4"/>
+    ${hand(210, 28, c.skin, c.skinD, point)}
+    <rect x="-30" y="-34" width="96" height="68" rx="28" fill="${c.top}" stroke="${c.topD}" stroke-width="4"/>
+  </g>
+  <circle r="38" fill="${c.top}" stroke="${c.topD}" stroke-width="4"/>`;
+}
+export function parent({ who = 'mum', x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, face = '', lookY = 0 }) {
+  const c = F[who], dad = who === 'dad';
+  const bob = Math.sin(t * 2 * Math.PI / 3 + (dad ? 2 : 0.5)) * 4, tilt = Math.sin(t * 2 * Math.PI / 3.9 + (dad ? 1 : 0)) * 1.3 + nod;
+  const curls = (cx, cy, r, n, rr) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; return `<circle cx="${(cx + Math.cos(a) * r).toFixed(1)}" cy="${(cy + Math.sin(a) * r).toFixed(1)}" r="${rr}"/>`; }).join('');
+  const hairBack = dad ? '' : `<g fill="${c.hair}">${curls(-20, -790, 120, 11, 46)}<circle cx="-20" cy="-790" r="130"/><circle cx="-150" cy="-700" r="40"/><circle cx="-120" cy="-650" r="34"/></g>`;
+  const hairTop = dad
+    ? `<path d="M-118 -790 Q-120 -905 10 -910 Q120 -905 128 -800 Q100 -850 60 -846 Q30 -870 0 -852 Q-40 -872 -70 -846 Q-100 -840 -118 -790 Z" fill="${c.hair}" stroke="${c.hairD}" stroke-width="3"/>
+       <path d="M-30 -690 Q30 -632 104 -690 Q108 -650 70 -628 Q30 -612 -8 -628 Q-30 -646 -30 -690 Z" fill="${c.hair}" opacity="0.45"/>`
+    : `<g fill="${c.hair}"><circle cx="-100" cy="-840" r="40"/><circle cx="-56" cy="-884" r="40"/><circle cx="0" cy="-900" r="40"/><circle cx="56" cy="-890" r="36"/><circle cx="100" cy="-858" r="32"/><circle cx="-10" cy="-958" r="46"/></g>`;
+  return `<g transform="translate(${x} ${y}) scale(${scale * facing} ${scale})">
+    <ellipse cx="0" cy="-2" rx="140" ry="20" fill="#2a1d10" opacity="0.2"/>
+    <g filter="url(#paper)">
+    <g filter="url(#lift)">
+      <rect x="-78" y="-340" width="66" height="300" rx="16" fill="${c.legs}" stroke="${c.legsD}" stroke-width="4"/><rect x="-78" y="-340" width="66" height="300" rx="16" fill="#1a1208" opacity="0.13"/>
+      <rect x="4" y="-340" width="68" height="300" rx="16" fill="${c.legs}" stroke="${c.legsD}" stroke-width="4"/>
+      <path d="M-88 -44 L-8 -44 L-4 -4 L-96 -4 Z" fill="${c.shoe}"/><path d="M0 -44 L78 -44 Q112 -26 106 -4 L-2 -4 Z" fill="${c.shoe}" stroke="#00000022" stroke-width="3"/>
+    </g>
+    <g transform="translate(0 ${bob})">
+      <g filter="url(#lift)"><g transform="rotate(${10 + Math.sin(t * 2 * Math.PI / 3.5) * 2} -108 -600)">
+        <rect x="-160" y="-614" width="70" height="120" rx="28" fill="${c.top}" stroke="${c.topD}" stroke-width="4"/>
+        <rect x="-150" y="-510" width="50" height="150" rx="22" fill="${c.skin}" stroke="${c.skinD}" stroke-width="4"/>
+        <rect x="-160" y="-614" width="70" height="254" rx="28" fill="#1a1208" opacity="0.1"/>
+        <circle cx="-126" cy="-356" r="27" fill="${c.skin}" stroke="${c.skinD}" stroke-width="4"/></g></g>
+      <g filter="url(#lift)">
+        <path d="M-22 -660 L22 -660 L26 -600 L-26 -600 Z" fill="${c.skinD}"/>
+        <path d="M-112 -612 Q-60 -648 0 -646 Q60 -648 112 -612 Q126 -470 112 -330 L-112 -330 Q-126 -470 -112 -612 Z" fill="${c.top}" stroke="${c.topD}" stroke-width="4"/>
+        ${dad ? `<path d="M-40 -644 L0 -590 L40 -644" fill="${c.topL}" stroke="${c.topD}" stroke-width="3"/><path d="M0 -590 L0 -340" stroke="${c.topD}" stroke-width="3"/>${[-540, -470, -400].map((b) => `<circle cx="8" cy="${b}" r="6" fill="${c.topL}" stroke="${c.topD}" stroke-width="2"/>`).join('')}`
+          : `<path d="M-50 -642 Q0 -590 50 -642" fill="${c.skinD}" stroke="${c.topD}" stroke-width="3"/><path d="M-112 -400 Q0 -385 112 -400" stroke="${c.topL}" stroke-width="10" fill="none" opacity="0.7"/>`}
+      </g>
+      <g transform="rotate(${tilt} 0 -650)">
+        <g filter="url(#lift)">${hairBack}</g>
+        <g filter="url(#lift)">
+          <circle cx="8" cy="-760" r="122" fill="${c.skin}" stroke="${c.skinD}" stroke-width="4"/>
+          <ellipse cx="-104" cy="-752" rx="20" ry="28" fill="${c.skin}" stroke="${c.skinD}" stroke-width="4"/>${dad ? '' : `<circle cx="-106" cy="-720" r="8" fill="#e2b85c"/>`}
+          ${hairTop}
+          <path transform="translate(0 ${face === 'wow' ? -14 : face === 'think' ? -6 : 0})" d="M10 -812 Q30 -824 50 -814 M78 -814 Q98 -824 116 -810" stroke="${c.hairD}" stroke-width="8" fill="none" stroke-linecap="round"/>
+          ${eyes([32, 96], -772, 12.5, blink, look, undefined, lookY)}
+          <circle cx="12" cy="-728" r="20" fill="#ec9a8a" opacity="0.32"/><circle cx="112" cy="-728" r="16" fill="#ec9a8a" opacity="0.32"/>
+          <path d="M78 -752 Q92 -738 76 -730" stroke="${c.skinD}" stroke-width="5" fill="none" stroke-linecap="round"/>
+          ${kidMouth(64, -702, 22, mouth, c.lip, undefined, face)}
+        </g>
+      </g>
+      <g transform="translate(92 -596)">${parentArm(arm, c, point)}</g>
+    </g>
+    </g>
+  </g>`;
+}
+export const parentShoulder = ({ x, y, scale, facing = 1 }) => ({ x: x + 92 * scale * facing, y: y - 596 * scale });
+
+// The video call: Gran's phone held up to the camera, filling the frame; Mum and Dad in their kitchen.
+// who = { mum: {mouth, blink, look, arm, face}, dad: {...} }; t for their small life.
+export function callScreen({ W, H, t = 0, who = {} }) {
+  const ph = H * 0.74, pw = ph * 1.9, px = (W - pw) / 2, py = (H - ph) / 2 + Math.sin(t * 1.3) * 4, r = 46; // held sideways, like a video call
+  const sx = px + 22, sy = py + 22, sw = pw - 44, sh = ph - 44;
+  const kitchen = `<rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" fill="#f4e6cf"/>
+    <rect x="${sx}" y="${sy + sh * 0.62}" width="${sw}" height="${sh * 0.38}" fill="#e8d3b0"/>
+    <rect x="${sx + sw * 0.08}" y="${sy + sh * 0.1}" width="${sw * 0.38}" height="${sh * 0.26}" rx="10" fill="#bfe0ee" stroke="#f9f4ea" stroke-width="10"/>
+    <path d="M${sx + sw * 0.27} ${sy + sh * 0.1} L${sx + sw * 0.27} ${sy + sh * 0.36}" stroke="#f9f4ea" stroke-width="8"/>
+    <rect x="${sx + sw * 0.58}" y="${sy + sh * 0.2}" width="${sw * 0.34}" height="12" rx="6" fill="#c59c6c"/>
+    <circle cx="${sx + sw * 0.66}" cy="${sy + sh * 0.2 - 22}" r="20" fill="#6f9f84"/><rect x="${sx + sw * 0.64}" y="${sy + sh * 0.2 - 10}" width="${sw * 0.05}" height="12" fill="#d86e59"/>
+    <rect x="${sx + sw * 0.78}" y="${sy + sh * 0.2 - 40}" width="${sw * 0.08}" height="40" rx="8" fill="#f2d58a"/>`;
+  const sc = (sh * 0.84) / 620, feet = sy + sh + 380 * sc; // head-and-shoulders: hair to the waist fills the screen
+  const m = who.mum || {}, d = who.dad || {};
+  const people = parent({ who: 'dad', x: sx + sw * 0.64, y: feet, scale: sc * 1.04, facing: -1, t, ...d }) + parent({ who: 'mum', x: sx + sw * 0.36, y: feet + 14 * sc, scale: sc, facing: 1, t, ...m });
+  return `<defs><clipPath id="callclip"><rect x="${sx}" y="${sy}" width="${sw}" height="${sh}" rx="${r - 16}"/></clipPath></defs>
+    <rect x="${px + 10}" y="${py + 16}" width="${pw}" height="${ph}" rx="${r}" fill="#2a1d10" opacity="0.25"/>
+    <rect x="${px}" y="${py}" width="${pw}" height="${ph}" rx="${r}" fill="#2b2b2e" stroke="#151517" stroke-width="4"/>
+    <g clip-path="url(#callclip)">${kitchen}${people}
+      <rect x="${sx + sw - sw * 0.16 - 18}" y="${sy + sh - sh * 0.24 - 18}" width="${sw * 0.16}" height="${sh * 0.24}" rx="14" fill="#cfe6f0" stroke="#fff" stroke-width="5"/>
+      <circle cx="${sx + sw - sw * 0.08 - 18}" cy="${sy + sh - sh * 0.12 - 18}" r="${sw * 0.03}" fill="#f2d58a"/></g>
+    <rect x="${px + 8}" y="${py + ph / 2 - 50}" width="8" height="100" rx="4" fill="#151517"/>`;
 }

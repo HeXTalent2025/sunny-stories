@@ -139,6 +139,11 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // ---- the cast: where each stands at any moment (walk-ins, walks to a new spot, walk-offs, turns) ----
   const ease = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
   const lineAt = (i) => times[Math.max(0, Math.min(times.length - 1, i | 0))];
+  // a video call (Mum and Dad on Gran's phone): from the first caller line to the last, or stage.call {from, to} line numbers
+  const CALLERS = ['mum', 'dad'];
+  const callIdx = scene.lines.map((l, i) => (CALLERS.includes(l.who) ? i : -1)).filter((i) => i >= 0);
+  const callSpan = callIdx.length ? [lineAt(stage.call?.from ?? Math.max(0, callIdx[0] - 1)).start - 0.6, lineAt(stage.call?.to ?? callIdx.at(-1) + 2).end + 0.4] : null;
+  const callOn = (t) => (callSpan ? Math.max(0, Math.min(1, (t - callSpan[0]) / 0.6, (callSpan[1] + 0.6 - t) / 0.6)) : 0);
   // a move lasts from its line to its last line, or for dur seconds from at (a moment inside a line, e.g. a wave on a name)
   const span = (m) => (m.at != null && m.kind !== 'walkin' && m.kind !== 'drive' ? [m.at - 0.2, m.at + (m.dur || 1.8)] : [lineAt(m.from ?? 0).start - 0.35, lineAt(m.to ?? m.from ?? 0).end + 0.25]);
   const on = (m, t) => { const [a, b] = span(m); return ease(a, a + 0.5, t) * (1 - ease(b, b + 0.6, t)); };
@@ -188,12 +193,13 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     // (and its window glints: a stroke-only line wholly outside the view also panics resvg)
     return (s => (whole ? s : s.replace(/ filter="url\(#(lift|paper)\)"/g, '').replace(/<path d="M[^"]*" stroke="#fff" stroke-width="7" opacity="0.7" stroke-linecap="round"\/>/g, '')))(P.van({ x, y: GROUND - 6, scale: VAN_SCALE * SIZE, facing: stage.van.facing, roll: (Math.abs(travel) / (78 * VAN_SCALE)) * (180 / Math.PI), t: k > 0 && k < 1 ? t : 0 }));
   }
-  const blinkAt = (who) => { const seed = { gran: 0.7, ruby: 1.9, sam: 3.1 }[who]; return (t) => ((t + seed) % 3.7) < 0.13; };
+  const blinkAt = (who) => { const seed = { gran: 0.7, ruby: 1.9, sam: 3.1, mum: 2.4, dad: 0.2 }[who] ?? 1; return (t) => ((t + seed) % 3.7) < 0.13; };
 
   // ---- one moment of the scene. The move bank (by line): point, open, nod, write, wave, cheer, jump, shrug, think,
   // wow, laugh, crouch, lookup, lookdown, binoculars (Sam), shiver; and walkin, walkto, walkout, turn, drive ----
   function frame(t, f, c = WIDE_CAM) {
     const speaking = times.find((l) => t >= l.start - 0.05 && t <= l.end + 0.05);
+    const onCall = callOn(t);
     const pointing = stage.moves.filter((m) => m.kind === 'point').reduce((a, m) => Math.max(a, on(m, t)), 0);
     const where = Object.fromEntries(people.map((p) => [p.who, posAt(p, t)]));
     return ambient(t, c) + vanAt(t, c) + people.map((p) => {
@@ -218,7 +224,10 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
         ['shiver', () => 100 + Math.sin(t * 40) * 2],
         ['open', () => (target ? aimAt(p, pos, target.x, target.y) + 25 : 10)],
       ];
-      for (const [k, fn] of poses) { const v = W_[k]; if (v > 0.02) { arm = arm * (1 - v) + fn() * v; if (k !== 'point') open = true; break; } }
+      let posed = false;
+      for (const [k, fn] of poses) { const v = W_[k]; if (v > 0.02) { arm = arm * (1 - v) + fn() * v; if (k !== 'point') open = true; posed = true; break; } }
+      const phone = p.who === 'gran' && onCall > 0.02 && !posed ? onCall : 0; // Gran holds the phone up for the call
+      if (phone) arm = arm * (1 - phone) + (-28 + Math.sin(t * 1.1) * 3) * phone;
       // body: jumps, crouches, shivers
       const hop = Math.max(W_.jump, W_.cheer * 0.6, W_.wow * 0.25);
       if (hop > 0.02) pos = { ...pos, y: pos.y - Math.abs(Math.sin(t * 7)) * 70 * pos.scale * hop };
@@ -243,7 +252,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       }
       if (!seen(c, pos.x - 260 * pos.scale, pos.y - 1060 * pos.scale, pos.x + 260 * pos.scale, pos.y + 10)) return '';
       const wholeP = inside(c, pos.x - 260 * pos.scale, pos.y - 1060 * pos.scale, pos.x + 260 * pos.scale, pos.y + 10);
-      return (s => (wholeP ? s : s.replace(/ filter="url\(#(lift|paper)\)"/g, '')))(BUILD[p.who][0]({ ...pos, t, mouth, blink, arm, point: W_.point > 0.4 && !open ? 1 : 0, look, nod: nod + listenNod, write: W_.write, crouch: W_.crouch, face, lookY, binocs: W_.binoculars }));
+      return (s => (wholeP ? s : s.replace(/ filter="url\(#(lift|paper)\)"/g, '')))(BUILD[p.who][0]({ ...pos, t, mouth, blink, arm, point: W_.point > 0.4 && !open ? 1 : 0, look, nod: nod + listenNod, write: W_.write, crouch: W_.crouch, face, lookY, binocs: W_.binoculars, phone: phone > 0.5 ? 1 : 0 }));
     }).join('');
   }
 
@@ -295,6 +304,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const onScreen = (w) => people.some((q) => q.who === w);
     const pr = stage.moves.find((m) => m.kind === 'prop' && PROPS.includes(m.what) && i >= m.from && i <= (m.to ?? m.from));
     if (pr) shot = { kind: `prop:${pr.what}`, cam: WIDE };                       // a close look at the real thing
+    else if (CALLERS.includes(l.who)) shot = { kind: 'call', cam: WIDE };         // Mum and Dad: cut to the phone screen
     else if (pts.filter(onScreen).length) shot = { kind: `point:${pts.join()}`, cam: pointShot([...new Set(pts.filter(onScreen))], l.start) };
     else if (!onScreen(l.who) || Math.abs(posAt(people.find((q) => q.who === l.who), l.start).x - W / 2) > W * 0.55) shot = { kind: 'wide', cam: WIDE };              // narration: the whole picture
     else if (opens.length) shot = { kind: 'wide', cam: WIDE };                   // "this is the place": show the place
@@ -353,6 +363,21 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const layerCam = (c, k) => { const v = layerView(c, k); return `translate(${W / 2} ${H / 2}) scale(${v.z.toFixed(4)}) translate(${(-v.cx).toFixed(1)} ${(-v.cy).toFixed(1)})`; };
   function compose(t, f, c, bg, { blend = false } = {}) {
     const sh = shotAt(t);
+    if (sh.kind === 'call') {
+      const speaking = times.find((l) => t >= l.start - 0.05 && t <= l.end + 0.05);
+      const k = Math.min(1, (t - sh.from) / 0.35), e = 1 - (1 - k) * (1 - k);
+      const who = Object.fromEntries(CALLERS.map((w) => {
+        const talking = speaking?.who === w, inWord = !talking || !speaking.words?.length || speaking.words.some(([a, b]) => t >= a - 0.05 && t <= b + 0.02);
+        const mouth = talking && inWord ? env[f + 1] ?? env[f] ?? 0 : 0;
+        const bye = talking && /\b(bye|love you)\b/i.test(scene.lines[times.indexOf(speaking)]?.text || '');
+        const arm = bye ? -62 + Math.sin(t * 13) * 16 : 80 - (talking ? Math.min(1, (t - speaking.start) / 0.4) * (16 + Math.sin(t * 3.3) * 10) : 0);
+        const other = CALLERS.find((o) => o !== w);
+        const look = speaking && !talking && speaking.who === other ? 0.6 : 0;
+        return [w, { mouth, blink: blinkAt(w)(t) ? 1 : 0, arm, look, nod: talking ? mouth * 5 + Math.sin(t * 4.7) * 2 : 0 }];
+      }));
+      return `<image href="${bg.soft}" width="${W}" height="${H}"/><rect width="${W}" height="${H}" fill="#1a2e3a" opacity="0.25"/>
+        <g transform="translate(${W / 2} ${H / 2}) scale(${0.9 + 0.1 * e}) translate(${-W / 2} ${-H / 2})" opacity="${e.toFixed(2)}">${P.callScreen({ W, H, t, who })}</g>`;
+    }
     if (sh.kind.startsWith('prop:')) {
       const k = Math.min(1, (t - sh.from) / 0.5), e = 1 - (1 - k) * (1 - k);
       return `<image href="${bg.soft}" width="${W}" height="${H}"/><rect width="${W}" height="${H}" fill="#f5efe0" opacity="0.35"/>
