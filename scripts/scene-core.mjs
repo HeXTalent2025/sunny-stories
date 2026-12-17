@@ -184,7 +184,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     if (!seen(c, x - 560 * VAN_SCALE, GROUND - 640 * VAN_SCALE, x + 560 * VAN_SCALE, GROUND)) return '';
     // partly in view: drop the drop-shadow filters, as resvg panics on a filtered part (a wheel) wholly outside the view
     const whole = inside(c, x - 560 * VAN_SCALE, GROUND - 640 * VAN_SCALE, x + 560 * VAN_SCALE, GROUND);
-    return (s => (whole ? s : s.replace(/ filter="url\(#(lift|paper)\)"/g, '')))(P.van({ x, y: GROUND - 6, scale: VAN_SCALE * SIZE, facing: stage.van.facing, roll: (Math.abs(travel) / (78 * VAN_SCALE)) * (180 / Math.PI), t: k > 0 && k < 1 ? t : 0 }));
+    // (and its window glints: a stroke-only line wholly outside the view also panics resvg)
+    return (s => (whole ? s : s.replace(/ filter="url\(#(lift|paper)\)"/g, '').replace(/<path d="M[^"]*" stroke="#fff" stroke-width="7" opacity="0.7" stroke-linecap="round"\/>/g, '')))(P.van({ x, y: GROUND - 6, scale: VAN_SCALE * SIZE, facing: stage.van.facing, roll: (Math.abs(travel) / (78 * VAN_SCALE)) * (180 / Math.PI), t: k > 0 && k < 1 ? t : 0 }));
   }
   const blinkAt = (who) => { const seed = { gran: 0.7, ruby: 1.9, sam: 3.1 }[who]; return (t) => ((t + seed) % 3.7) < 0.13; };
 
