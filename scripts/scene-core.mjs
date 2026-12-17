@@ -139,7 +139,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // ---- the cast: where each stands at any moment (walk-ins, walks to a new spot, walk-offs, turns) ----
   const ease = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
   const lineAt = (i) => times[Math.max(0, Math.min(times.length - 1, i | 0))];
-  const span = (m) => [lineAt(m.from).start - 0.35, lineAt(m.to ?? m.from).end + 0.25];
+  // a move lasts from its line to its last line, or for dur seconds from at (a moment inside a line, e.g. a wave on a name)
+  const span = (m) => (m.at != null && m.kind !== 'walkin' && m.kind !== 'drive' ? [m.at - 0.2, m.at + (m.dur || 1.8)] : [lineAt(m.from ?? 0).start - 0.35, lineAt(m.to ?? m.from ?? 0).end + 0.25]);
   const on = (m, t) => { const [a, b] = span(m); return ease(a, a + 0.5, t) * (1 - ease(b, b + 0.6, t)); };
   const target = mark?.found ? { x: mark.x * W, y: (mark.y - 0.07) * H } : null;
   const people = Object.entries(stage.cast).map(([who, c]) => ({ who, c, pos: { x: c.x * W, y: GROUND, scale: (HEIGHT[who] * H * SIZE) / 1000, facing: c.facing } }));
@@ -196,7 +197,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const pointing = stage.moves.filter((m) => m.kind === 'point').reduce((a, m) => Math.max(a, on(m, t)), 0);
     const where = Object.fromEntries(people.map((p) => [p.who, posAt(p, t)]));
     return ambient(t, c) + vanAt(t, c) + people.map((p) => {
-      const mine = stage.moves.filter((m) => m.who === p.who && m.from != null);
+      const mine = stage.moves.filter((m) => m.who === p.who && (m.from != null || (m.at != null && !['walkin', 'drive'].includes(m.kind))));
       const w = (kind) => mine.filter((m) => m.kind === kind).reduce((a, m) => Math.max(a, on(m, t)), 0);
       let pos = where[p.who];
       const talking = speaking?.who === p.who;
@@ -305,6 +306,13 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     if (from - last.from < 1.2 && shots.length > 1) { shots[shots.length - 1] = { ...shot, from: last.from }; return; } // no cuts closer than 1.2s
     shots.push({ ...shot, from });
   });
+  // 'hello' moments: a wave with cam:true cuts to that character, looking out at the audience (Jeff, 17 Dec: scene 1 introductions)
+  for (const m of stage.moves.filter((q) => q.kind === 'wave' && q.cam && q.at != null && people.some((p) => p.who === q.who))) {
+    const a = Math.max(0, m.at - 0.25), b = Math.min(DUR, m.at + (m.dur || 1.8));
+    const keep = shots.filter((q) => q.from < a), after = shots.filter((q) => q.from >= b), resume = shots.filter((q) => q.from < b).at(-1) || shots[0];
+    shots.length = 0; shots.push(...keep, { kind: `close:${m.who}`, cam: closeOn(m.who, m.at), from: a }, ...after.length && after[0].from - b < 0.6 ? after : [{ ...resume, from: b }, ...after]);
+  }
+  shots.sort((x, y) => x.from - y.from);
   shots.forEach((s, i) => { s.to = shots[i + 1]?.from ?? DUR; });
   // a close look at a prop lasts 4s at most, then back to whoever is talking
   for (let i = 0; i < shots.length; i++) {
