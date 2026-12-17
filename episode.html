@@ -166,7 +166,15 @@ function stagingWords(st) {
   const where = (x) => x < 0.34 ? 'left' : x > 0.66 ? 'right' : 'middle';
   const people = Object.entries(st.cast || {}).map(([w, c]) => `<b>${NAME[w] || w}</b> ${where(c.x)}, looking ${c.facing > 0 ? 'right' : 'left'}`);
   if (st.van) people.push(`<b>the van</b> ${where(st.van.x)}`);
-  const moves = (st.moves || []).map((m) => m.kind === 'walkin' ? `${NAME[m.who]} walks in` : m.kind === 'drive' ? 'the van drives off' : m.kind === 'point' ? `${NAME[m.who]} points${st.mark ? ` at ${esc(st.mark)}` : ''}` : m.kind === 'open' ? `${NAME[m.who]} gestures to the place` : m.kind === 'write' ? `${NAME[m.who]} writes` : m.kind === 'nod' ? `${NAME[m.who]} nods` : '').filter(Boolean);
+  const N = (w) => NAME[w] || w;
+  const SAY = { walkin: (m) => `${N(m.who)} walks in`, walkto: (m) => `${N(m.who)} walks to the ${where(m.toX)}`, walkout: (m) => `${N(m.who)} walks off`,
+    turn: (m) => `${N(m.who)} turns round`, drive: () => 'the van drives off', point: (m) => `${N(m.who)} points${st.mark ? ` at ${esc(st.mark)}` : ''}`,
+    open: (m) => `${N(m.who)} gestures to the place`, write: (m) => `${N(m.who)} writes`, nod: (m) => `${N(m.who)} nods`, wave: (m) => `${N(m.who)} waves`,
+    cheer: (m) => `${N(m.who)} cheers`, shrug: (m) => `${N(m.who)} shrugs`, binoculars: (m) => `${N(m.who)} looks through the binoculars`, wow: (m) => `${N(m.who)} is amazed`,
+    think: (m) => `${N(m.who)} wonders`, laugh: (m) => `${N(m.who)} laughs`, jump: (m) => `${N(m.who)} jumps`, crouch: (m) => `${N(m.who)} crouches to look closer`,
+    lookup: (m) => `${N(m.who)} looks up`, lookdown: (m) => `${N(m.who)} looks down`, shiver: (m) => `${N(m.who)} shivers` };
+  const moves = (st.moves || []).map((m) => SAY[m.kind]?.(m) || '').filter(Boolean);
+  if (st.env && st.env !== 'none') people.push(`<span>${esc(st.env)} life</span>`);
   return `${people.join(' · ') || 'Nobody in shot (narration over the place)'}${moves.length ? `. ${moves.join(', ')}.` : '.'}`;
 }
 function boardHtml(s, i, img, st, bd) {

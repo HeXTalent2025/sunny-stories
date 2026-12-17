@@ -27,13 +27,16 @@ const C = {
 };
 
 // mouth: 0 closed … 1 wide. blink: 0 open … 1 shut.
-function granHead({ mouth = 0, blink = 0, look = 0 }) {
+function granHead({ mouth = 0, blink = 0, look = 0, lookY = 0, face = '' }) {
+  const ey = 6 * lookY, brow = face === 'wow' ? -14 : face === 'think' ? -6 : 0;
   const ex = 6 * look; // eyes drift towards what she looks at
   const eye = (x) => blink > 0.5
     ? `<path d="M${x - 10 + ex} -776 Q${x + ex} -770 ${x + 10 + ex} -776" stroke="${C.ink}" stroke-width="6" fill="none" stroke-linecap="round"/>`
-    : `<ellipse cx="${x + ex}" cy="-776" rx="8.5" ry="${10 * (1 - blink * 0.6)}" fill="${C.ink}"/><circle cx="${x + 3 + ex}" cy="-780" r="2.6" fill="#fff"/><path d="M${x + 8 + ex} -785 L${x + 15 + ex} -791 M${x + 9 + ex} -780 L${x + 17 + ex} -783" stroke="${C.ink}" stroke-width="3" stroke-linecap="round"/>`;
+    : `<ellipse cx="${x + ex}" cy="${-776 + ey}" rx="8.5" ry="${10 * (1 - blink * 0.6)}" fill="${C.ink}"/><circle cx="${x + 3 + ex}" cy="${-780 + ey}" r="2.6" fill="#fff"/><path d="M${x + 8 + ex} -785 L${x + 15 + ex} -791 M${x + 9 + ex} -780 L${x + 17 + ex} -783" stroke="${C.ink}" stroke-width="3" stroke-linecap="round"/>`;
   const m = Math.max(0, Math.min(1, mouth));
-  const mouthSvg = m < 0.12
+  const mouthSvg = face === 'wow' && m < 0.35
+    ? `<ellipse cx="48" cy="-708" rx="11" ry="15" fill="${C.lip}"/>`
+    : m < 0.12
     ? `<path d="M28 -717 Q47 -702 68 -718" stroke="${C.lip}" stroke-width="8" fill="none" stroke-linecap="round"/>`
     : `<path d="M28 -718 Q47 -714 68 -718 Q66 ${-716 + 30 * m} 48 ${-712 + 32 * m} Q30 ${-716 + 30 * m} 28 -718 Z" fill="${C.lip}"/>
        <ellipse cx="48" cy="${-711 + 24 * m}" rx="${11 * m}" ry="${6 * m}" fill="${C.tongue}"/>`;
@@ -45,8 +48,8 @@ function granHead({ mouth = 0, blink = 0, look = 0 }) {
     <path d="M-120 -790 Q-118 -880 -30 -890 Q-80 -850 -95 -760 Q-108 -720 -122 -735 Z" fill="${C.hair}" stroke="${C.hairD}" stroke-width="4"/>
     <ellipse cx="-96" cy="-760" rx="20" ry="28" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/><circle cx="-98" cy="-726" r="10" fill="#f6f1e6" stroke="#cfc6b4" stroke-width="3"/>
     <circle cx="-6" cy="-738" r="22" fill="${C.cheek}" opacity="0.38"/><circle cx="96" cy="-738" r="18" fill="${C.cheek}" opacity="0.38"/>
-    <path d="M8 -818 Q28 -830 48 -820" stroke="${C.hairD}" stroke-width="7" fill="none" stroke-linecap="round"/>
-    <path d="M72 -820 Q88 -828 104 -818" stroke="${C.hairD}" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <g transform="translate(0 ${brow})"><path d="M8 -818 Q28 -830 48 -820" stroke="${C.hairD}" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <path d="M72 -820 Q88 -828 104 -818" stroke="${C.hairD}" stroke-width="7" fill="none" stroke-linecap="round"/></g>
     ${eye(28)}${eye(88)}
     <circle cx="28" cy="-776" r="30" fill="#fff" fill-opacity="0.12" stroke="${C.glass}" stroke-width="6"/>
     <circle cx="90" cy="-776" r="27" fill="#fff" fill-opacity="0.12" stroke="${C.glass}" stroke-width="6"/>
@@ -78,13 +81,13 @@ function granArm(angle, point = 1) {
   <circle r="40" fill="${C.shirt}" stroke="${C.shirtD}" stroke-width="4"/>`;
 }
 
-export function gran({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, step = 0 }) {
+export function gran({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0 }) {
   const bob = Math.sin(t * 2 * Math.PI / 3.2) * 4;
   const tilt = Math.sin(t * 2 * Math.PI / 4.1) * 1.2 + nod - look * 3;
   return `<g transform="translate(${x} ${y}) scale(${scale * facing} ${scale})">
     <ellipse cx="0" cy="-2" rx="150" ry="20" fill="#2a1d10" opacity="0.2"/>
     <g filter="url(#paper)">
-    <g filter="url(#lift)">
+    <g filter="url(#lift)" transform="scale(1 ${1 - 0.42 * crouch})">
       <g transform="rotate(${-step * 26} -48 -350)">
       <rect x="-82" y="-350" width="68" height="300" rx="14" fill="${C.pantsD}"/>
       <rect x="-86" y="-108" width="76" height="40" rx="10" fill="${C.pantsL}" stroke="${C.pantsD}" stroke-width="4"/>
@@ -94,7 +97,7 @@ export function gran({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
       <rect x="-2" y="-108" width="78" height="40" rx="10" fill="${C.pantsL}" stroke="${C.pantsD}" stroke-width="4"/>
       <path d="M-4 -70 L74 -70 Q120 -40 112 -4 L-6 -4 Z" fill="${C.boot}" stroke="${C.bootD}" stroke-width="4"/></g>
     </g>
-    <g transform="translate(0 ${bob})">
+    <g transform="translate(0 ${bob + crouch * 147})">
       <g filter="url(#lift)">
         <rect x="-150" y="-610" width="62" height="150" rx="28" fill="${C.shirtD}"/>
         <rect x="-146" y="-470" width="46" height="96" rx="22" fill="${C.skinD}"/>
@@ -114,7 +117,7 @@ export function gran({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
         <rect x="-118" y="-372" width="236" height="34" fill="${C.belt}"/>
         <rect x="-16" y="-376" width="34" height="42" rx="4" fill="none" stroke="${C.buckle}" stroke-width="7"/>
       </g>
-      <g transform="rotate(${tilt} 0 -650)">${granHead({ mouth, blink, look })}</g>
+      <g transform="rotate(${tilt} 0 -650)">${granHead({ mouth, blink, look, lookY, face })}</g>
       <g transform="translate(96 -596)">${granArm(arm, point)}</g>
     </g>
     </g>
@@ -133,13 +136,15 @@ const K = {
   hat: '#c9b27c', hatD: '#a38c58', navy: '#2f3e5c', binoc: '#2b2b2b',
 };
 
-function eyes(xs, y, r, blink, look, ink = '#2b2523') {
+function eyes(xs, y, r, blink, look, ink = '#2b2523', lookY = 0) {
+  const ey = 6 * lookY;
   return xs.map((x) => blink > 0.5
     ? `<path d="M${x - r} ${y} Q${x} ${y + r * 0.7} ${x + r} ${y}" stroke="${ink}" stroke-width="6" fill="none" stroke-linecap="round"/>`
-    : `<ellipse cx="${x + 7 * look}" cy="${y}" rx="${r}" ry="${r * 1.15}" fill="${ink}"/><circle cx="${x + 4 + 7 * look}" cy="${y - r * 0.45}" r="${r * 0.38}" fill="#fff"/>`).join('');
+    : `<ellipse cx="${x + 7 * look}" cy="${y + ey}" rx="${r}" ry="${r * 1.15}" fill="${ink}"/><circle cx="${x + 4 + 7 * look}" cy="${y + ey - r * 0.45}" r="${r * 0.38}" fill="#fff"/>`).join('');
 }
-function kidMouth(x, y, w, m, lip = '#8a3b33', tongue = '#d8706a') {
+function kidMouth(x, y, w, m, lip = '#8a3b33', tongue = '#d8706a', face = '') {
   m = Math.max(0, Math.min(1, m));
+  if (face === 'wow' && m < 0.35) return `<ellipse cx="${x}" cy="${y + 6}" rx="${w * 0.5}" ry="${w * 0.7}" fill="${lip}"/>`;
   return m < 0.12
     ? `<path d="M${x - w} ${y} Q${x} ${y + w * 0.55} ${x + w} ${y}" stroke="${lip}" stroke-width="6" fill="none" stroke-linecap="round"/>`
     : `<path d="M${x - w} ${y} Q${x} ${y + 4} ${x + w} ${y} Q${x + w * 0.8} ${y + 4 + 30 * m} ${x} ${y + 6 + 32 * m} Q${x - w * 0.8} ${y + 4 + 30 * m} ${x - w} ${y} Z" fill="${lip}"/><ellipse cx="${x}" cy="${y + 4 + 24 * m}" rx="${w * 0.5 * m}" ry="${6 * m}" fill="${tongue}"/>`;
@@ -155,21 +160,21 @@ function kidArm(angle, len, sleeve, sleeveD, skin, skinD, point) {
   <circle r="33" fill="${sleeve}" stroke="${sleeveD}" stroke-width="4"/>`;
 }
 
-export function ruby({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, write = 0, step = 0 }) {
+export function ruby({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, write = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0 }) {
   const bob = Math.sin(t * 2 * Math.PI / 2.7 + 1) * 4;
   const tilt = Math.sin(t * 2 * Math.PI / 3.6 + 2) * 1.5 + nod + write * 12;
   const curls = (cx, cy, r, n) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2; return `<circle cx="${cx + Math.cos(a) * r}" cy="${cy + Math.sin(a) * r}" r="${r * 0.42}"/>`; }).join('');
   return `<g transform="translate(${x} ${y}) scale(${scale * facing} ${scale})">
     <ellipse cx="0" cy="-2" rx="125" ry="18" fill="#2a1d10" opacity="0.2"/>
     <g filter="url(#paper)">
-    <g filter="url(#lift)">
+    <g filter="url(#lift)" transform="scale(1 ${1 - 0.42 * crouch})">
       <g transform="rotate(${-step * 28} -36 -300)"><rect x="-62" y="-300" width="52" height="270" rx="20" fill="${K.rubySkinD}"/>
       <path d="M-74 -30 L-6 -30 L-2 -4 L-80 -4 Z" fill="${K.sandal}"/></g>
       <g transform="rotate(${step * 28} 35 -300)"><rect x="8" y="-300" width="54" height="270" rx="20" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/>
       <path d="M2 -32 L68 -32 Q98 -18 96 -4 L0 -4 Z" fill="${K.sandal}"/>
       <path d="M12 -32 L40 -52 L64 -32" stroke="${K.sandal}" stroke-width="9" fill="none"/></g>
     </g>
-    <g transform="translate(0 ${bob})">
+    <g transform="translate(0 ${bob + crouch * 126})">
       <g filter="url(#lift)">
         <rect x="-126" y="-540" width="50" height="62" rx="22" fill="${K.tealD}"/>
         <rect x="-122" y="-500" width="36" height="140" rx="18" fill="${K.rubySkinD}"/>
@@ -196,11 +201,11 @@ export function ruby({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
           <path d="M-128 -770 Q-130 -905 10 -908 Q130 -905 150 -800 Q110 -850 70 -846 Q40 -872 6 -850 Q-30 -870 -60 -842 Q-100 -846 -128 -770 Z" fill="${K.rubyHair}"/>
           <g fill="${K.rubyHair}"><circle cx="-112" cy="-812" r="30"/><circle cx="-76" cy="-858" r="28"/><circle cx="-30" cy="-880" r="28"/><circle cx="20" cy="-886" r="28"/><circle cx="70" cy="-874" r="26"/><circle cx="112" cy="-850" r="24"/></g>
           <ellipse cx="-110" cy="-750" rx="22" ry="30" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/>
-          <path d="M14 -812 Q34 -824 54 -814 M84 -814 Q104 -824 120 -810" stroke="${K.rubyHairD}" stroke-width="8" fill="none" stroke-linecap="round"/>
-          ${eyes([34, 100], -770, 13, blink, look)}
+          <path transform="translate(0 ${face === 'wow' ? -14 : face === 'think' ? -6 : 0})" d="M14 -812 Q34 -824 54 -814 M84 -814 Q104 -824 120 -810" stroke="${K.rubyHairD}" stroke-width="8" fill="none" stroke-linecap="round"/>
+          ${eyes([34, 100], -770, 13, blink, look, undefined, lookY)}
           ${[[10, -735], [24, -725], [118, -735], [104, -726], [16, -720]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r="4" fill="#9c6646" opacity="0.7"/>`).join('')}
           <path d="M80 -748 Q92 -734 78 -728" stroke="${K.rubySkinD}" stroke-width="5" fill="none" stroke-linecap="round"/>
-          ${kidMouth(66, -704, 20, mouth)}
+          ${kidMouth(66, -704, 20, mouth, undefined, undefined, face)}
         </g>
       </g>
       <g transform="translate(86 -548)">${kidArm(arm, 175, K.teal, K.tealD, K.rubySkin, K.rubySkinD, point)}</g>
@@ -210,13 +215,13 @@ export function ruby({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
 }
 export const rubyShoulder = ({ x, y, scale, facing = 1 }) => ({ x: x + 86 * scale * facing, y: y - 548 * scale });
 
-export function sam({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, step = 0 }) {
+export function sam({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0 }) {
   const bob = Math.sin(t * 2 * Math.PI / 2.2 + 2) * 5;
   const tilt = Math.sin(t * 2 * Math.PI / 3.1) * 2 + nod;
   return `<g transform="translate(${x} ${y}) scale(${scale * facing} ${scale})">
     <ellipse cx="0" cy="-2" rx="115" ry="17" fill="#2a1d10" opacity="0.2"/>
     <g filter="url(#paper)">
-    <g filter="url(#lift)">
+    <g filter="url(#lift)" transform="scale(1 ${1 - 0.42 * crouch})">
       <g transform="rotate(${-step * 30} -33 -250)"><rect x="-58" y="-250" width="50" height="200" rx="20" fill="${K.samSkinD}"/>
       <path d="M-74 -62 L-4 -62 L0 -22 L-80 -22 Q-84 -46 -74 -62 Z" fill="${K.redD}"/>
       <rect x="-82" y="-24" width="86" height="20" rx="8" fill="${K.sole}"/></g>
@@ -225,7 +230,7 @@ export function sam({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm 
       <rect x="-4" y="-24" width="108" height="20" rx="8" fill="${K.sole}" stroke="#d9d2c2" stroke-width="3"/>
       <path d="M20 -56 L44 -48 M18 -44 L42 -36" stroke="${K.sole}" stroke-width="5"/></g>
     </g>
-    <g transform="translate(0 ${bob})">
+    <g transform="translate(0 ${bob + crouch * 105})">
       <g filter="url(#lift)">
         <rect x="-118" y="-470" width="48" height="58" rx="20" fill="${K.yellowD}"/>
         <rect x="-112" y="-430" width="34" height="120" rx="17" fill="${K.samSkinD}"/>
@@ -236,10 +241,10 @@ export function sam({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm 
         <path d="M-92 -490 Q0 -516 92 -490 Q104 -380 96 -290 L-96 -290 Q-104 -380 -92 -490 Z" fill="${K.yellow}" stroke="${K.yellowD}" stroke-width="4"/>
         <path d="M-96 -300 L96 -300 L104 -200 L6 -200 L0 -230 L-6 -200 L-104 -200 Z" fill="${K.denim}" stroke="${K.denimD}" stroke-width="4"/>
         <rect x="-104" y="-214" width="96" height="16" fill="${K.denimL}"/><rect x="6" y="-214" width="98" height="16" fill="${K.denimL}"/>
-        <path d="M-40 -500 L-10 -430 M40 -500 L10 -430" stroke="${K.binoc}" stroke-width="6"/>
+        ${binocs > 0.5 ? '' : `<path d="M-40 -500 L-10 -430 M40 -500 L10 -430" stroke="${K.binoc}" stroke-width="6"/>
         <rect x="-38" y="-440" width="32" height="44" rx="8" fill="${K.binoc}"/><rect x="6" y="-440" width="32" height="44" rx="8" fill="${K.binoc}"/>
         <rect x="-8" y="-430" width="16" height="16" fill="${K.binoc}"/>
-        <circle cx="-22" cy="-400" r="9" fill="#6f8fa3"/><circle cx="22" cy="-400" r="9" fill="#6f8fa3"/>
+        <circle cx="-22" cy="-400" r="9" fill="#6f8fa3"/><circle cx="22" cy="-400" r="9" fill="#6f8fa3"/>`}
       </g>
       <g transform="rotate(${tilt} 0 -520)">
         <g filter="url(#lift)">
@@ -247,10 +252,11 @@ export function sam({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm 
           <circle cx="10" cy="-680" r="152" fill="${K.samSkin}" stroke="${K.samSkinD}" stroke-width="4"/>
           <path d="M-138 -740 Q-120 -660 -96 -680 Q-90 -640 -60 -700 Q-30 -660 -20 -730 Q10 -690 30 -740 L20 -790 L-130 -790 Z" fill="${K.samHair}" stroke="${K.samHairD}" stroke-width="3"/>
           <ellipse cx="-118" cy="-670" rx="22" ry="30" fill="${K.samSkin}" stroke="${K.samSkinD}" stroke-width="4"/>
-          ${eyes([42, 106], -690, 14, blink, look)}
+          ${eyes([42, 106], -690, 14, blink, look, undefined, lookY)}
+          ${binocs > 0.5 ? `<g fill="${K.binoc}"><rect x="18" y="-716" width="46" height="50" rx="10"/><rect x="84" y="-716" width="46" height="50" rx="10"/><rect x="60" y="-702" width="28" height="18"/></g><circle cx="41" cy="-691" r="12" fill="#6f8fa3"/><circle cx="107" cy="-691" r="12" fill="#6f8fa3"/>` : ''}
           <circle cx="20" cy="-648" r="22" fill="#ee9a8a" opacity="0.4"/><circle cx="124" cy="-650" r="18" fill="#ee9a8a" opacity="0.4"/>
           <path d="M84 -668 Q96 -654 82 -648" stroke="${K.samSkinD}" stroke-width="5" fill="none" stroke-linecap="round"/>
-          ${kidMouth(72, -622, 20, mouth)}
+          ${kidMouth(72, -622, 20, mouth, undefined, undefined, face)}
         </g>
         <g filter="url(#lift)">
           <path d="M-110 -770 Q-112 -930 10 -936 Q132 -930 130 -770 Z" fill="${K.hat}" stroke="${K.hatD}" stroke-width="4"/>

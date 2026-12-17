@@ -32,6 +32,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const FFMPEG = ffmpeg;
   const stage = ep.stage?.[SCENE] || STAGE[SCENE] || { cast: {}, moves: [] }; // staging reviewed on /episode, else the built-in plan
   stage.moves ||= [];
+  const GROUND = (stage.groundY ? Math.min(0.985, Math.max(0.6, stage.groundY)) : 0.955) * H; // where feet stand in this place
+  const SIZE = Math.min(1.3, Math.max(0.55, stage.size || 1)); // the cast smaller for a far view, larger for a near one
   const img = ep.images[SCENE];
   const mark = stage.mark ? img.marks?.[stage.mark] : null;
   const voice = ep.audio.scenes[SCENE];
@@ -81,38 +83,93 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   if (log) console.log('timings', times.map((t) => `${t.who} ${t.start.toFixed(2)}-${t.end.toFixed(2)}`).join(' | '));
 
   const WIDE_CAM = { z: 1, cx: W / 2, cy: H / 2 };
-  // ambient life: light on the water, and now and then a gull crossing the sky
-  const horizon = (mark?.horizonY ?? 0.5) * H, shore = (mark?.shoreY ?? 0.6) * H;
   const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
-  const sparks = mark?.horizonY != null && mark?.shoreY != null && shore > horizon + 10
+  // ---- the setting's own life (stage.env). Everything is drawn in the place's space and culled off camera ----
+  const ENV = stage.env || (mark?.horizonY != null ? 'beach' : 'none');
+  const horizon = (mark?.horizonY ?? 0.5) * H, shore = (mark?.shoreY ?? 0.6) * H;
+  const sparks = ['beach', 'river'].includes(ENV) && mark?.horizonY != null && mark?.shoreY != null && shore > horizon + 10
     ? Array.from({ length: 46 }, (_, i) => ({ x: rnd(i) * W, y: horizon + 6 + rnd(i + 99) * (shore - horizon - 12), w: 6 + rnd(i + 7) * 16, sp: 0.6 + rnd(i + 3) * 1.6, ph: rnd(i + 5) * 6.28 }))
     : [];
-  const GULLS = [{ at: 3, y: 0.18, dir: 1, dur: 9 }, { at: 15, y: 0.12, dir: -1, dur: 11 }, { at: 28, y: 0.22, dir: 1, dur: 8 }];
+  const flyers = { beach: [{ at: 3, y: 0.18, dir: 1, dur: 9 }, { at: 15, y: 0.12, dir: -1, dur: 11 }, { at: 28, y: 0.22, dir: 1, dur: 8 }],
+    lookout: [{ at: 2, y: 0.2, dir: -1, dur: 14 }, { at: 20, y: 0.15, dir: 1, dur: 12 }], river: [{ at: 6, y: 0.2, dir: 1, dur: 10 }], city: [{ at: 8, y: 0.12, dir: -1, dur: 7 }] }[ENV] || [];
+  const drift = (n, seed) => Array.from({ length: n }, (_, i) => ({ x: rnd(i + seed) * W, y: rnd(i + seed + 50) * H, sp: 0.5 + rnd(i + seed + 9), ph: rnd(i + seed + 3) * 6.28, s: rnd(i + seed + 7) }));
+  const LEAVES = drift(16, 200), SNOW = drift(90, 400), RAIN = drift(70, 600), MOTES = drift(40, 800), STARS = drift(70, 1000), FLIES = drift(14, 1200);
+  const wrap = (v, m) => ((v % m) + m) % m;
   function ambient(t, c) {
-    const vw = W / c.z, vh = H / c.z, inView = (x, y, m = 40) => x > c.cx - vw / 2 - m && x < c.cx + vw / 2 + m && y > c.cy - vh / 2 - m && y < c.cy + vh / 2 + m; // off-camera shapes crash resvg
-    const glints = sparks.map((g) => { if (!inView(g.x, g.y)) return ''; const o = Math.pow(Math.max(0, Math.sin(t * g.sp + g.ph)), 6) * 0.85; if (o < 0.04) return '';
+    const vw = W / c.z, vh = H / c.z, inView = (x, y, m = 40) => x > c.cx - vw / 2 - m && x < c.cx + vw / 2 + m && y > c.cy - vh / 2 - m && y < c.cy + vh / 2 + m;
+    let out = '';
+    out += sparks.map((g) => { if (!inView(g.x, g.y)) return ''; const o = Math.pow(Math.max(0, Math.sin(t * g.sp + g.ph)), 6) * 0.85; if (o < 0.04) return '';
       const persp = 0.5 + 0.5 * (g.y - horizon) / Math.max(1, shore - horizon);
       return `<rect x="${(g.x + Math.sin(t * 0.3 + g.ph) * 6).toFixed(1)}" y="${g.y.toFixed(1)}" width="${(g.w * persp).toFixed(1)}" height="${(2.2 * persp + 0.8).toFixed(1)}" rx="1.5" fill="#ffffff" opacity="${o.toFixed(2)}"/>`; }).join('');
-    const gulls = GULLS.map((g) => { const k = (t - g.at) / g.dur; if (k < 0 || k > 1) return '';
+    out += flyers.map((g) => { const k = (t - g.at) / g.dur; if (k < 0 || k > 1) return '';
       const x = g.dir > 0 ? -60 + k * (W + 120) : W + 60 - k * (W + 120), y = g.y * H + Math.sin(k * 9) * 10, flap = Math.sin(t * 9 + g.at) * 9;
       if (!inView(x, y)) return '';
       return `<path d="M${x - 22} ${y} Q${x - 11} ${y - 8 - flap} ${x} ${y} Q${x + 11} ${y - 8 - flap} ${x + 22} ${y}" fill="none" stroke="#3f4a55" stroke-width="3.2" stroke-linecap="round" opacity="0.8"/>`; }).join('');
-    return glints + gulls;
+    if (ENV === 'bush' || ENV === 'rainforest') { // leaves drifting down, turning; two butterflies
+      out += LEAVES.map((g, i) => { const x = wrap(g.x + t * 30 * (g.s - 0.3) + Math.sin(t * g.sp + g.ph) * 40, W), y = wrap(g.y + t * (40 + 40 * g.s), H); if (!inView(x, y)) return '';
+        return `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(8 + 6 * g.s).toFixed(1)}" ry="${(4 + 2 * g.s).toFixed(1)}" fill="${['#7a9a3a', '#a8862e', '#5f7d2c', '#b5652e'][i % 4]}" opacity="0.85" transform="rotate(${((t * 90 * g.sp + g.ph * 57) % 360).toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})"/>`; }).join('');
+      out += [0, 1].map((i) => { const x = wrap(300 + i * 900 + t * 40 + Math.sin(t * 0.7 + i) * 160, W), y = H * (0.45 + 0.1 * i) + Math.sin(t * 1.3 + i * 2) * 60, f = Math.abs(Math.sin(t * 12 + i)); if (!inView(x, y)) return '';
+        const col = ENV === 'rainforest' ? '#2f7fd1' : '#e8a33a';
+        return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})"><ellipse cx="-9" cy="0" rx="${(10 * f + 2).toFixed(1)}" ry="8" fill="${col}"/><ellipse cx="9" cy="0" rx="${(10 * f + 2).toFixed(1)}" ry="8" fill="${col}"/><rect x="-1.5" y="-8" width="3" height="16" rx="1.5" fill="#2b2523"/></g>`; }).join('');
+      if (ENV === 'rainforest') out += RAIN.slice(0, 24).map((g) => { const x = g.x, y = wrap(g.y + t * 260 * (0.6 + g.s), H); if (!inView(x, y)) return '';
+        return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="2" height="${(10 + 8 * g.s).toFixed(1)}" rx="1" fill="#dff1ff" opacity="0.55"/>`; }).join('');
+    }
+    if (ENV === 'desert') { // warm dust on the breeze, a hawk circling high
+      out += MOTES.map((g) => { const x = wrap(g.x + t * (50 + 70 * g.s), W), y = H * 0.55 + g.y * 0.4 + Math.sin(t * g.sp + g.ph) * 12; if (!inView(x, y)) return '';
+        return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(2 + 3 * g.s).toFixed(1)}" fill="#d9a066" opacity="${(0.25 + 0.3 * g.s).toFixed(2)}"/>`; }).join('');
+      const a = t * 0.35, hx = W * 0.62 + Math.cos(a) * 220, hy = H * 0.16 + Math.sin(a) * 50;
+      if (inView(hx, hy)) out += `<path d="M${hx - 30} ${hy} Q${hx - 14} ${hy - 9} ${hx} ${hy} Q${hx + 14} ${hy - 9} ${hx + 30} ${hy}" fill="none" stroke="#3a2c22" stroke-width="4" stroke-linecap="round"/>`;
+    }
+    if (ENV === 'snow') out += SNOW.map((g) => { const x = wrap(g.x + Math.sin(t * g.sp + g.ph) * 30 + t * 15, W), y = wrap(g.y + t * (35 + 55 * g.s), H); if (!inView(x, y)) return '';
+      return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(2 + 4 * g.s).toFixed(1)}" fill="#ffffff" opacity="${(0.6 + 0.4 * g.s).toFixed(2)}"/>`; }).join('');
+    if (ENV === 'rain') out += RAIN.map((g) => { const x = wrap(g.x - t * 120, W), y = wrap(g.y + t * (700 + 300 * g.s), H); if (!inView(x, y)) return '';
+      return `<path d="M${x.toFixed(1)} ${y.toFixed(1)} l-6 ${(22 + 14 * g.s).toFixed(1)}" stroke="#e8f2fa" stroke-width="2" opacity="0.45" stroke-linecap="round"/>`; }).join('');
+    if (ENV === 'night') {
+      out += STARS.map((g) => { const x = g.x, y = g.y * H * 0.42; if (!inView(x, y)) return ''; const o = 0.6 + 0.4 * Math.pow(Math.max(0, Math.sin(t * g.sp * 1.5 + g.ph)), 3);
+        return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(2.5 + 3 * g.s).toFixed(1)}" fill="#fff7d6" opacity="${o.toFixed(2)}"/>`; }).join('');
+      out += FLIES.map((g) => { const x = g.x + Math.sin(t * g.sp + g.ph) * 60, y = H * 0.62 + g.y * 0.3 + Math.cos(t * g.sp * 0.8 + g.ph) * 40; if (!inView(x, y)) return ''; const o = Math.pow(Math.max(0, Math.sin(t * 2 * g.sp + g.ph)), 2);
+        return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="#f4f08a" opacity="${(0.15 + 0.75 * o).toFixed(2)}"/>`; }).join('');
+    }
+    if (ENV === 'city' || ENV === 'indoor') out += MOTES.slice(0, 24).map((g) => { const x = wrap(g.x + Math.sin(t * 0.2 * g.sp + g.ph) * 50, W), y = wrap(g.y - t * 6 * g.sp, H); if (!inView(x, y)) return '';
+      return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(1.5 + 2 * g.s).toFixed(1)}" fill="#fff8e6" opacity="${(0.25 + 0.25 * g.s).toFixed(2)}"/>`; }).join('');
+    return out;
   }
 
-  // positions and gesture curves
+  // ---- the cast: where each stands at any moment (walk-ins, walks to a new spot, walk-offs, turns) ----
   const ease = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
-  const span = (m) => [times[m.from].start - 0.35, times[m.to].end + 0.25];
+  const lineAt = (i) => times[Math.max(0, Math.min(times.length - 1, i | 0))];
+  const span = (m) => [lineAt(m.from).start - 0.35, lineAt(m.to ?? m.from).end + 0.25];
   const on = (m, t) => { const [a, b] = span(m); return ease(a, a + 0.5, t) * (1 - ease(b, b + 0.6, t)); };
   const target = mark?.found ? { x: mark.x * W, y: (mark.y - 0.07) * H } : null;
-  const people = Object.entries(stage.cast).map(([who, c]) => {
-    const pos = { x: c.x * W, y: GROUND, scale: (HEIGHT[who] * H) / 1000, facing: c.facing };
-    const sh = BUILD[who][1](pos);
-    // far-off things are pointed at almost level: aim sideways towards them, raised 8–30 degrees, never straight up
-    const local = (wx, wy) => { const dir = Math.sign(wx - sh.x) || c.facing; const elev = Math.max(8, Math.min(30, Math.atan2(sh.y - wy, Math.abs(wx - sh.x)) * 180 / Math.PI));
-      let a = dir > 0 ? -elev : 180 + elev; if (c.facing < 0) a = 180 - a; return ((a + 540) % 360) - 180; };
-    return { who, pos, aim: target ? local(target.x, target.y) : -10, open: target ? local(target.x, target.y) + 25 : 10 };
-  });
+  const people = Object.entries(stage.cast).map(([who, c]) => ({ who, c, pos: { x: c.x * W, y: GROUND, scale: (HEIGHT[who] * H * SIZE) / 1000, facing: c.facing } }));
+  // walks: walkin (from off to the mark at the start), walkto (to a new x from a line), walkout (off the edge from a line)
+  function walksOf(who) {
+    return stage.moves.filter((m) => m.who === who && ['walkin', 'walkto', 'walkout'].includes(m.kind)).map((m) => {
+      const at = m.kind === 'walkin' ? (m.at ?? 0.2) : lineAt(m.from).start + (m.delay || 0);
+      const to = m.kind === 'walkout' ? (m.toX ?? ((stage.cast[who]?.x ?? 0.5) < 0.5 ? -0.15 : 1.15)) : m.toX;
+      return { ...m, at, dur: m.dur || (m.kind === 'walkin' ? 2.4 : 2.8), to };
+    }).sort((a, b) => a.at - b.at);
+  }
+  const WALKS = Object.fromEntries(people.map((p) => [p.who, walksOf(p.who)]));
+  function posAt(p, t) {
+    let x = p.pos.x, facing = p.pos.facing, step = 0, lift = 0;
+    for (const w of WALKS[p.who]) {
+      const from = w.kind === 'walkin' ? w.fromX * W : x, to = w.kind === 'walkin' ? p.pos.x : w.to * W;
+      if (t < w.at) { if (w.kind === 'walkin') x = from; break; }
+      const k = Math.min(1, (t - w.at) / w.dur), e = w.kind === 'walkin' ? 1 - (1 - k) * (1 - k) : ease(0, 1, k);
+      x = from + (to - from) * e;
+      if (k < 1) { const ph = Math.sin(t * Math.PI * 2 * 1.7); step = ph; lift = Math.abs(ph) * 18 * p.pos.scale; facing = Math.sign(to - from) || facing; }
+      else if (w.kind !== 'walkin') facing = w.face ?? facing;
+    }
+    for (const m of stage.moves.filter((q) => q.who === p.who && q.kind === 'turn')) if (t >= lineAt(m.from).start - 0.2 && !step) facing = m.facing < 0 ? -1 : 1;
+    return { ...p.pos, x, y: p.pos.y - lift, facing, step };
+  }
+  // far-off things are pointed at almost level: aim sideways towards them, raised 8–30 degrees, never straight up
+  function aimAt(p, pos, wx, wy) {
+    const sh = BUILD[p.who][1](pos);
+    const dir = Math.sign(wx - sh.x) || pos.facing, elev = Math.max(8, Math.min(30, Math.atan2(sh.y - wy, Math.abs(wx - sh.x)) * 180 / Math.PI));
+    let a = dir > 0 ? -elev : 180 + elev; if (pos.facing < 0) a = 180 - a; return ((a + 540) % 360) - 180;
+  }
   // resvg panics on a group that lies wholly outside a zoomed view, so anything off camera is not drawn at all
   const seen = (c, l, t, r, b) => { const vw = W / c.z, vh = H / c.z; return r > c.cx - vw / 2 && l < c.cx + vw / 2 && b > c.cy - vh / 2 && t < c.cy + vh / 2; };
   // Gran's van: parked, or driving off along the road (wheels turn with the distance travelled)
@@ -123,37 +180,53 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const travel = e * W * 1.1 * stage.van.facing;
     const x = stage.van.x * W + travel;
     if (!seen(c, x - 560 * VAN_SCALE, GROUND - 640 * VAN_SCALE, x + 560 * VAN_SCALE, GROUND)) return '';
-    return P.van({ x, y: GROUND - 6, scale: VAN_SCALE, facing: stage.van.facing, roll: (Math.abs(travel) / (78 * VAN_SCALE)) * (180 / Math.PI), t: k > 0 && k < 1 ? t : 0 });
+    return P.van({ x, y: GROUND - 6, scale: VAN_SCALE * SIZE, facing: stage.van.facing, roll: (Math.abs(travel) / (78 * VAN_SCALE)) * (180 / Math.PI), t: k > 0 && k < 1 ? t : 0 });
   }
   const blinkAt = (who) => { const seed = { gran: 0.7, ruby: 1.9, sam: 3.1 }[who]; return (t) => ((t + seed) % 3.7) < 0.13; };
 
+  // ---- one moment of the scene. The move bank (by line): point, open, nod, write, wave, cheer, jump, shrug, think,
+  // wow, laugh, crouch, lookup, lookdown, binoculars (Sam), shiver; and walkin, walkto, walkout, turn, drive ----
   function frame(t, f, c = WIDE_CAM) {
     const speaking = times.find((l) => t >= l.start - 0.05 && t <= l.end + 0.05);
     const pointing = stage.moves.filter((m) => m.kind === 'point').reduce((a, m) => Math.max(a, on(m, t)), 0);
+    const where = Object.fromEntries(people.map((p) => [p.who, posAt(p, t)]));
     return ambient(t, c) + vanAt(t, c) + people.map((p) => {
-      const mine = stage.moves.filter((m) => m.who === p.who);
-      const walk = mine.find((m) => m.kind === 'walkin' && t < m.at + m.dur);
-      let pos = p.pos, step = 0;
-      if (walk) {
-        const k = Math.max(0, Math.min(1, (t - walk.at) / walk.dur)), e = 1 - (1 - k) * (1 - k);
-        const phase = Math.sin(t * Math.PI * 2 * 1.7) * (k < 1 ? 1 : 0);
-        pos = { ...p.pos, x: walk.fromX * W + (p.pos.x - walk.fromX * W) * e, y: p.pos.y - Math.abs(phase) * 9 * p.pos.scale * 2 };
-        step = phase;
-      }
+      const mine = stage.moves.filter((m) => m.who === p.who && m.from != null);
       const w = (kind) => mine.filter((m) => m.kind === kind).reduce((a, m) => Math.max(a, on(m, t)), 0);
+      let pos = where[p.who];
       const talking = speaking?.who === p.who;
-      const mouth = talking ? env[f] || 0 : 0;
-      const pt = w('point'), op = w('open') * (1 - pt);
-      const talk = talking ? Math.min(1, (t - speaking.start) / 0.4) : 0; // eases in at the start of a line
-      const rest = 80 + Math.sin(t * 2.1 + p.pos.x) * 3 - talk * (14 + Math.sin(t * 3.3) * 10) - mouth * 8; // talkers' hands move with the words
-      const arm = rest * (1 - pt - op) + p.aim * pt + p.open * op;
-      // eyes: towards what's pointed at, otherwise towards whoever is talking
+      let mouth = talking ? env[f] || 0 : 0;
+      const W_ = { point: w('point'), open: w('open'), wave: w('wave'), cheer: w('cheer'), jump: w('jump'), shrug: w('shrug'), think: w('think'), wow: w('wow'), laugh: w('laugh'),
+        crouch: w('crouch'), lookup: w('lookup'), lookdown: w('lookdown'), binoculars: p.who === 'sam' ? w('binoculars') : 0, shiver: w('shiver'), nod: w('nod'), write: w('write') };
+      // arms: one pose wins, strongest first
+      const talk = talking ? Math.min(1, (t - speaking.start) / 0.4) : 0;
+      let arm = 80 + Math.sin(t * 2.1 + p.pos.x) * 3 - talk * (14 + Math.sin(t * 3.3) * 10) - mouth * 8, open = false;
+      const poses = [
+        ['point', () => (target ? aimAt(p, pos, target.x, target.y) : -12)],
+        ['binoculars', () => -112],
+        ['wave', () => -62 + Math.sin(t * 13) * 16],
+        ['cheer', () => -72 + Math.sin(t * 10) * 9],
+        ['shrug', () => 38],
+        ['shiver', () => 100 + Math.sin(t * 40) * 2],
+        ['open', () => (target ? aimAt(p, pos, target.x, target.y) + 25 : 10)],
+      ];
+      for (const [k, fn] of poses) { const v = W_[k]; if (v > 0.02) { arm = arm * (1 - v) + fn() * v; if (k !== 'point') open = true; break; } }
+      // body: jumps, crouches, shivers
+      const hop = Math.max(W_.jump, W_.cheer * 0.6, W_.wow * 0.25);
+      if (hop > 0.02) pos = { ...pos, y: pos.y - Math.abs(Math.sin(t * 7)) * 70 * pos.scale * hop };
+      if (W_.shiver > 0.02) pos = { ...pos, x: pos.x + Math.sin(t * 47) * 4 * W_.shiver };
+      // face and eyes
+      let face = W_.wow > 0.4 ? 'wow' : W_.think > 0.4 ? 'think' : '';
+      let blink = blinkAt(p.who)(t) ? 1 : 0;
+      if (W_.laugh > 0.4) { blink = 1; mouth = Math.max(mouth, 0.55 + Math.abs(Math.sin(t * 11)) * 0.35); }
+      const lookY = W_.lookdown + W_.crouch * 0.8 - W_.lookup - W_.think * 0.7;
       let look = 0;
-      if (pointing > 0.3 && target) look = Math.sign((target.x - p.pos.x) * p.pos.facing) * pointing;
-      else if (speaking && !talking) { const s = people.find((q) => q.who === speaking.who); if (s) look = Math.sign((s.pos.x - p.pos.x) * p.pos.facing) * 0.7; }
-      const nod = (w('nod') * Math.sin(t * 9) * 5) + (talking ? mouth * 5 + Math.sin(t * 4.7) * 2 : 0);
+      if (pointing > 0.3 && target) look = Math.sign((target.x - pos.x) * pos.facing) * pointing;
+      else if (speaking && !talking && where[speaking.who]) look = Math.sign((where[speaking.who].x - pos.x) * pos.facing) * 0.7;
+      const nod = W_.nod * Math.sin(t * 9) * 5 + (talking ? mouth * 5 + Math.sin(t * 4.7) * 2 : 0) + W_.laugh * Math.sin(t * 14) * 3
+        - W_.lookup * 8 + W_.lookdown * 8 + W_.shrug * 5 - W_.think * 5;
       if (!seen(c, pos.x - 260 * pos.scale, pos.y - 1060 * pos.scale, pos.x + 260 * pos.scale, pos.y + 10)) return '';
-      return BUILD[p.who][0]({ ...pos, step, t, mouth, blink: blinkAt(p.who)(t) ? 1 : 0, arm, point: pt > 0.4 ? 1 : 0, look, nod, write: w('write') });
+      return BUILD[p.who][0]({ ...pos, t, mouth, blink, arm, point: W_.point > 0.4 && !open ? 1 : 0, look, nod, write: W_.write, crouch: W_.crouch, face, lookY, binocs: W_.binoculars });
     }).join('');
   }
 
@@ -161,33 +234,34 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const pointMoves = stage.moves.filter((m) => m.kind === 'point');
   const clampCam = (c) => { const vw = W / c.z, vh = H / c.z; return { z: c.z, cx: Math.min(W - vw / 2, Math.max(vw / 2, c.cx)), cy: Math.min(H - vh / 2, Math.max(vh / 2, c.cy)) }; };
   const WIDE = { z: 1, cx: W / 2, cy: H / 2 };
-  function closeOn(who) {
+  function closeOn(who, at = 0) {
     const p = people.find((q) => q.who === who); const s = p.pos.scale;
+    const X = (q) => posAt(q, at).x, F = (q) => posAt(q, at).facing; // where everyone is when the shot starts
     const top = GROUND - 1010 * s, boxH = 620 * s;                    // hat to chest
     let z = Math.min(3.1, Math.max(1.6, (H * 0.86) / boxH));
     // nobody half in frame: push a neighbour fully out or fully in, whichever moves the camera less; if neither fits, widen a little and try again
     for (let tries = 0; tries < 6; tries++) {
       const vw = W / z, vh = H / z;
-      let cx = p.pos.x + p.pos.facing * vw * 0.07, ok = true;
+      let cx = X(p) + F(p) * vw * 0.07, ok = true;
       for (const q of people) {
         if (q === p) continue;
-        const half = 160 * q.pos.scale, l = cx - vw / 2, r = cx + vw / 2, ql = q.pos.x - half, qr = q.pos.x + half;
+        const half = 160 * q.pos.scale, l = cx - vw / 2, r = cx + vw / 2, ql = X(q) - half, qr = X(q) + half;
         const mm = vw * 0.035; if (qr <= l + mm || ql >= r - mm || (ql >= l + mm && qr <= r - mm)) continue; // fully out or fully in, even after the push-in
         const m = vw * 0.035 + 12;                                       // room for the slow push-in
         const out = ql < l ? qr - l + m : -(r - ql + m);              // shift that pushes them out
         const inn = ql < l ? -(l - ql + m) : qr - r + m;              // shift that brings them in
         const pick = Math.abs(out) <= Math.abs(inn) ? out : inn;
-        const keep = Math.abs((p.pos.x - (cx + pick)) / vw) < 0.34;     // the speaker stays well inside the frame
+        const keep = Math.abs((X(p) - (cx + pick)) / vw) < 0.34;     // the speaker stays well inside the frame
         if (keep) cx += pick; else { ok = false; break; }
       }
       if (ok) return clampCam({ z, cx, cy: top - vh * 0.06 + vh / 2 });
       z = Math.max(1.3, z * 0.85);
     }
-    return clampCam({ z, cx: p.pos.x, cy: top - (H / z) * 0.06 + H / z / 2 });
+    return clampCam({ z, cx: X(p), cy: top - (H / z) * 0.06 + H / z / 2 });
   }
-  function pointShot(whos) {
+  function pointShot(whos, at = 0) {
     const xs = [], ys = [];
-    for (const w of whos) { const p = people.find((q) => q.who === w); if (!p) continue; xs.push(p.pos.x - 120, p.pos.x + 120); ys.push(GROUND - 1010 * p.pos.scale, GROUND); }
+    for (const w of whos) { const p = people.find((q) => q.who === w); if (!p) continue; const px = posAt(p, at).x; xs.push(px - 120, px + 120); ys.push(GROUND - 1010 * p.pos.scale, GROUND); }
     if (target) { xs.push(target.x - 80, target.x + 80); ys.push(target.y - 80); }
     if (!xs.length) return WIDE;
     const bw = (Math.max(...xs) - Math.min(...xs)) * 1.2, bh = (Math.max(...ys) - Math.min(...ys)) * 1.15;
@@ -202,10 +276,10 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const cur = shots.at(-1).kind;
     let shot;
     const onScreen = (w) => people.some((q) => q.who === w);
-    if (pts.filter(onScreen).length) shot = { kind: `point:${pts.join()}`, cam: pointShot([...new Set(pts.filter(onScreen))]) };
-    else if (!onScreen(l.who)) shot = { kind: 'wide', cam: WIDE };              // narration: the whole picture
+    if (pts.filter(onScreen).length) shot = { kind: `point:${pts.join()}`, cam: pointShot([...new Set(pts.filter(onScreen))], l.start) };
+    else if (!onScreen(l.who) || Math.abs(posAt(people.find((q) => q.who === l.who), l.start).x - W / 2) > W * 0.55) shot = { kind: 'wide', cam: WIDE };              // narration: the whole picture
     else if (opens.length) shot = { kind: 'wide', cam: WIDE };                   // "this is the place": show the place
-    else if (l.end - l.start >= 1.4 || (l.end - l.start >= 0.9 && cur !== `close:${l.who}`)) shot = { kind: `close:${l.who}`, cam: closeOn(l.who) };
+    else if (l.end - l.start >= 1.4 || (l.end - l.start >= 0.9 && cur !== `close:${l.who}`)) shot = { kind: `close:${l.who}`, cam: closeOn(l.who, l.start) };
     else return; // a very short line stays on the current shot
     const from = Math.max(i === 0 ? openUntil : 0, l.start - 0.2);
     const last = shots.at(-1);
@@ -219,9 +293,10 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const s = shots[i];
     if (!s.kind.startsWith('close:') || s.to - s.from <= 7) continue;
     const who = s.kind.slice(6), me = people.find((q) => q.who === who);
-    const near = people.filter((q) => q !== me).sort((a, b) => Math.abs(a.pos.x - me.pos.x) - Math.abs(b.pos.x - me.pos.x))[0];
+    const midAt = s.from + (s.to - s.from) / 2, mx = (q) => posAt(q, midAt).x;
+    const near = people.filter((q) => q !== me).sort((a, b) => Math.abs(mx(a) - mx(me)) - Math.abs(mx(b) - mx(me)))[0];
     if (!near) continue; // nobody else in shot: hold the close
-    const xs = [me.pos.x, near.pos.x], top = GROUND - 1010 * Math.max(me.pos.scale, near.pos.scale);
+    const xs = [mx(me), mx(near)], top = GROUND - 1010 * Math.max(me.pos.scale, near.pos.scale);
     const z = Math.max(1.2, Math.min(1.8, W / ((Math.max(...xs) - Math.min(...xs) + 520) * 1.1)));
     const mid = { kind: `mid:${who}`, from: s.from + (s.to - s.from) / 2, to: s.to, cam: clampCam({ z, cx: (xs[0] + xs[1]) / 2, cy: top + (H / z) / 2 - 40 }) };
     s.to = mid.from; shots.splice(i + 1, 0, mid); i++;

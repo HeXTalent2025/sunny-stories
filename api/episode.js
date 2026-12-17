@@ -482,14 +482,16 @@ async function drawBoard(ep, sceneId, n) {
 
 // Staging for one scene, drafted by Claude from the painted place and the lines (reviewed by Jeff before anything renders).
 const PEOPLE = ['gran', 'ruby', 'sam'];
-async function draftStage(scene, bgUrl) {
+const MOVE_KINDS = ['point', 'open', 'wave', 'cheer', 'shrug', 'nod', 'write', 'binoculars', 'wow', 'think', 'laugh', 'jump', 'crouch', 'lookup', 'lookdown', 'shiver', 'walkin', 'walkto', 'walkout', 'turn', 'drive'];
+const SETTINGS = ['beach', 'river', 'bush', 'rainforest', 'desert', 'snow', 'rain', 'night', 'city', 'indoor', 'lookout'];
+async function draftStage(scene, bgUrl, note = '') {
   const bytes = Buffer.from(await (await fetch(bgUrl)).arrayBuffer());
   const lines = scene.lines.map((l, i) => `${i}. ${l.who}: ${l.text}`).join('\n');
   const j = jsonOf(await claude({ max_tokens: 1500, messages: [{ role: 'user', content: [
     { type: 'image', source: { type: 'base64', media_type: kindOf(bytes), data: bytes.toString('base64') } },
     { type: 'text', text: `You stage a scene of a children's cut-paper puppet show over this painted background (a real place). The cast: Gran (grandmother), Ruby (8), Sam (6), and Gran's butter-yellow campervan ("sunny", only if the scene describes the van, and only where it can sit on a road or car park in the picture, never on sand or grass).
 
-Scene: ${scene.title}. ${scene.picture || ''}
+Scene: ${scene.title}. ${scene.picture || ''}${note ? `\nJeff's notes on the last staging (follow them): ${note}` : ''}
 Lines (numbered):
 ${lines}
 
@@ -498,18 +500,28 @@ Decide:
 - where each stands: x as a fraction of the width (0.08 to 0.92), people at least 0.1 apart, all standing on the open ground in the foreground; facing 1 = looking right, -1 = looking left (towards each other or towards what they talk about)
 - the van, if in the scene: x of its centre (it is about 0.5 of the width long, keep it clear of the people) and facing; it can "drive" (moves away along the road)
 - mark: if a line talks about something visible in the picture (a lighthouse, a river mouth, the headland, the pines), a short description of that thing as it looks in this picture, else null. Stand anyone who points at it so the thing is in front of them, with people on either side of it where possible
-- moves, by line number: point (at the mark, only when the words point at it), open (an open-arm "this place" gesture), nod (agreeing), write (Ruby writing in her notebook), walkin (someone arriving at the start: fromX where they walk in from, at seconds, dur seconds), drive (the van leaving: at seconds from the start, dur seconds)
-Keep it simple and natural: no more than one or two moves per line, and most lines need none.
+- setting: one of beach, river, bush, rainforest, desert, snow, rain, night, city, indoor, lookout (it adds that place's own life: sea sparkle and gulls, falling leaves and butterflies, drips, dust and a hawk, snowfall, rain, stars and fireflies, dust in the light)
+- groundY: where their feet should stand, as a fraction of the height (0.86 to 0.97), on the nearest open ground: a path, a lookout platform, sand, a floor. Never on water, a wall or a cliff edge
+- size: 1 normally; 0.8 if the open ground is far off and people would look too big; 1.15 for a close, intimate place
+- moves, by line number (from, to):
+  gestures: point (at the mark, only when the words point at it), open (an open-arm "this place" gesture), wave (hello or goodbye), cheer (delight), shrug (not sure), nod (agreeing), write (Ruby writing in her notebook), binoculars (Sam looking at something far off)
+  faces and bodies: wow (amazed), think (wondering), laugh, jump (excited), crouch (looking closely at something small on the ground), lookup (something tall or in the sky), lookdown, shiver (cold or wet)
+  moving: walkin (arriving at the start: fromX where they walk in from, at seconds, dur seconds), walkto (from a line, walk to toX), walkout (from a line, leave the frame), turn (from a line, face the other way: facing 1 or -1), drive (the van leaving: at seconds from the start, dur seconds)
+Pick moves that fit the words and the place, and give each of the three their own reactions. Keep it natural: one or two moves on most lines that have any, never a busy scene, and at most one walk per person.
 
-Reply JSON only: {"cast": {"gran": {"x": 0.3, "facing": 1}}, "van": null or {"x": 0.6, "facing": -1}, "mark": "…" or null, "moves": [{"who": "sam", "kind": "walkin", "fromX": 0.9, "at": 0.2, "dur": 2.4}, {"who": "gran", "kind": "point", "from": 4, "to": 6}], "why": "one sentence on the staging"}` },
+Reply JSON only: {"cast": {"gran": {"x": 0.3, "facing": 1}}, "van": null or {"x": 0.6, "facing": -1}, "mark": "…" or null, "setting": "beach", "groundY": 0.95, "size": 1, "moves": [{"who": "sam", "kind": "walkin", "fromX": 0.9, "at": 0.2, "dur": 2.4}, {"who": "gran", "kind": "point", "from": 4, "to": 6}, {"who": "ruby", "kind": "wow", "from": 5}], "why": "one sentence on the staging"}` },
   ] }] }));
   // tidy: only known cast, sensible numbers
   const cast = {};
   for (const [w, c] of Object.entries(j.cast || {})) if (PEOPLE.includes(w)) cast[w] = { x: Math.min(0.92, Math.max(0.08, Number(c.x) || 0.5)), facing: c.facing < 0 ? -1 : 1 };
   const n = scene.lines.length;
-  const moves = (j.moves || []).filter((m) => (cast[m.who] || (m.who === 'sunny' && j.van)) && ['point', 'open', 'nod', 'write', 'walkin', 'drive'].includes(m.kind))
-    .map((m) => ['walkin', 'drive'].includes(m.kind) ? m : { ...m, from: Math.max(0, Math.min(n - 1, m.from | 0)), to: Math.max(0, Math.min(n - 1, (m.to ?? m.from) | 0)) });
-  return { cast, van: j.van ? { x: Math.min(0.85, Math.max(0.15, Number(j.van.x) || 0.5)), facing: j.van.facing < 0 ? -1 : 1 } : null, mark: j.mark || null, moves, why: j.why || '' };
+  const moves = (j.moves || []).filter((m) => (cast[m.who] || (m.who === 'sunny' && j.van)) && MOVE_KINDS.includes(m.kind)
+      && !(m.kind === 'binoculars' && m.who !== 'sam') && !(m.kind === 'write' && m.who !== 'ruby'))
+    .map((m) => ['walkin', 'drive'].includes(m.kind) ? m : { ...m, from: Math.max(0, Math.min(n - 1, m.from | 0)), to: Math.max(0, Math.min(n - 1, (m.to ?? m.from) | 0)),
+      ...(m.toX != null ? { toX: Math.min(1.2, Math.max(-0.2, Number(m.toX) || 0.5)) } : {}) });
+  const num = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
+  return { cast, van: j.van ? { x: Math.min(0.85, Math.max(0.15, Number(j.van.x) || 0.5)), facing: j.van.facing < 0 ? -1 : 1 } : null, mark: j.mark || null, moves,
+    env: SETTINGS.includes(j.setting) ? j.setting : 'none', groundY: num(j.groundY, 0.86, 0.97, 0.955), size: num(j.size, 0.75, 1.2, 1), why: j.why || '' };
 }
 
 export default async function handler(req, res) {
@@ -624,7 +636,7 @@ export default async function handler(req, res) {
       const todo = ep.script.scenes.filter((s) => (!only || only.includes(s.id)) && ep.images?.[s.id]?.bg);
       const stage = { ...(ep.stage || {}) }, images = { ...(ep.images || {}) };
       await Promise.all(todo.map(async (s) => {
-        const st = await draftStage(s, images[s.id].bg);
+        const st = await draftStage(s, images[s.id].bg, stage[s.id]?.ok ? '' : stage[s.id]?.note || '');
         if (st.mark) {
           const m = await locate(images[s.id].bg, st.mark).catch(() => ({ found: false }));
           images[s.id] = { ...images[s.id], marks: { ...(images[s.id].marks || {}), [st.mark]: m } };
