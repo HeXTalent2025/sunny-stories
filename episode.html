@@ -128,7 +128,7 @@ function newCast(e) {
   return `<section class="facts" aria-labelledby="nc"><h2 id="nc">Choose voices for Mum and Dad</h2><p>Each sample reads their lines from Calling Home.</p>${need.map((r) => audHtml(e, r)).join('')}</section>`;
 }
 const NAME = { narrator: 'Narrator', gran: 'Gran', ruby: 'Ruby', sam: 'Sam', mum: 'Mum', dad: 'Dad' };
-const PREVIEW_NAME = { opening: 'Opening and into scene 1', stamp: 'The stamp scene', ending: 'The ending and play-out' };
+const PREVIEW_NAME = { calling: 'Calling Home (the new scene, with Mum and Dad)', opening: 'Opening and into scene 1', stamp: 'The stamp scene', ending: 'The ending and play-out' };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 async function load() {
   const r = await fetch(`/api/episode?n=${n}`, { headers: { 'x-admin-key': KEY } });
