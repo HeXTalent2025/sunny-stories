@@ -71,7 +71,7 @@ const jsonOf = (j) => {
 
 // ---------- script ----------
 async function writeScript(b, truth) {
-  const ask = `You write Sunny Stories, an illustrated audio series for Australian children aged 5 to 11 and their families. Each episode visits one real Australian place. Children learn something true about the place inside a warm story; families watch on YouTube, often together.
+  const ask = `You write Gran's Van, a Sunny Stories series, for Australian children aged 5 to 11 and their families. Each episode visits one real Australian place. Children learn something true about the place inside a warm story; families watch on YouTube, often together.
 
 THIS EPISODE: Episode ${b.n}, ${b.place} (${b.area}).
 ${b.premise}
@@ -522,7 +522,7 @@ async function thumbnail(ep, b, n) {
     ${compose(pick.t, Math.round(pick.t * 25), camAt(pick.t), { sharp: S, soft: B }).replace(/ filter="url\(#paper\)"/g, '')}
     <rect width="${SW}" height="${SH}" fill="url(#fade)"/>
     <text x="90" y="${SH - 120}" font-family="Fraunces" font-size="${size}" fill="#fff" stroke="#1a2e3a" stroke-width="10" paint-order="stroke" letter-spacing="-2">${name}</text>
-    <rect x="90" y="70" rx="34" width="330" height="80" fill="#f2d58a"/><text x="255" y="124" text-anchor="middle" font-family="Fraunces" font-size="44" fill="#1a2e3a">Episode ${n}</text></svg>`;
+    <rect x="90" y="70" rx="34" width="440" height="80" fill="#f2d58a"/><text x="310" y="124" text-anchor="middle" font-family="Fraunces" font-size="44" fill="#1a2e3a">Gran's Van · Ep ${n}</text></svg>`;
   const png = new Resvg(svg, { fitTo: { mode: 'width', value: 1280 }, font: { fontFiles: [font], loadSystemFonts: false, defaultFontFamily: 'Fraunces' } }).render().asPng();
   const pf = `/tmp/${tag}.png`, jf = `/tmp/${tag}.jpg`;
   await writeFileP(pf, png);
@@ -661,7 +661,7 @@ const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart
 // The YouTube words for Muse: title, description (with chapters and photo credits), tags. No prices, no offers.
 function youtubeText(ep, b, n) {
   const sc = ep.script || {}, place = b.place, credits = ep.cards?.credits || [];
-  const title = `${sc.title || place} | ${place} | Sunny Stories for kids, Ep ${n}`.slice(0, 100);
+  const title = `${sc.title || place} | Gran's Van, Episode ${n} | Sunny Stories`.slice(0, 100);
   const chapters = (ep.video?.main?.chapters || []).map((c) => `${mmss(c.at)} ${c.title}`);
   const description = [
     sc.logline || '',
@@ -674,7 +674,7 @@ function youtubeText(ep, b, n) {
     credits.length ? `\nPaintings based on photos by ${credits.join(', ')}, Wikimedia Commons.` : '',
     '\nNew episode every Monday.',
   ].filter((x) => x !== null).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  const tags = ['Sunny Stories', 'kids', 'Australia', 'learning for kids', 'Australian places', place, b.area, b.state, 'Gran Ruby and Sam', 'family'].filter(Boolean);
+  const tags = ["Gran's Van", 'Sunny Stories', 'kids', 'Australia', 'learning for kids', 'Australian places', place, b.area, b.state, 'Gran Ruby and Sam', 'family'].filter(Boolean);
   const shortTitle = `${place}: ${sc.question || sc.title || 'a new place every Monday'}`.slice(0, 95) + ' #Shorts';
   return { title, description, tags, shortTitle, shortDescription: `${sc.logline || ''}\nFull episode on our channel. New place every Monday.\nhttps://sunnystories.co`.trim() };
 }
@@ -1022,8 +1022,8 @@ export default async function handler(req, res) {
       const foot = credits.length ? `Paintings based on photos by ${credits.join(', ')}, Wikimedia Commons` : '';
       const [title, end, endShort] = await Promise.all([
         card(1920, 1080, top, t, b.place),
-        card(1920, 1080, 'Sunny Stories', 'A new place every Monday', 'Learn the place at sunnystories.co', foot),
-        card(1080, 1920, 'Sunny Stories', 'A new place every Monday', 'sunnystories.co'),
+        card(1920, 1080, 'Sunny Stories', "Gran's Van", 'A new place every Monday · sunnystories.co', foot),
+        card(1080, 1920, 'Sunny Stories', "Gran's Van", 'A new place every Monday'),
       ]);
       const keep = (name, bytes) => put(`episodes/${n}/${name}.png`, bytes, { access: 'public', contentType: 'image/png', addRandomSuffix: false, allowOverwrite: true }).then((x) => x.url);
       const cards = { title: await keep('title', title), end: await keep('end', end), endShort: await keep('end-short', endShort), credits };
@@ -1068,14 +1068,14 @@ export default async function handler(req, res) {
       if (!ep.video?.main?.final) return res.status(409).json({ error: 'Make the final cut first' });
       const yt = youtubeText(ep, b, n), date = airDate(n);
       const thumb = await thumbnail(ep, b, n).catch((e) => { console.error('thumbnail', e.message); return null; });
-      const md = `# Sunny Stories, Episode ${n}: ${b.place}
+      const md = `# Gran's Van, Episode ${n}: ${b.place}
 
 Post on YouTube on **${longDate(date)}, 6:00 am Queensland time** (Brisbane, AEST).
 
 ## Settings for both videos
 - Audience: **Yes, it's made for kids** (required: this is a children's show)
 - Category: Education
-- Playlist: Sunny Stories: Season 1
+- Playlist: Gran's Van: Season 1
 - Comments: off (YouTube turns them off for made-for-kids videos)
 
 ## Episode
@@ -1103,7 +1103,7 @@ ${yt.shortDescription}` : '\n- Not made yet.'}
       await save({ muse });
       const to = process.env.CONTENT_EMAIL; // the same inbox as the weekly Muse pack, set in Vercel
       if (to && process.env.RESEND_API_KEY && req.body.email !== false) await new Resend(process.env.RESEND_API_KEY).emails.send({
-        from: 'Sunny Stories <stories@sunnystories.co>', to, subject: `YouTube pack ready: Episode ${n}, ${b.place} (${longDate(date)})`,
+        from: 'Sunny Stories <stories@sunnystories.co>', to, subject: `YouTube pack ready: Gran's Van, Episode ${n}, ${b.place} (${longDate(date)})`,
         html: `<p>Episode ${n} is ready for Muse to put on YouTube on ${longDate(date)}, 6:00 am Queensland time.</p>
           <p><a href="${mdUrl}">Instructions, title and description</a><br><a href="${ep.video.main.url}">The episode</a>${ep.video.short?.url ? `<br><a href="${ep.video.short.url}">The Short</a>` : ''}${thumb ? `<br><a href="${thumb}">The thumbnail</a>` : ''}</p>
           <p>Pass it to Muse, then tap <b>Handed to Muse</b> on sunnystories.co/episode?n=${n}.</p>`,

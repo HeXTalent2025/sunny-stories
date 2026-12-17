@@ -33,7 +33,7 @@ const cast = (x, feet, s, opts = {}) => P.gran({ x: x - 290 * s, y: feet, scale:
     ${P.van({ x: sx + 1235 + 360, y: feet + 2, scale: 0.4, facing: -1 })}
     ${cast(sx + 1020, feet, 0.66, { gran: { facing: 1 }, ruby: { facing: -1 }, sam: { facing: -1, arm: -60 } })}
     <text x="${sx + 10}" y="${sy + 160}" font-family="Fraunces" font-size="112" fill="${C.deep}" letter-spacing="-2">Sunny Stories</text>
-    <text x="${sx + 14}" y="${sy + 230}" font-family="Fraunces" font-size="38" fill="${C.ink}">A new Australian place every Monday</text></svg>`, W);
+    <text x="${sx + 14}" y="${sy + 230}" font-family="Fraunces" font-size="38" fill="${C.ink}">Gran's Van: a new Australian place every Monday</text></svg>`, W);
   save('youtube-banner-safe-area-check.png', `${svgOpen(W, H)}<image href="data:image/png;base64,${readFileSync(`${OUT}/youtube-banner-2560x1440.png`).toString('base64')}" width="${W}" height="${H}"/>
     <rect x="${sx}" y="${sy}" width="1235" height="338" fill="none" stroke="${C.terra}" stroke-width="8" stroke-dasharray="30 20"/><rect x="${(W - 1546) / 2}" y="${(H - 423) / 2}" width="1546" height="423" fill="none" stroke="${C.deep}" stroke-width="5" stroke-dasharray="10 14"/></svg>`, 1280); }
 // Facebook cover 1640×924: key content in the middle 1100×520 (phones crop the sides)
@@ -44,7 +44,7 @@ const cast = (x, feet, s, opts = {}) => P.gran({ x: x - 290 * s, y: feet, scale:
     ${P.van({ x: 1350, y: feet + 2, scale: 0.36, facing: -1 })}
     ${cast(980, feet, 0.56, { gran: { facing: 1 }, ruby: { facing: -1 }, sam: { facing: -1, arm: -60 } })}
     <text x="300" y="300" font-family="Fraunces" font-size="96" fill="${C.deep}" letter-spacing="-2">Sunny Stories</text>
-    <text x="304" y="364" font-family="Fraunces" font-size="36" fill="${C.ink}">A new Australian place every Monday</text></svg>`, W); }
+    <text x="304" y="364" font-family="Fraunces" font-size="36" fill="${C.ink}">Gran's Van: a new Australian place every Monday</text></svg>`, W); }
 // highlight covers (1080×1920, the icon inside the centre circle)
 const icons = {
   episodes: `<circle cx="540" cy="960" r="250" fill="${C.deep}"/><path d="M490 860 L640 960 L490 1060 Z" fill="${C.paper}"/>`,

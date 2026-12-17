@@ -97,7 +97,7 @@ function frame(t) {
         <g transform="translate(${SP + 190} ${BOT - 210}) scale(0.32) rotate(-12)">${''}</g></g>`; }
   }
   s += `</g>`;
-  // the show's name stamps down on the last bars, the episode title written under it
+  // the show's name (Gran's Van, Jeff 18 Dec 2026) stamps down on the last bars, the episode title written under it
   const st = at(23.5), land = st + 0.45;
   if (t > st) {
     const drop = ease(st, land, t), hit = t >= land, sq = hit ? 1 - 0.05 * Math.exp(-(t - land) * 12) * Math.cos((t - land) * 38) : 1;
@@ -105,7 +105,7 @@ function frame(t) {
     s += `<g transform="translate(${W / 2} ${H / 2 - 200}) rotate(-4) scale(${sz})" opacity="${Math.min(1, drop * 1.5)}">
       <rect x="-470" y="-120" width="940" height="200" rx="28" fill="#fffdf6" opacity="0.94" stroke="${C.terra}" stroke-width="10"/>
       <rect x="-450" y="-100" width="900" height="160" rx="20" fill="none" stroke="${C.terra}" stroke-width="3" stroke-dasharray="10 8"/>
-      <text x="0" y="22" text-anchor="middle" font-family="Fraunces" font-size="118" fill="${C.deep}">Sunny Stories</text></g>`;
+      <text x="0" y="22" text-anchor="middle" font-family="Fraunces" font-size="118" fill="${C.deep}">Gran's Van</text></g>`;
     const tl = write(TITLE, land + 0.3, land + 1.8, t);
     const tla = ease(land + 0.2, land + 0.5, t);
     if (tla > 0) s += `<rect x="${W / 2 - TITLE.length * 17 - 50}" y="${H / 2 - 80}" width="${TITLE.length * 34 + 100}" height="96" rx="48" fill="#fffdf6" opacity="${(0.94 * tla).toFixed(2)}" stroke="#ddd3bd" stroke-width="3"/>

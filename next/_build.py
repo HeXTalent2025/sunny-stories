@@ -258,7 +258,7 @@ def home():
       <h1>Learn Australia, one place at a time.</h1>
       <p class="lede">Every Monday in 2027, a new place. A story your child steps into, then the facts that make it matter.</p>
       <div class="hero-cta"><a class="btn" href="#join">Get Monday's place</a><a class="link" href="/next/season">See all 52 places</a></div>
-      <p class="starts">Season 1 starts {when(first['date'], True)}, at {E(first['name'])}.</p>
+      <p class="starts">Gran's Van, Season 1, starts {when(first['date'], True)}, at {E(first['name'])}.</p>
     </div>
     <div class="hero-map">{map_svg()}</div>
   </div>
@@ -325,7 +325,7 @@ def season():
   <div class="wrap season-hero">
     <div>
       <h1>Season 1: 52 places, one every Monday</h1>
-      <p class="lede">A loop around Australia, from Mooloolaba and back again, through every state and territory.</p>
+      <p class="lede">Gran, Ruby and Sam drive a loop around Australia in Gran's van, from Mooloolaba and back again, through every state and territory.</p>
     </div>
     <div class="hero-map">{map_svg()}</div>
   </div>
@@ -413,7 +413,7 @@ def printable(slug, back=None):
   </section>
   <section class="sh-talk"><h2>Talk about it together</h2><p>{E(y['talk'])}</p><div class="lines" aria-hidden="true">{lines}</div></section>
   <section class="sh-draw"><h2>Draw what you'd see here</h2><div class="box" aria-hidden="true"></div></section>
-  <footer class="sh-foot"><p>Sunny Stories Season 1, sunnystories.co</p><p>Facts from {src}</p></footer>
+  <footer class="sh-foot"><p>Gran's Van, Season 1. sunnystories.co</p><p>Facts from {src}</p></footer>
 </main>
 </body>
 </html>

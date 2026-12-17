@@ -4,6 +4,9 @@ Personalised audio stories for Australian families, set in 113 real places (21 o
 Single story $2.99 · 10 stories $25 · Story Passport subscription $9.99/mo (a new story every Monday) · A Year Across Australia $99 Christmas gift (52 weekly stories, one payment; +$20 illustrations).
 Not bedtime-only — read anywhere, any time.
 
+## The show: Gran's Van
+The YouTube series is called **Gran's Van** (Jeff, 18 Dec 2026): a Sunny Stories show. Sunny Stories stays the brand, channel and site; Gran's Van is the show's name on the opening stamp, end cards, YouTube titles ("<episode title> | Gran's Van, Episode N | Sunny Stories"), thumbnails, playlist and banner line. The van itself is still "Gran's van" in lines.
+
 ## Design standard (applies to everything on Sunny Stories)
 
 Work as a world-class product designer, award-winning digital creative director, UX/UI specialist and front-end engineer. The aim is a remarkable experience that impresses from the first interaction, not just a product that works.
