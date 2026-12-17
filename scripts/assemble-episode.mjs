@@ -36,7 +36,7 @@ const dur = (f) => new Promise((ok) => { const p = spawn(FFMPEG, ['-i', f], { st
 const get = async (url, f) => { writeFileSync(f, Buffer.from(await (await fetch(url)).arrayBuffer())); return f; };
 async function upload(file, name) {
   const { token } = await api({ action: 'uploadToken', name });
-  return (await put(`episodes/${N}/${name}`, readFileSync(file), { access: 'public', token, contentType: name.endsWith('.mp4') ? 'video/mp4' : 'application/octet-stream', allowOverwrite: true })).url;
+  return (await put(`episodes/${N}/${name}`, readFileSync(file), { access: 'public', token, contentType: name.endsWith('.mp4') ? 'video/mp4' : 'application/octet-stream' })).url;
 }
 
 const t0 = Date.now();
