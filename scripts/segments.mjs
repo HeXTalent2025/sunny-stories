@@ -130,10 +130,20 @@ function notebookFrame(t) {
 
 // the stamp as an overlay on the live stamp scene (Jeff, 17 Dec): a passport card slides up in the lower right, the stamp
 // drops onto it at LAND seconds, the place and "Stamp N of 52" write in, then it slides away. Transparent .mov (png).
+// CORNER (br, bl, tr, tl) and OV_SCALE are chosen by the assembler so the card stays clear of the cast
 const LAND = Number(process.env.LAND || 1.5), OV_DUR = Number(process.env.OV_DUR || 7);
+const CORNER = process.env.CORNER || 'br', OV_SCALE = Number(process.env.OV_SCALE || 1);
 function overlayFrame(t) {
-  const inK = ease(0, 0.55, t), outK = ease(OV_DUR - 0.6, OV_DUR, t);
-  const cw = 640, ch = 470, x = W - cw - 70, y = H - 60 - ch + (1 - inK) * (ch + 120) + outK * (ch + 120), tilt = -3 + 1.5 * inK;
+  const s = OV_SCALE, right = CORNER[1] === 'r', bottom = CORNER[0] === 'b';
+  const ax = right ? W - 70 : 70, ay = bottom ? H - 60 : 60; // the corner the card is pinned to
+  const inner = overlayCard(t);
+  return `<g transform="translate(${ax} ${ay}) scale(${s}) translate(${right ? -(W - 70) : -(W - 70 - 640)} ${bottom ? -(H - 60) : -(H - 60 - 470) + (bottom ? 0 : slideTop(t))})">${inner}</g>`;
+}
+// a card in the top corners slides down from above instead of up from below
+function slideTop(t) { const inK = ease(0, 0.55, t), outK = ease(OV_DUR - 0.6, OV_DUR, t); return -((1 - inK) + outK) * (470 + 120) * 2; }
+function overlayCard(t) {
+  const inK = ease(0, 0.55, t), outK = ease(OV_DUR - 0.6, OV_DUR, t), slide = CORNER[0] === 'b' ? 1 : 0;
+  const cw = 640, ch = 470, x = W - cw - 70, y = H - 60 - ch + slide * ((1 - inK) * (ch + 120) + outK * (ch + 120)), tilt = (CORNER[1] === 'r' ? -3 : 3) + (CORNER[1] === 'r' ? 1.5 : -1.5) * inK;
   const drop = ease(LAND - 0.55, LAND, t), hit = t >= LAND;
   const squash = hit ? 1 - 0.07 * Math.exp(-(t - LAND) * 14) * Math.cos((t - LAND) * 40) : 1;
   const sc = (hit ? 1 : 1.8 - 0.8 * drop) * 2.3, rot = -16 + 11 * drop, op = Math.min(1, drop * 1.8);

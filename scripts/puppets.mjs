@@ -106,10 +106,12 @@ export function gran({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
     </g>
     <g transform="translate(0 ${bob + crouch * 147})">
       <g filter="url(#lift)">
-        <rect x="-150" y="-610" width="62" height="150" rx="28" fill="${C.shirtD}"/>
-        <rect x="-146" y="-470" width="46" height="96" rx="22" fill="${C.skinD}"/>
-        <rect x="-172" y="-418" width="88" height="112" rx="6" fill="${C.book}" stroke="${C.bookD}" stroke-width="4" transform="rotate(-8 -128 -362)"/>
-        <circle cx="-122" cy="-372" r="27" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/>
+        <g transform="rotate(${10 + Math.sin(t * 2 * Math.PI / 3.7) * 2} -112 -600)">
+        <rect x="-162" y="-614" width="72" height="168" rx="30" fill="${C.shirt}" stroke="${C.shirtD}" stroke-width="4"/>
+        <rect x="-154" y="-470" width="54" height="100" rx="24" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/>
+        <rect x="-162" y="-614" width="72" height="250" rx="30" fill="#1a1208" opacity="0.1"/>
+        <rect x="-180" y="-418" width="88" height="112" rx="6" fill="${C.book}" stroke="${C.bookD}" stroke-width="4" transform="rotate(-8 -136 -362)"/>
+        <circle cx="-128" cy="-372" r="28" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/></g>
       </g>
       <g filter="url(#lift)">
         <path d="M-22 -660 L22 -660 L26 -620 L-26 -620 Z" fill="${C.skinD}"/>
@@ -182,13 +184,15 @@ export function ruby({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
     </g>
     <g transform="translate(0 ${bob + crouch * 126})">
       <g filter="url(#lift)">
-        <rect x="-126" y="-540" width="50" height="62" rx="22" fill="${K.tealD}"/>
-        <rect x="-122" y="-500" width="36" height="140" rx="18" fill="${K.rubySkinD}"/>
+        <g transform="rotate(${11 + Math.sin(t * 2 * Math.PI / 3.3 + 1) * 2 - write * 8} -98 -548)">
+        <rect x="-140" y="-560" width="64" height="78" rx="26" fill="${K.teal}" stroke="${K.tealD}" stroke-width="4"/>
+        <rect x="-130" y="-494" width="44" height="146" rx="20" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/>
+        <rect x="-140" y="-560" width="64" height="212" rx="26" fill="#1a1208" opacity="0.1"/>
         <g transform="rotate(${-8 - write * 40} -104 -350)">
           <rect x="-150" y="-${400 + write * 40}" width="84" height="104" rx="6" fill="#f2e8cf" stroke="#c8b58b" stroke-width="4"/>
           <path d="M-140 -${370 + write * 40} L-80 -${370 + write * 40} M-140 -${350 + write * 40} L-90 -${350 + write * 40}" stroke="#c8b58b" stroke-width="3"/>
         </g>
-        <circle cx="-104" cy="-352" r="22" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/>
+        <circle cx="-108" cy="-350" r="24" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/></g>
       </g>
       <g filter="url(#lift)">
         <path d="M-18 -660 L18 -660 L20 -560 L-20 -560 Z" fill="${K.rubySkinD}"/>
@@ -238,9 +242,11 @@ export function sam({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm 
     </g>
     <g transform="translate(0 ${bob + crouch * 105})">
       <g filter="url(#lift)">
-        <rect x="-118" y="-470" width="48" height="58" rx="20" fill="${K.yellowD}"/>
-        <rect x="-112" y="-430" width="34" height="120" rx="17" fill="${K.samSkinD}"/>
-        <circle cx="-95" cy="-305" r="21" fill="${K.samSkin}" stroke="${K.samSkinD}" stroke-width="4"/>
+        <g transform="rotate(${11 + Math.sin(t * 2 * Math.PI / 3.1 + 2) * 2} -90 -482)">
+        <rect x="-130" y="-492" width="60" height="74" rx="24" fill="${K.yellow}" stroke="${K.yellowD}" stroke-width="4"/>
+        <rect x="-121" y="-428" width="40" height="122" rx="19" fill="${K.samSkin}" stroke="${K.samSkinD}" stroke-width="4"/>
+        <rect x="-130" y="-492" width="60" height="186" rx="24" fill="#1a1208" opacity="0.1"/>
+        <circle cx="-101" cy="-304" r="23" fill="${K.samSkin}" stroke="${K.samSkinD}" stroke-width="4"/></g>
       </g>
       <g filter="url(#lift)">
         <path d="M-17 -570 L17 -570 L18 -488 L-18 -488 Z" fill="${K.samSkinD}"/>

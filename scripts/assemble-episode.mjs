@@ -18,7 +18,7 @@ import { put } from '@vercel/blob/client';
 const here = dirname(fileURLToPath(import.meta.url));
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, FFMPEG = 'ffmpeg' } = process.env;
 const N = Number(process.env.N || 1), FORCE = (process.env.FORCE || '').split(',').filter(Boolean);
-const RENDERER = 'puppets-2026-12-17c'; // bump when the renderer changes, so saved scenes are made again
+const RENDERER = 'puppets-2026-12-17d'; // bump when the renderer changes, so saved scenes are made again
 const W = 1920, H = 1080, FPS = 25, PAPER = '0xf5fbfd', DIP = 0.3;
 const api = async (body) => {
   const r = await fetch(`${SITE}/api/episode${body ? '' : `?n=${N}`}`, { method: body ? 'POST' : 'GET', headers: { 'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify({ n: N, ...body }) : undefined });
@@ -118,7 +118,25 @@ async function stampOver(sc, file, out) {
     land = wt?.length === words.length && j != null ? wt[j][1] : tm[pick.i].start + 1.2;
   }
   const start = Math.max(0, land - 1.5), len = Math.min(7.5, D - start);
-  await sh(process.execPath, [join(here, 'segments.mjs'), 'stamp-overlay', '/tmp/stamp-ov.mov'], { ...segEnv, LAND: String(land - start), OV_DUR: String(len) });
+  // keep the card clear of the cast (Jeff, 17 Dec): try each corner, full size then smaller, against where the cast
+  // stand on screen through the card's time; least covered wins, ties go to the usual lower right
+  let place = { corner: 'br', scale: 1 };
+  try {
+    const { planScene } = await import('./scene-core.mjs');
+    await ff(['-i', file, '-vn', '-ac', '1', '-ar', '16000', '/tmp/stamp-voice.wav']);
+    const { castBoxes } = planScene({ ep, sceneId: sc.id, ffmpeg: FFMPEG, voiceFile: '/tmp/stamp-voice.wav' });
+    const samples = Array.from({ length: 16 }, (_, i) => castBoxes(start + 0.3 + (len - 0.9) * i / 15));
+    const cardBox = (corner, s) => { const w = 640 * s, h = 470 * s, x0 = corner[1] === 'r' ? W - 70 - w : 70, y0 = corner[0] === 'b' ? H - 60 - h : 60; return { x0, y0, x1: x0 + w, y1: y0 + h }; };
+    const cover = (b, q) => Math.max(0, Math.min(b.x1, q.x1) - Math.max(b.x0, q.x0)) * Math.max(0, Math.min(b.y1, q.y1) - Math.max(b.y0, q.y0)) / Math.max(1, (q.x1 - q.x0) * (q.y1 - q.y0));
+    const opts = [];
+    for (const scale of [1, 0.78, 0.62]) for (const corner of ['br', 'bl', 'tr', 'tl']) {
+      const b = cardBox(corner, scale), cost = samples.reduce((a, boxes) => a + boxes.reduce((x, q) => x + cover(b, q), 0), 0) / samples.length;
+      opts.push({ corner, scale, cost: cost + (1 - scale) * 0.25 + (corner[0] === 't' ? 0.04 : 0) + (corner === 'br' ? 0 : 0.01) });
+    }
+    opts.sort((a, b) => a.cost - b.cost); place = opts[0];
+    console.log('stamp card', place.corner, place.scale, opts.slice(0, 4).map((o) => `${o.corner}@${o.scale}:${o.cost.toFixed(2)}`).join(' '));
+  } catch (e) { console.log('stamp placement fell back to lower right:', e.message); }
+  await sh(process.execPath, [join(here, 'segments.mjs'), 'stamp-overlay', '/tmp/stamp-ov.mov'], { ...segEnv, LAND: String(land - start), OV_DUR: String(len), CORNER: place.corner, OV_SCALE: String(place.scale) });
   await ff(['-i', file, '-i', '/tmp/stamp-ov.mov', '-filter_complex',
     `[1:v]setpts=PTS-STARTPTS+${start.toFixed(3)}/TB[ov];[0:v][ov]overlay=0:0:eof_action=pass,format=yuv420p[v];` +
     `aevalsrc='0.55*sin(2*PI*70*t)*exp(-14*t)+0.3*sin(2*PI*140*t)*exp(-22*t)':d=0.6:s=48000,aformat=channel_layouts=stereo,adelay=${Math.round(land * 1000)}|${Math.round(land * 1000)}[thud];[0:a]aresample=48000,aformat=channel_layouts=stereo[sa];[sa][thud]amix=inputs=2:duration=first:normalize=0[a]`,

@@ -373,5 +373,13 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   for (const p of people) for (const w of WALKS[p.who]) for (let tt = w.at + 0.15; tt < w.at + w.dur; tt += 1 / 3.4) steps.push({ t: +tt.toFixed(3), who: p.who });
   const sounds = { env: stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none'), steps: steps.sort((a, b) => a.t - b.t) };
 
-  return { scene, stage, times, shots, camAt, shotAt, frame, compose, DUR, people, env, sounds };
+  // where each of the cast is on screen at time t (for placing overlays clear of them); none during a prop close-up
+  function castBoxes(t) {
+    if (shotAt(t).kind.startsWith('prop:')) return [];
+    const c = camAt(t);
+    return people.map((p) => { const q = posAt(p, t), h = q.scale * 1060, hw = h * 0.27;
+      const sx = (v) => (v - c.cx) * c.z + W / 2, sy = (v) => (v - c.cy) * c.z + H / 2;
+      return { who: p.who, x0: sx(q.x - hw), x1: sx(q.x + hw), y0: sy(q.y - h), y1: sy(q.y) }; });
+  }
+  return { scene, stage, times, shots, camAt, shotAt, frame, compose, castBoxes, DUR, people, env, sounds };
 }
