@@ -26,7 +26,7 @@ const E = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const ease = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 const pop = (a, t) => { const k = Math.max(0, Math.min(1, (t - a) / 0.45)); return k === 0 ? 0 : 1 + Math.sin(k * Math.PI * 1.5) * 0.18 * (1 - k) - (1 - k) * (1 - k) * 0.9; };
 const write = (txt, a, b, t) => txt.slice(0, Math.round(txt.length * ease(a, b, t)));
-const C = { deep: '#306ca4', ocean: '#38a2c2', terra: '#d86e59', ink: '#2b3a55', cover: '#2f8f8a', coverD: '#226e6a', paper: '#fffdf6', line: '#9cc3d8' };
+const C = { deep: '#306ca4', ocean: '#38a2c2', terra: '#d86e59', ink: '#2b3a55', cover: '#5a9a45', coverD: '#3f7431', paper: '#fffdf6', line: '#9cc3d8' };
 
 // the spread: two pages either side of the spine
 const SP = 960, PW = 700, TOP = 130, BOT = 950;

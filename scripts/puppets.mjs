@@ -66,6 +66,33 @@ function granHead({ mouth = 0, blink = 0, look = 0, lookY = 0, face = '' }) {
   </g>`;
 }
 
+// Held things (Jeff, 17 Dec: "it doesn't look like they're holding books"): the thing hangs from a pinch grip, its top
+// edge caught between the thumb (behind) and fingers wrapped over the front, so it reads as held, not stuck on.
+function grip(cx, cy, r, skin, skinD, item) {
+  const thumb = `<rect x="${cx - r * 0.35}" y="${cy - r * 0.2}" width="${r * 0.7}" height="${r * 1.5}" rx="${r * 0.35}" fill="${skin}" stroke="${skinD}" stroke-width="4"/>`;
+  const fingers = [-0.62, -0.05, 0.52].map((dx, i) => `<rect x="${cx + dx * r - r * 0.26}" y="${cy + r * 0.25}" width="${r * 0.52}" height="${r * (i === 1 ? 1.25 : 1.05)}" rx="${r * 0.26}" fill="${skin}" stroke="${skinD}" stroke-width="4"/>`).join('');
+  return `${thumb}${item}<circle cx="${cx}" cy="${cy}" r="${r}" fill="${skin}" stroke="${skinD}" stroke-width="4"/>${fingers}`;
+}
+// Gran's folded paper map: three panels with soft fold shading, a river, bush, and a dotted route to a red dot
+function foldedMap(x, y, w, h) {
+  const p = w / 3;
+  return `<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="#f4ead2" stroke="#c8b58b" stroke-width="4"/>
+    <rect x="${x + p}" y="${y + 2}" width="${p}" height="${h - 4}" fill="#e6d8b6"/>
+    <path d="M${x + p} ${y} L${x + p} ${y + h} M${x + 2 * p} ${y} L${x + 2 * p} ${y + h}" stroke="#c8b58b" stroke-width="3"/>
+    <path d="M${x + 6} ${y + h * 0.7} Q${x + w * 0.3} ${y + h * 0.55} ${x + w * 0.5} ${y + h * 0.72} T${x + w - 6} ${y + h * 0.6}" stroke="#7fb6d3" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <ellipse cx="${x + w * 0.72}" cy="${y + h * 0.3}" rx="${w * 0.16}" ry="${h * 0.12}" fill="#a8c98a"/>
+    <path d="M${x + w * 0.18} ${y + h * 0.88} Q${x + w * 0.35} ${y + h * 0.4} ${x + w * 0.62} ${y + h * 0.3}" stroke="#d86e59" stroke-width="4" fill="none" stroke-dasharray="7 7" stroke-linecap="round"/>
+    <circle cx="${x + w * 0.62}" cy="${y + h * 0.3}" r="7" fill="#d86e59"/></g>`;
+}
+// Ruby's green notebook: a cover, a darker spine, the page edges, and an elastic band
+function notebook(x, y, w, h) {
+  return `<g><rect x="${x + 4}" y="${y + 4}" width="${w}" height="${h}" rx="7" fill="#f7f0dc" stroke="#cfc3a6" stroke-width="3"/>
+    <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="7" fill="#5a9a45" stroke="#3f7431" stroke-width="4"/>
+    <rect x="${x}" y="${y}" width="${w * 0.17}" height="${h}" rx="6" fill="#3f7431"/>
+    <rect x="${x + w * 0.74}" y="${y - 2}" width="${w * 0.08}" height="${h + 4}" fill="#2a4f22"/>
+    <rect x="${x + w * 0.3}" y="${y + h * 0.18}" width="${w * 0.34}" height="${h * 0.14}" rx="4" fill="#f7f0dc" opacity="0.9"/></g>`;
+}
+
 // A paper hand at (cx, 0), radius r: three fingers and a thumb (open), or the index finger out and the rest curled (point)
 function hand(cx, r, skin, skinD, point) {
   const fw = r * 1.05, fh = r * 0.5, fx = cx + r * 0.55;
@@ -110,8 +137,7 @@ export function gran({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
         <rect x="-162" y="-614" width="72" height="168" rx="30" fill="${C.shirt}" stroke="${C.shirtD}" stroke-width="4"/>
         <rect x="-154" y="-470" width="54" height="100" rx="24" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/>
         <rect x="-162" y="-614" width="72" height="250" rx="30" fill="#1a1208" opacity="0.1"/>
-        <rect x="-180" y="-418" width="88" height="112" rx="6" fill="${C.book}" stroke="${C.bookD}" stroke-width="4" transform="rotate(-8 -136 -362)"/>
-        <circle cx="-128" cy="-372" r="28" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/></g>
+        <g transform="rotate(-5 -128 -372)">${grip(-128, -372, 26, C.skin, C.skinD, foldedMap(-172, -382, 88, 124))}</g></g>
       </g>
       <g filter="url(#lift)">
         <path d="M-22 -660 L22 -660 L26 -620 L-26 -620 Z" fill="${C.skinD}"/>
@@ -184,15 +210,11 @@ export function ruby({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
     </g>
     <g transform="translate(0 ${bob + crouch * 126})">
       <g filter="url(#lift)">
-        <g transform="rotate(${11 + Math.sin(t * 2 * Math.PI / 3.3 + 1) * 2 - write * 8} -98 -548)">
+        <g transform="rotate(${18 + Math.sin(t * 2 * Math.PI / 3.3 + 1) * 2 - write * 10} -98 -548)">
         <rect x="-140" y="-560" width="64" height="78" rx="26" fill="${K.teal}" stroke="${K.tealD}" stroke-width="4"/>
         <rect x="-130" y="-494" width="44" height="146" rx="20" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/>
         <rect x="-140" y="-560" width="64" height="212" rx="26" fill="#1a1208" opacity="0.1"/>
-        <g transform="rotate(${-8 - write * 40} -104 -350)">
-          <rect x="-150" y="-${400 + write * 40}" width="84" height="104" rx="6" fill="#f2e8cf" stroke="#c8b58b" stroke-width="4"/>
-          <path d="M-140 -${370 + write * 40} L-80 -${370 + write * 40} M-140 -${350 + write * 40} L-90 -${350 + write * 40}" stroke="#c8b58b" stroke-width="3"/>
-        </g>
-        <circle cx="-108" cy="-350" r="24" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/></g>
+        <g transform="rotate(${-4 - write * 40} -108 -350) translate(0 ${-write * 40})">${grip(-108, -350, 23, K.rubySkin, K.rubySkinD, notebook(-150, -358, 84, 120))}</g></g>
       </g>
       <g filter="url(#lift)">
         <path d="M-18 -660 L18 -660 L20 -560 L-20 -560 Z" fill="${K.rubySkinD}"/>
