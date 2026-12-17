@@ -50,6 +50,7 @@ const PREVIEW = process.env.PREVIEW || '';
 const stampAt = (() => { const t = scenes.findIndex((s) => /stamp/i.test(s.title)); if (t >= 0) return t;
   const l = scenes.map((s, i) => (s.lines.some((x) => /stamp/i.test(x.text)) ? i : -1)).filter((i) => i >= 0); return l.length ? l.at(-1) : scenes.length - 1; })();
 const needed = PREVIEW === 'opening' ? [scenes[0]] : PREVIEW === 'stamp' ? [scenes[stampAt]] : PREVIEW === 'ending' ? [scenes.at(-1)] : scenes;
+if (notApproved.length && PREVIEW !== 'sounds' && process.env.ALLOW_UNAPPROVED && !PREVIEW) console.log('rendering unapproved scenes:', notApproved.join(', '));
 
 // 1. scenes
 const files = {};
@@ -64,6 +65,34 @@ for (const s of needed) {
   await api({ action: 'saveSceneVideo', sceneId: s.id, url, hash, seconds: await dur(f) });
   await api({ action: 'renderLog', what: `scene ${s.id}`, seconds: Math.round((Date.now() - st) / 1000), vcpus: os.cpus().length }).catch(() => {});
   files[s.id] = f;
+}
+
+// PREVIEW=sounds (Jeff, 17 Dec): every scene rendered with the new action sounds and stings (saved, so the full cut reuses
+// them), then a short reel of just the moments where a sound plays, a few seconds around each, scene by scene
+if (PREVIEW === 'sounds') {
+  const { planScene } = await import('./scene-core.mjs');
+  const clips = [];
+  for (const s of scenes) {
+    const f = files[s.id]; if (!f) continue;
+    await ff(['-i', f, '-vn', '-ac', '1', '-ar', '16000', `/tmp/v-${s.id}.wav`]);
+    const { sounds } = planScene({ ep, sceneId: s.id, ffmpeg: FFMPEG, voiceFile: `/tmp/v-${s.id}.wav` });
+    const D = await dur(f), wins = [];
+    for (const c of sounds.fx || []) { const a = Math.max(0, c.t - 2), b = Math.min(D, c.t + 3 + (c.dur && c.sound === 'engine' ? 2 : 0));
+      if (wins.length && a <= wins.at(-1)[1] + 0.5) wins.at(-1)[1] = Math.max(wins.at(-1)[1], b); else wins.push([a, b]); }
+    let budget = 14;
+    for (const [a, b] of wins) { if (budget <= 1) break; const len = Math.min(b - a, budget); budget -= len;
+      const out = `/tmp/clip-${clips.length}.mp4`;
+      await ff(['-ss', a.toFixed(2), '-t', len.toFixed(2), '-i', f, '-vf', `fps=${FPS},scale=${W}:${H},format=yuv420p,fade=t=in:d=0.2,fade=t=out:st=${(len - 0.25).toFixed(2)}:d=0.25`,
+        '-af', `aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.15,afade=t=out:st=${(len - 0.25).toFixed(2)}:d=0.25`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', out]);
+      clips.push({ out, scene: s.title, at: a, sounds: (sounds.fx || []).filter((c) => c.t >= a && c.t <= a + len).map((c) => c.sound) });
+    }
+  }
+  writeFileSync('/tmp/clips.txt', clips.map((c) => `file '${c.out}'`).join('\n'));
+  await ff(['-f', 'concat', '-safe', '0', '-i', '/tmp/clips.txt', '-c', 'copy', '/tmp/sounds.mp4']);
+  console.log(clips.map((c) => `${c.scene} @${c.at.toFixed(1)}: ${c.sounds.join(', ')}`).join('\n'));
+  const url = await upload('/tmp/sounds.mp4', `preview-sounds-${Date.now().toString(36)}.mp4`);
+  await api({ action: 'savePreview', name: 'sounds', url, note: `The new sounds in context: ${clips.length} moments from across the episode, a few seconds around each sound.` });
+  console.log('preview', url); process.exit(0);
 }
 
 // 2. segments and cards
