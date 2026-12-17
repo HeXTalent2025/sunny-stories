@@ -128,6 +128,38 @@ function notebookFrame(t) {
     </g>`;
 }
 
+// the stamp as an overlay on the live stamp scene (Jeff, 17 Dec): a passport card slides up in the lower right, the stamp
+// drops onto it at LAND seconds, the place and "Stamp N of 52" write in, then it slides away. Transparent .mov (png).
+const LAND = Number(process.env.LAND || 1.5), OV_DUR = Number(process.env.OV_DUR || 7);
+function overlayFrame(t) {
+  const inK = ease(0, 0.55, t), outK = ease(OV_DUR - 0.6, OV_DUR, t);
+  const cw = 640, ch = 470, x = W - cw - 70, y = H - 60 - ch + (1 - inK) * (ch + 120) + outK * (ch + 120), tilt = -3 + 1.5 * inK;
+  const drop = ease(LAND - 0.55, LAND, t), hit = t >= LAND;
+  const squash = hit ? 1 - 0.07 * Math.exp(-(t - LAND) * 14) * Math.cos((t - LAND) * 40) : 1;
+  const sc = (hit ? 1 : 1.8 - 0.8 * drop) * 2.3, rot = -16 + 11 * drop, op = Math.min(1, drop * 1.8);
+  const words = ease(LAND + 0.4, LAND + 0.9, t), count = ease(LAND + 0.8, LAND + 1.3, t);
+  const scx = x + cw / 2, scy = y + 215;
+  const rules = Array.from({ length: 6 }, (_, i) => `<path d="M${x + 40} ${y + 95 + i * 62} H${x + cw - 40}" stroke="#d9cdb2" stroke-width="2" opacity="0.5"/>`).join('');
+  return `<g transform="rotate(${tilt} ${x + cw / 2} ${y + ch / 2})">
+    <rect x="${x + 10}" y="${y + 16}" width="${cw}" height="${ch}" rx="24" fill="#2a1d10" opacity="0.22"/>
+    <rect x="${x}" y="${y}" width="${cw}" height="${ch}" rx="24" fill="#fbf6ea" stroke="#d4c6a6" stroke-width="3"/>${rules}
+    <text x="${x + cw / 2}" y="${y + 60}" text-anchor="middle" font-family="Fraunces" font-size="26" fill="${C.deep}" opacity="0.8" letter-spacing="2">Sunny Stories passport</text>
+    <circle cx="${scx}" cy="${scy}" r="${56 * 2.3 + 10}" fill="none" stroke="#cdbf9f" stroke-width="3" stroke-dasharray="8 10" opacity="${1 - ease(LAND - 0.05, LAND + 0.1, t)}"/>
+    <g transform="translate(${scx} ${scy}) rotate(${rot}) scale(${sc * squash} ${sc / squash}) translate(-60 -60)" opacity="${op}">${stamp()}</g>
+    <text x="${x + cw / 2}" y="${y + ch - 70}" text-anchor="middle" font-family="Fraunces" font-size="46" fill="${C.ink}" opacity="${words}">${E(PLACE)}</text>
+    <text x="${x + cw / 2}" y="${y + ch - 26}" text-anchor="middle" font-family="Fraunces" font-size="28" fill="${C.ocean}" opacity="${count}">Stamp ${N} of 52</text></g>`;
+}
+if (kind === 'stamp-overlay') {
+  const ffo = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-c:v', 'png', '-pix_fmt', 'rgba', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+  const wo = (b) => new Promise((r) => (ffo.stdin.write(b) ? r() : ffo.stdin.once('drain', r)));
+  for (let f = 0; f < OV_DUR * FPS; f++) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${TEX}</defs>${overlayFrame(f / FPS)}</svg>`;
+    await wo(new Resvg(svg, { background: 'rgba(0,0,0,0)', font: { fontFiles: [fontFile, hand].filter(Boolean), loadSystemFonts: false, defaultFontFamily: 'Fraunces' } }).render().asPng());
+  }
+  ffo.stdin.end(); await new Promise((r) => ffo.on('close', r));
+  console.log('done', out); process.exit(0);
+}
+
 const DUR = kind === 'stamp' ? 5.5 : kind === 'notebook' ? Math.max(6.5, WRITE_FROM + WRITE_FOR + 2.4) : 8;
 // sound: a soft thunk for the stamp; a pencil-on-paper hiss while the line draws, and a pop for the "?"
 const audio = kind === 'notebook'

@@ -69,7 +69,7 @@ for (const s of needed) {
 // 2. segments and cards
 const segEnv = { N: String(N), PLACE: ep.brief?.place || '', STATE: ep.brief?.state || 'QLD', THEME: seg.theme || 'coast', LON: String(seg.lon ?? 153.12), LAT: String(seg.lat ?? -26.68),
   HINT: seg.hint || 'Somewhere new', NEXT_DLAT: String(seg.nextDLat ?? 0), NEXT_DLON: String(seg.nextDLon ?? 0), NOTE: ep.script.notebook || '' };
-if (!PREVIEW || PREVIEW !== 'opening') await Promise.all(['stamp', 'map'].map((k) => sh(process.execPath, [join(here, 'segments.mjs'), k, `/tmp/seg-${k}.mp4`], segEnv))); // side by side: each is one core
+if (!PREVIEW) await Promise.all(['map'].map((k) => sh(process.execPath, [join(here, 'segments.mjs'), k, `/tmp/seg-${k}.mp4`], segEnv))); // side by side: each is one core
 // the theme tune (chosen on /episode, Redis season_theme): its opening under the title card, its ending under the end card
 const theme = ep.theme?.chosen ? await get(ep.theme.chosen, '/tmp/theme.mp3') : null;
 const themeLen = theme ? await dur(theme) : 0;
@@ -80,7 +80,7 @@ const card = async (url, seconds, out, music) => { await get(url, `${out}.png`);
     '-vf', `scale=${W}:${H},format=yuv420p`, ...af, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', out]); return out; };
 const outro = theme ? Math.min(8, themeLen) : 6;
 const title = theme ? null : await card(ep.cards.title, 4, '/tmp/card-title.mp4');
-const end = PREVIEW === 'opening' ? null : await card(ep.cards.end, outro, '/tmp/card-end.mp4', theme && { from: Math.max(0, themeLen - outro), tail: 0.4 });
+const end = PREVIEW && PREVIEW !== 'ending' ? null : await card(ep.cards.end, outro, '/tmp/card-end.mp4', theme && { from: Math.max(0, themeLen - outro), tail: 0.4 });
 
 // the opening (Jeff, 17 Dec): the whole theme tune over Ruby's notebook (scripts/opening.mjs), then a dissolve into
 // scene 1: its first frame held while the waves come up under the theme's last chord, and the narrator starts after it
@@ -106,12 +106,39 @@ if (theme && needed.includes(scenes[0])) {
   }
 }
 
-// order (Jeff, 17 Dec): opening → scenes, the stamp animation straight after the stamp scene → map to next week → end card
+// the stamp (Jeff, 17 Dec): no longer its own segment that stops the story; a passport card slides up over the live
+// stamp scene and the stamp thuds onto it on the word where Gran presses it down
+async function stampOver(sc, file, out) {
+  const tm = ep.audio?.scenes?.[sc.id]?.timings || [], D = await dur(file);
+  const cand = sc.lines.map((l, i) => ({ l, i })).filter(({ l }) => /stamp/i.test(l.text));
+  const pick = cand.find(({ l }) => /press|down|stamps? it/i.test(l.text)) || cand.at(-1);
+  let land = D * 0.55;
+  if (pick && tm[pick.i]) {
+    const words = pick.l.text.split(/\s+/), wt = tm[pick.i].words, j = words.map((w, k) => (/down|stamp/i.test(w) ? k : -1)).filter((k) => k >= 0).at(-1);
+    land = wt?.length === words.length && j != null ? wt[j][1] : tm[pick.i].start + 1.2;
+  }
+  const start = Math.max(0, land - 1.5), len = Math.min(7.5, D - start);
+  await sh(process.execPath, [join(here, 'segments.mjs'), 'stamp-overlay', '/tmp/stamp-ov.mov'], { ...segEnv, LAND: String(land - start), OV_DUR: String(len) });
+  await ff(['-i', file, '-i', '/tmp/stamp-ov.mov', '-filter_complex',
+    `[1:v]setpts=PTS-STARTPTS+${start.toFixed(3)}/TB[ov];[0:v][ov]overlay=0:0:eof_action=pass,format=yuv420p[v];` +
+    `aevalsrc='0.55*sin(2*PI*70*t)*exp(-14*t)+0.3*sin(2*PI*140*t)*exp(-22*t)':d=0.6:s=48000,aformat=channel_layouts=stereo,adelay=${Math.round(land * 1000)}|${Math.round(land * 1000)}[thud];[0:a]aresample=48000,aformat=channel_layouts=stereo[sa];[sa][thud]amix=inputs=2:duration=first:normalize=0[a]`,
+    '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', out]);
+  return out;
+}
+if (needed.includes(scenes[stampAt])) {
+  files[scenes[stampAt].id] = await stampOver(scenes[stampAt], files[scenes[stampAt].id], '/tmp/stamp-scene.mp4');
+  if (PREVIEW === 'stamp') {
+    const url = await upload('/tmp/stamp-scene.mp4', `preview-stamp-${Date.now().toString(36)}.mp4`);
+    await api({ action: 'savePreview', name: 'stamp', url, note: 'The stamp lands on a passport card over the scene, on the words "Gran presses the stamp down", and the scene carries on.' });
+    console.log('preview', url); process.exit(0);
+  }
+}
+
+// order (Jeff, 17 Dec): opening → scenes (the stamp lands over the stamp scene) → map to next week → end card
 const parts = intro ? [intro] : [{ f: title, title: null }];
 scenes.forEach((s, i) => {
   if (intro && i === 0) return;
   parts.push({ f: files[s.id], title: s.title, scene: s });
-  if (i === stampAt) parts.push({ f: '/tmp/seg-stamp.mp4', title: null });
 });
 parts.push({ f: '/tmp/seg-map.mp4', title: 'Where to next?' }, { f: end, title: null });
 
