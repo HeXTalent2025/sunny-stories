@@ -383,7 +383,8 @@ def printable(slug, back=None):
     s = next(x for x in S if x['slug'] == slug); L = PLACES[slug]; back = back or f'/next/place/{slug}'
     y, o = L['young'], L['older']
     lines = '<span></span>' * 4
-    src = ', '.join(f'{E(t)} ({E(u)})' for t, u in L['sources'])
+    hosts = list(dict.fromkeys(u.split('/')[2] for t, u in L['sources']))
+    src = ', '.join(E(t) for t, u in L['sources']) + ' (' + ', '.join(E(h) for h in hosts) + ')'
     return f'''<!doctype html>
 <html lang="en-AU">
 <head>
