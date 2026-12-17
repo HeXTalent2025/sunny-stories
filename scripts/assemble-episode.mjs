@@ -50,12 +50,11 @@ const PREVIEW = process.env.PREVIEW || '';
 const stampAt = (() => { const t = scenes.findIndex((s) => /stamp/i.test(s.title)); if (t >= 0) return t;
   const l = scenes.map((s, i) => (s.lines.some((x) => /stamp/i.test(x.text)) ? i : -1)).filter((i) => i >= 0); return l.length ? l.at(-1) : scenes.length - 1; })();
 const needed = PREVIEW === 'opening' ? [scenes[0]] : PREVIEW === 'stamp' ? [scenes[stampAt]] : PREVIEW === 'ending' ? [scenes.at(-1)] : scenes;
-if (notApproved.length && PREVIEW !== 'sounds' && process.env.ALLOW_UNAPPROVED && !PREVIEW) console.log('rendering unapproved scenes:', notApproved.join(', '));
 
 // 1. scenes
 const files = {};
 for (const s of needed) {
-  const hash = createHash('sha1').update(JSON.stringify([RENDERER, ep.stage?.[s.id], ep.images?.[s.id]?.bg, ep.images?.[s.id]?.marks, ep.audio?.scenes?.[s.id]?.url, ep.audio?.scenes?.[s.id]?.timings])).digest('hex').slice(0, 16);
+  const hash = createHash('sha1').update(JSON.stringify([RENDERER, (({ ok, note, at, ...st }) => st)(ep.stage?.[s.id] || {}), ep.images?.[s.id]?.bg, ep.images?.[s.id]?.marks, ep.audio?.scenes?.[s.id]?.url, ep.audio?.scenes?.[s.id]?.timings])).digest('hex').slice(0, 16);
   const saved = ep.sceneVideos?.[s.id], f = `/tmp/scene-${s.id}.mp4`;
   if (saved?.hash === hash && !FORCE.includes(s.id)) { console.log('reuse', s.id); files[s.id] = await get(saved.url, f); continue; }
   console.log('render', s.id);
