@@ -784,6 +784,14 @@ export default async function handler(req, res) {
       await redis.set('season_theme', all);
       return res.json({ made });
     }
+    if (action === 'themeAdd') { // a version made outside (e.g. a softened mix of an option), added to the choices
+      const { url, note } = req.body;
+      if (!/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url || '')) return res.status(400).json({ error: 'A Blob url' });
+      const all = (await redis.get('season_theme')) || { options: [] };
+      all.options = [{ url, prompt: String(note || '').slice(0, 500), at: Date.now() }, ...(all.options || [])].slice(0, 20);
+      await redis.set('season_theme', all);
+      return res.json({ ok: true });
+    }
     if (action === 'themeChoose') {
       const all = (await redis.get('season_theme')) || { options: [] };
       if (!all.options.some((o) => o.url === req.body.url)) return res.status(400).json({ error: 'Unknown option' });
