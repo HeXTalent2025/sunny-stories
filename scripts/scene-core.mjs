@@ -330,6 +330,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     return clampCam({ z: s.cam.z * (1 + 0.035 * k), cx: s.cam.cx, cy: s.cam.cy });
   }
 
+  // resvg panics on a perfectly flat or upright two-point line (a zero-size box) lying outside a zoomed view: nudge them
+  const flat = (svg) => svg.replace(/d="M(-?[\d.]+) (-?[\d.]+) L(-?[\d.]+) (-?[\d.]+)"/g, (m, a, b, c2, d) => (a === c2 || b === d) ? `d="M${a} ${b} L${(+c2 + 0.05)} ${(+d + 0.05)}"` : m);
   const shotAt = (t) => shots.findLast((q) => t >= q.from) || shots[0];
 
   // ---- one finished picture: the place (moving a little less than the cast), the cast, the setting's foreground
@@ -353,7 +355,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     let fg = '';
     if (FG && fgOp > 0.02) { const v = layerView(c, 1.22), vis = (l, tp, r, b) => r > v.cx - v.vw / 2 && l < v.cx + v.vw / 2 && b > v.cy - v.vh / 2 && tp < v.cy + v.vh / 2;
       const body = foreground(FG, t, W, H, vis); if (body) fg = `<g transform="${layerCam(c, 1.22)}" opacity="${fgOp.toFixed(2)}">${body}</g>`; }
-    return `<g transform="${layerCam(c, 0.9)}">${back}</g><g transform="${layerCam(c, 1)}">${frame(t, f, c)}</g>${fg}`;
+    return `<g transform="${layerCam(c, 0.9)}">${back}</g><g transform="${layerCam(c, 1)}">${flat(frame(t, f, c))}</g>${fg}`;
   }
   // footfalls for the sound: two steps per stride while anyone walks
   const steps = [];
