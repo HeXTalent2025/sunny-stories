@@ -35,9 +35,11 @@ function fern(x, y, len, ang, col, t, seed) { // a frond: a curved stem with lea
 const mound = (cx, y, rx, ry, fill, edge) => `<ellipse cx="${cx}" cy="${y}" rx="${rx}" ry="${ry}" fill="${fill}" stroke="${edge}" stroke-width="4"/>`;
 
 export const FOREGROUND = ['beach', 'river', 'bush', 'rainforest', 'desert', 'snow', 'rain', 'night', 'lookout'];
-export function foreground(env, t, W, H) {
+// seen(l, t, r, b): whether a box is in view. resvg panics on a group wholly outside a zoomed view, so off-view pieces are left out
+export function foreground(env, t, W, H, seen = () => true) {
   const B = H + 14, L = W * 0.04, R = W * 0.96, h = H * 0.27;
-  const both = (fn) => fn(L, -1) + fn(R, 1);
+  const near = (x) => seen(x - 340, B - h * 2.1, x + 340, B + 130);
+  const both = (fn) => (near(L) ? fn(L, -1) : '') + (near(R) ? fn(R, 1) : '');
   switch (env) {
     case 'beach': return both((x, d) => mound(x, B + 4, 240, 95, '#e2c78e', '#c7a866') + tuft(x + d * 30, B - 50, h, 12, ['#9bab5e', '#b8b56c', '#7f9550'], t, x, d * 0.15));
     case 'river': return both((x, d) => tuft(x, B, h * 1.3, 10, ['#6f8a45', '#8aa057', '#5d7a3b'], t, x)
@@ -49,9 +51,9 @@ export function foreground(env, t, W, H) {
     case 'snow': return both((x, d) => tuft(x + d * 40, B - 40, h * 0.7, 6, ['#5b6b4a', '#47573a'], t, x) + mound(x, B + 20, 230, 95, '#f7fafc', '#c9d8e6'));
     case 'rain': return both((x, d) => tuft(x, B, h * 1.1, 11, ['#4f6b3c', '#5e7a47', '#3f5a30'], t, x, d * 0.1));
     case 'night': return both((x, d) => tuft(x, B, h * 1.1, 12, ['#16241a', '#1d2e21', '#101a13'], t, x, d * 0.1));
-    case 'lookout': return `<rect x="${W * 0.94}" y="${B - h * 1.6}" width="46" height="${h * 1.6}" rx="6" fill="#8a5a32" stroke="#5f3c22" stroke-width="4"/>
-      <rect x="${W * 0.86}" y="${B - h * 1.45}" width="${W * 0.16}" height="26" rx="8" fill="#9a6a3c" stroke="#5f3c22" stroke-width="4"/>`
-      + tuft(L, B, h, 9, ['#7d9a4a', '#97ad5a', '#6a8540'], t, 3);
+    case 'lookout': return (near(R) ? `<rect x="${W * 0.94}" y="${B - h * 1.6}" width="46" height="${h * 1.6}" rx="6" fill="#8a5a32" stroke="#5f3c22" stroke-width="4"/>
+      <rect x="${W * 0.86}" y="${B - h * 1.45}" width="${W * 0.16}" height="26" rx="8" fill="#9a6a3c" stroke="#5f3c22" stroke-width="4"/>` : '')
+      + (near(L) ? tuft(L, B, h, 9, ['#7d9a4a', '#97ad5a', '#6a8540'], t, 3) : '');
     default: return '';
   }
 }

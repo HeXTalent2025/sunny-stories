@@ -331,9 +331,9 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // ---- one finished picture: the place (moving a little less than the cast), the cast, the setting's foreground
   // (moving a little more), or a close-up of a prop. bg = { sharp, soft } image hrefs; returns the inside of an <svg> ----
   const FG = stage.fg === false ? '' : (stage.env || ep.env || (mark?.horizonY != null ? 'beach' : ''));
-  const layerCam = (c, k) => { const z = 1 + (c.z - 1) * k, vw = W / z, vh = H / z;
-    const cx = Math.min(W - vw / 2, Math.max(vw / 2, W / 2 + (c.cx - W / 2) * k)), cy = Math.min(H - vh / 2, Math.max(vh / 2, H / 2 + (c.cy - H / 2) * k));
-    return `translate(${W / 2} ${H / 2}) scale(${z.toFixed(4)}) translate(${(-cx).toFixed(1)} ${(-cy).toFixed(1)})`; };
+  const layerView = (c, k) => { const z = 1 + (c.z - 1) * k, vw = W / z, vh = H / z;
+    return { z, vw, vh, cx: Math.min(W - vw / 2, Math.max(vw / 2, W / 2 + (c.cx - W / 2) * k)), cy: Math.min(H - vh / 2, Math.max(vh / 2, H / 2 + (c.cy - H / 2) * k)) }; };
+  const layerCam = (c, k) => { const v = layerView(c, k); return `translate(${W / 2} ${H / 2}) scale(${v.z.toFixed(4)}) translate(${(-v.cx).toFixed(1)} ${(-v.cy).toFixed(1)})`; };
   function compose(t, f, c, bg, { blend = false } = {}) {
     const sh = shotAt(t);
     if (sh.kind.startsWith('prop:')) {
@@ -346,7 +346,9 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const back = blend ? `<image href="${bg.soft}" width="${W}" height="${H}"/><image href="${bg.sharp}" width="${W}" height="${H}" opacity="${(1 - soft).toFixed(2)}"/>`
       : `<image href="${c.z >= 1.35 ? bg.soft : bg.sharp}" width="${W}" height="${H}"/>`;
     const fgOp = Math.max(0, Math.min(1, 1 - (c.z - 1.15) / 0.35)); // the foreground falls away on close shots
-    const fg = FG && fgOp > 0.02 ? `<g transform="${layerCam(c, 1.22)}" opacity="${fgOp.toFixed(2)}">${foreground(FG, t, W, H)}</g>` : '';
+    let fg = '';
+    if (FG && fgOp > 0.02) { const v = layerView(c, 1.22), vis = (l, tp, r, b) => r > v.cx - v.vw / 2 && l < v.cx + v.vw / 2 && b > v.cy - v.vh / 2 && tp < v.cy + v.vh / 2;
+      const body = foreground(FG, t, W, H, vis); if (body) fg = `<g transform="${layerCam(c, 1.22)}" opacity="${fgOp.toFixed(2)}">${body}</g>`; }
     return `<g transform="${layerCam(c, 0.9)}">${back}</g><g transform="${layerCam(c, 1)}">${frame(t, f, c)}</g>${fg}`;
   }
   // footfalls for the sound: two steps per stride while anyone walks
