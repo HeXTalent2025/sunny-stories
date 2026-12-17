@@ -23,7 +23,6 @@ function reel(name, start, len, title, sub, captions = true, endText = '') {
   execFileSync(FF, ['-y', '-loglevel', 'error', '-ss', String(start), '-t', String(len), '-i', '/tmp/episode.mp4', '-i', `/tmp/${name}-band.png`, ...(endText ? ['-i', `/tmp/${name}-end.png`] : []), '-filter_complex', fc, '-map', '[v]', '-map', '0:a',
     '-af', `afade=t=in:d=0.3,afade=t=out:st=${(len - 0.8).toFixed(2)}:d=0.8,loudnorm=I=-14:TP=-1.5:LRA=11`, '-r', '30', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', `${OUT}/${name}.mp4`]);
   execFileSync(FF, ['-y', '-loglevel', 'error', '-ss', String(Math.min(len - 1, 4)), '-i', `${OUT}/${name}.mp4`, '-frames:v', '1', '-q:v', '2', `${OUT}/${name}-cover.jpg`]);
-  const d = execFileSync(FF, ['-i', `${OUT}/${name}.mp4`], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).toString();
   console.log(name, start.toFixed(1), len, 'bytes', readFileSync(`${OUT}/${name}.mp4`).length);
 }
 // P1 (21 Dec): the opening, theme in full
