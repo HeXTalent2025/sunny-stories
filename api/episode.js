@@ -569,8 +569,39 @@ Reply JSON only: {"cast": {"gran": {"x": 0.3, "facing": 1}}, "van": null or {"x"
     env: SETTINGS.includes(j.setting) ? j.setting : 'none', groundY: num(j.groundY, 0.86, 0.97, 0.955), size: num(j.size, 0.75, 1.2, 1), why: j.why || '' };
 }
 
+// ---------- lip sync: where each line really is in a scene's voice track ----------
+// ElevenLabs speech-to-text gives every word with its time; the words are matched to the script's lines in order,
+// so each line gets its true start and end (and its words, for mouths that close between words).
+const normW = (w) => String(w).toLowerCase().replace(/[^a-z0-9']/g, '');
+async function alignScene(audioUrl, lines) {
+  const bytes = Buffer.from(await (await fetch(audioUrl)).arrayBuffer());
+  const fd = new FormData();
+  fd.append('model_id', 'scribe_v1'); fd.append('timestamps_granularity', 'word'); fd.append('tag_audio_events', 'false'); fd.append('language_code', 'en');
+  fd.append('file', new Blob([bytes], { type: 'audio/mpeg' }), 'scene.mp3');
+  const r = await fetch('https://api.elevenlabs.io/v1/speech-to-text', { method: 'POST', headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY }, body: fd });
+  if (!r.ok) throw new Error(`ElevenLabs speech-to-text ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const words = ((await r.json()).words || []).filter((w) => w.type === 'word' && normW(w.text));
+  const secs = words.length ? words.at(-1).end : 0;
+  await track('content', 'eleven-stt', (secs / 3600) * 0.4, Math.round(secs)).catch(() => {});
+  // walk the heard words and the script's words together; each script word claims the best match a short way ahead
+  const want = lines.map((l) => l.text.split(/\s+/).map(normW).filter(Boolean));
+  let k = 0; const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const hit = [];
+    for (const w of want[i]) {
+      let found = -1;
+      for (let j = k; j < Math.min(words.length, k + 6); j++) if (normW(words[j].text) === w) { found = j; break; }
+      if (found >= 0) { hit.push(words[found]); k = found + 1; }
+    }
+    // a line nobody matched keeps the gap between its neighbours
+    out.push({ who: lines[i].who, start: hit[0]?.start ?? null, end: hit.at(-1)?.end ?? null, words: hit.map((w) => [+w.start.toFixed(3), +w.end.toFixed(3)]), matched: hit.length / Math.max(1, want[i].length) });
+  }
+  out.forEach((t, i) => { if (t.start == null) { t.start = out[i - 1]?.end ?? 0; t.end = out.slice(i + 1).find((x) => x.start != null)?.start ?? secs; } });
+  return out;
+}
+
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
-const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
+const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
   cards: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse' };
 const firstMonday = '2027-01-04';
@@ -656,7 +687,9 @@ export default async function handler(req, res) {
         const out = await castMix(lines, 'eleven_v4', { room: true });
         trackEleven('content', lines.reduce((t, l) => t + l.text.length, 0)).catch(() => {});
         const url = (await put(`episodes/${n}/audio-${s.id}-${Date.now().toString(36)}.mp3`, out.mp3, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false })).url;
-        audio.scenes[s.id] = { url, seconds: out.seconds, master: out.master, report: out.report, timings: out.timings };
+        // the mixer knows where it put each line; speech-to-text then pins each word, for exact lip sync
+        const heard = await alignScene(url, s.lines).catch((e) => { console.error('align', s.id, e.message); return null; });
+        audio.scenes[s.id] = { url, seconds: out.seconds, master: out.master, report: out.report, timings: heard ? heard.map(({ who, start, end, words }) => ({ who, start, end, words })) : out.timings };
         await save({ audio });
       }
       if (!audio.bed) {
@@ -693,6 +726,17 @@ export default async function handler(req, res) {
       }));
       await save({ images });
       return res.json({ images });
+    }
+    if (action === 'align') { // lip sync: find each line's true place in the voice track (scenes voiced before the mixer kept timings)
+      const audio = ep.audio || { scenes: {} }, report = {};
+      const todo = ep.script.scenes.filter((s) => (!only || only.includes(s.id)) && audio.scenes?.[s.id]?.url);
+      await Promise.all(todo.map(async (s) => {
+        const t = await alignScene(audio.scenes[s.id].url, s.lines);
+        audio.scenes[s.id] = { ...audio.scenes[s.id], timings: t.map(({ who, start, end, words }) => ({ who, start, end, words })), aligned: Date.now() };
+        report[s.id] = t.map((x) => Math.round(x.matched * 100));
+      }));
+      await save({ audio });
+      return res.json({ report });
     }
     if (action === 'episodeSettings') { // episode-wide: the setting for scenes staged without one, and Ruby's notebook line
       const { env, notebook } = req.body, patch = {};

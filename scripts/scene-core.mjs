@@ -200,7 +200,9 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       const w = (kind) => mine.filter((m) => m.kind === kind).reduce((a, m) => Math.max(a, on(m, t)), 0);
       let pos = where[p.who];
       const talking = speaking?.who === p.who;
-      let mouth = talking ? env[f] || 0 : 0;
+      // mouths open only inside the speaker's own words (word times from speech-to-text), a frame ahead of the sound as animators do
+      const inWord = !talking || !speaking.words?.length || speaking.words.some(([a, b]) => t >= a - 0.05 && t <= b + 0.02);
+      let mouth = talking && inWord ? env[f + 1] ?? env[f] ?? 0 : 0;
       const W_ = { point: w('point'), open: w('open'), wave: w('wave'), cheer: w('cheer'), jump: w('jump'), shrug: w('shrug'), think: w('think'), wow: w('wow'), laugh: w('laugh'),
         crouch: w('crouch'), lookup: w('lookup'), lookdown: w('lookdown'), binoculars: p.who === 'sam' ? w('binoculars') : 0, shiver: w('shiver'), nod: w('nod'), write: w('write') };
       // arms: one pose wins, strongest first
