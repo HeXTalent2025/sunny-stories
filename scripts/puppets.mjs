@@ -66,17 +66,24 @@ function granHead({ mouth = 0, blink = 0, look = 0, lookY = 0, face = '' }) {
   </g>`;
 }
 
+// A paper hand at (cx, 0), radius r: three fingers and a thumb (open), or the index finger out and the rest curled (point)
+function hand(cx, r, skin, skinD, point) {
+  const fw = r * 1.05, fh = r * 0.5, fx = cx + r * 0.55;
+  const fingers = point > 0.5
+    ? `<rect x="${fx}" y="${-r * 0.7}" width="${r * 2.1}" height="${fh * 1.05}" rx="${fh * 0.52}" fill="${skin}" stroke="${skinD}" stroke-width="4"/>
+       ${[0.05, 0.5].map((dy) => `<rect x="${fx - r * 0.1}" y="${r * dy}" width="${fw * 0.62}" height="${fh}" rx="${fh / 2}" fill="${skin}" stroke="${skinD}" stroke-width="4"/>`).join('')}`
+    : [-0.62, -0.08, 0.46].map((dy, i) => `<rect x="${fx}" y="${r * dy}" width="${fw * (i === 1 ? 1.08 : 0.95)}" height="${fh}" rx="${fh / 2}" fill="${skin}" stroke="${skinD}" stroke-width="4"/>`).join('');
+  const thumb = `<rect x="${cx - r * 0.15}" y="${-r * 1.25}" width="${fh}" height="${r * 0.95}" rx="${fh / 2}" fill="${skin}" stroke="${skinD}" stroke-width="4" transform="rotate(28 ${cx} ${-r * 0.8})"/>`;
+  return `${thumb}${fingers}<circle cx="${cx}" cy="0" r="${r}" fill="${skin}" stroke="${skinD}" stroke-width="4"/>`;
+}
+
 // Front arm, drawn pointing along +x from the shoulder; angle in degrees (0 = straight ahead, 90 = hanging down).
 function granArm(angle, point = 1) {
   return `<g transform="rotate(${angle})" filter="url(#lift)">
     <rect x="-30" y="-34" width="140" height="68" rx="30" fill="${C.shirt}" stroke="${C.shirtD}" stroke-width="4"/>
     <rect x="96" y="-36" width="32" height="72" rx="12" fill="${C.shirtL}" stroke="${C.shirtD}" stroke-width="4"/>
     <rect x="122" y="-23" width="112" height="46" rx="22" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/>
-    <circle cx="242" cy="0" r="31" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/>
-    ${point > 0.5
-      ? `<rect x="252" y="-21" width="70" height="20" rx="10" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/>
-         <path d="M236 22 Q262 30 270 12" stroke="${C.skinD}" stroke-width="4" fill="none"/>`
-      : `<path d="M262 -14 Q282 0 262 16" stroke="${C.skinD}" stroke-width="4" fill="none"/>`}
+    ${hand(242, 31, C.skin, C.skinD, point)}
   </g>
   <circle r="40" fill="${C.shirt}" stroke="${C.shirtD}" stroke-width="4"/>`;
 }
@@ -89,7 +96,7 @@ export function gran({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
     <g filter="url(#paper)">
     <g filter="url(#lift)" transform="scale(1 ${1 - 0.42 * crouch})">
       <g transform="rotate(${-step * 26} -48 -350)">
-      <rect x="-82" y="-350" width="68" height="300" rx="14" fill="${C.pantsD}"/>
+      <rect x="-82" y="-350" width="68" height="300" rx="14" fill="${C.pants}" stroke="${C.pantsD}" stroke-width="4"/><rect x="-82" y="-350" width="68" height="300" rx="14" fill="#1a1208" opacity="0.13"/>
       <rect x="-86" y="-108" width="76" height="40" rx="10" fill="${C.pantsL}" stroke="${C.pantsD}" stroke-width="4"/>
       <path d="M-92 -70 L-12 -70 L-8 -4 L-100 -4 Q-104 -40 -92 -70 Z" fill="${C.bootD}"/></g>
       <g transform="rotate(${step * 26} 36 -350)">
@@ -153,8 +160,7 @@ function kidMouth(x, y, w, m, lip = '#8a3b33', tongue = '#d8706a', face = '') {
 function kidArm(angle, len, sleeve, sleeveD, skin, skinD, point) {
   return `<g transform="rotate(${angle})" filter="url(#lift)">
     <rect x="${len * 0.22}" y="-18" width="${len * 0.78}" height="36" rx="18" fill="${skin}" stroke="${skinD}" stroke-width="4"/>
-    <circle cx="${len + 4}" cy="0" r="24" fill="${skin}" stroke="${skinD}" stroke-width="4"/>
-    ${point > 0.5 ? `<rect x="${len + 12}" y="-16" width="52" height="16" rx="8" fill="${skin}" stroke="${skinD}" stroke-width="4"/>` : ''}
+    ${hand(len + 4, 24, skin, skinD, point)}
     <rect x="-26" y="-30" width="${len * 0.42}" height="60" rx="24" fill="${sleeve}" stroke="${sleeveD}" stroke-width="4"/>
   </g>
   <circle r="33" fill="${sleeve}" stroke="${sleeveD}" stroke-width="4"/>`;
@@ -168,7 +174,7 @@ export function ruby({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
     <ellipse cx="0" cy="-2" rx="125" ry="18" fill="#2a1d10" opacity="0.2"/>
     <g filter="url(#paper)">
     <g filter="url(#lift)" transform="scale(1 ${1 - 0.42 * crouch})">
-      <g transform="rotate(${-step * 28} -36 -300)"><rect x="-62" y="-300" width="52" height="270" rx="20" fill="${K.rubySkinD}"/>
+      <g transform="rotate(${-step * 28} -36 -300)"><rect x="-62" y="-300" width="52" height="270" rx="20" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/><rect x="-62" y="-300" width="52" height="270" rx="20" fill="#1a1208" opacity="0.13"/>
       <path d="M-74 -30 L-6 -30 L-2 -4 L-80 -4 Z" fill="${K.sandal}"/></g>
       <g transform="rotate(${step * 28} 35 -300)"><rect x="8" y="-300" width="54" height="270" rx="20" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/>
       <path d="M2 -32 L68 -32 Q98 -18 96 -4 L0 -4 Z" fill="${K.sandal}"/>
@@ -185,7 +191,7 @@ export function ruby({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm
         <circle cx="-104" cy="-352" r="22" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/>
       </g>
       <g filter="url(#lift)">
-        <path d="M-16 -600 L16 -600 L20 -560 L-20 -560 Z" fill="${K.rubySkinD}"/>
+        <path d="M-18 -660 L18 -660 L20 -560 L-20 -560 Z" fill="${K.rubySkinD}"/>
         <path d="M-100 -560 Q0 -590 100 -560 Q112 -440 104 -330 L-104 -330 Q-112 -440 -100 -560 Z" fill="${K.teal}" stroke="${K.tealD}" stroke-width="4"/>
         <path d="M-30 -572 Q0 -548 30 -572" stroke="${K.tealD}" stroke-width="5" fill="none"/>
         <path d="M-104 -340 L104 -340 L112 -250 L8 -250 L0 -280 L-8 -250 L-112 -250 Z" fill="${K.khaki}" stroke="${K.khakiD}" stroke-width="4"/>
@@ -222,7 +228,7 @@ export function sam({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm 
     <ellipse cx="0" cy="-2" rx="115" ry="17" fill="#2a1d10" opacity="0.2"/>
     <g filter="url(#paper)">
     <g filter="url(#lift)" transform="scale(1 ${1 - 0.42 * crouch})">
-      <g transform="rotate(${-step * 30} -33 -250)"><rect x="-58" y="-250" width="50" height="200" rx="20" fill="${K.samSkinD}"/>
+      <g transform="rotate(${-step * 30} -33 -250)"><rect x="-58" y="-250" width="50" height="200" rx="20" fill="${K.samSkin}" stroke="${K.samSkinD}" stroke-width="4"/><rect x="-58" y="-250" width="50" height="200" rx="20" fill="#1a1208" opacity="0.13"/>
       <path d="M-74 -62 L-4 -62 L0 -22 L-80 -22 Q-84 -46 -74 -62 Z" fill="${K.redD}"/>
       <rect x="-82" y="-24" width="86" height="20" rx="8" fill="${K.sole}"/></g>
       <g transform="rotate(${step * 30} 32 -250)"><rect x="6" y="-250" width="52" height="200" rx="20" fill="${K.samSkin}" stroke="${K.samSkinD}" stroke-width="4"/>
@@ -237,7 +243,7 @@ export function sam({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm 
         <circle cx="-95" cy="-305" r="21" fill="${K.samSkin}" stroke="${K.samSkinD}" stroke-width="4"/>
       </g>
       <g filter="url(#lift)">
-        <path d="M-15 -520 L15 -520 L18 -488 L-18 -488 Z" fill="${K.samSkinD}"/>
+        <path d="M-17 -570 L17 -570 L18 -488 L-18 -488 Z" fill="${K.samSkinD}"/>
         <path d="M-92 -490 Q0 -516 92 -490 Q104 -380 96 -290 L-96 -290 Q-104 -380 -92 -490 Z" fill="${K.yellow}" stroke="${K.yellowD}" stroke-width="4"/>
         <path d="M-96 -300 L96 -300 L104 -200 L6 -200 L0 -230 L-6 -200 L-104 -200 Z" fill="${K.denim}" stroke="${K.denimD}" stroke-width="4"/>
         <rect x="-104" y="-214" width="96" height="16" fill="${K.denimL}"/><rect x="6" y="-214" width="98" height="16" fill="${K.denimL}"/>

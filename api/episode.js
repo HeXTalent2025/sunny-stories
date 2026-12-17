@@ -600,8 +600,49 @@ async function alignScene(audioUrl, lines) {
   return out;
 }
 
+// ---------- redo one line: three new takes, then the chosen take spliced into the scene's voice track ----------
+const FFX = () => process.env.FFMPEG_PATH || 'ffmpeg';
+const ffx = (args) => execFileSync(FFX(), ['-y', '-hide_banner', '-loglevel', 'error', ...args]);
+const loud = (file, from, to) => { // integrated loudness of part of a file
+  const out = execFileSync('bash', ['-c', `"${FFX()}" -hide_banner ${from != null ? `-ss ${from} -to ${to}` : ''} -i "${file}" -af ebur128 -f null - 2>&1 | tail -12`], { encoding: 'utf8' });
+  return Number(/I:\s+(-?[\d.]+) LUFS/.exec(out)?.[1]);
+};
+const durOf = (file) => { const o = execFileSync('bash', ['-c', `"${FFX()}" -hide_banner -i "${file}" 2>&1 | grep Duration || true`], { encoding: 'utf8' });
+  const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(o); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0; };
+async function lineTakes(ep, n, sceneId, i, text) {
+  const sc = ep.script.scenes.find((x) => x.id === sceneId), l = sc?.lines?.[i];
+  if (!l) throw new Error('No such line');
+  const v = await voices();
+  const say = String(text || l.text).slice(0, 600);
+  const takes = await Promise.all([0, 1, 2].map(async (k) => {
+    const out = await castMix([{ text: say, voiceId: v[l.who] || v.narrator, role: CAST[l.who]?.role || 'narrator', who: l.who }], 'eleven_v4', { room: true });
+    return { url: (await put(`episodes/${n}/take-${sceneId}-${i}-${Date.now().toString(36)}${k}.mp3`, out.mp3, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false })).url, text: say };
+  }));
+  trackEleven('content', say.length * 3).catch(() => {});
+  return takes;
+}
+async function spliceTake(ep, n, sceneId, i, takeUrl) {
+  const a = ep.audio.scenes[sceneId], t = a.timings?.[i];
+  if (!t) throw new Error('Time the scene first (action align)');
+  const tag = `/tmp/sp-${Date.now().toString(36)}`;
+  await writeFileP(`${tag}-o.mp3`, Buffer.from(await (await fetch(a.url)).arrayBuffer()));
+  await writeFileP(`${tag}-t.mp3`, Buffer.from(await (await fetch(takeUrl)).arrayBuffer()));
+  const next = a.timings[i + 1], from = Math.max(0, t.start - 0.03), to = Math.min(next ? next.start - 0.06 : durOf(`${tag}-o.mp3`), t.end + 0.06);
+  // the take, trimmed to its speech and matched to the loudness of the line it replaces
+  ffx(['-i', `${tag}-t.mp3`, '-af', 'silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02,areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,areverse,aresample=44100', '-ac', '2', `${tag}-t.wav`]);
+  const want = loud(`${tag}-o.mp3`, from, to), have = loud(`${tag}-t.wav`);
+  const gain = Number.isFinite(want) && Number.isFinite(have) ? Math.max(-12, Math.min(12, want - have)) : 0;
+  ffx(['-i', `${tag}-o.mp3`, '-i', `${tag}-t.wav`, '-filter_complex',
+    `[0:a]aresample=44100,aformat=channel_layouts=stereo,asplit[a][b];[a]atrim=0:${from},asetpts=N/SR/TB[pre];[b]atrim=${to},asetpts=N/SR/TB[post];[1:a]volume=${gain.toFixed(2)}dB,aformat=channel_layouts=stereo[mid];[pre][mid][post]concat=n=3:v=0:a=1[o]`,
+    '-map', '[o]', '-c:a', 'libmp3lame', '-b:a', '192k', `${tag}-n.mp3`]);
+  const url = (await put(`episodes/${n}/audio-${sceneId}-${Date.now().toString(36)}.mp3`, await readFile(`${tag}-n.mp3`), { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false })).url;
+  const sc = ep.script.scenes.find((x) => x.id === sceneId);
+  const heard = await alignScene(url, sc.lines);
+  return { ...a, url, seconds: +durOf(`${tag}-n.mp3`).toFixed(1), prev: a.url, timings: heard.map(({ who, start, end, words }) => ({ who, start, end, words })), aligned: Date.now() };
+}
+
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
-const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
+const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', lineTakes: 'voices', useTake: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
   cards: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse' };
 const firstMonday = '2027-01-04';
@@ -636,7 +677,7 @@ export default async function handler(req, res) {
   const ep = (await redis.get(KEY(n))) || { n };
   // Steps can run side by side (audio and pictures), so each save merges only its own fields into the latest copy.
   const save = async (patch) => { Object.assign(ep, patch); const now = (await redis.get(KEY(n))) || { n }; await redis.set(KEY(n), { ...now, ...patch, updatedAt: Date.now() }); };
-  if (req.method === 'GET') return res.json({ ...ep, voices: (await redis.get('season_voices')) || {}, auditions: (await redis.get('season_auditions')) || {}, costs: (await redis.hgetall(`episode_cost_${n}`).catch(() => null)) || {}, brief: await brief(n).then((x) => ({ place: x.place, state: x.state, area: x.area, segments: x.segments || null, airDate: airDate(n) })).catch(() => null) });
+  if (req.method === 'GET') return res.json({ ...ep, voices: (await redis.get('season_voices')) || {}, auditions: (await redis.get('season_auditions')) || {}, theme: (await redis.get('season_theme')) || null, costs: (await redis.hgetall(`episode_cost_${n}`).catch(() => null)) || {}, brief: await brief(n).then((x) => ({ place: x.place, state: x.state, area: x.area, segments: x.segments || null, airDate: airDate(n) })).catch(() => null) });
   const { action, only } = req.body || {};
   // every paid call made while this runs also counts towards this episode's stage (shown on the tracker)
   return costScope.run({ key: `episode_cost_${n}`, stage: STAGE_OF[action] || 'other' }, async () => {
@@ -726,6 +767,41 @@ export default async function handler(req, res) {
       }));
       await save({ images });
       return res.json({ images });
+    }
+    if (action === 'themeTry') { // the show's theme: instrumental options from ElevenLabs music, kept for the season (Redis season_theme)
+      const { prompt, seconds = 30, count = 2 } = req.body;
+      const brief = String(prompt || '').slice(0, 1500);
+      if (!brief) return res.status(400).json({ error: 'A brief for the music' });
+      const made = await Promise.all(Array.from({ length: Math.min(3, Number(count) || 2) }, async (_, k) => {
+        const r = await fetch('https://api.elevenlabs.io/v1/music?output_format=mp3_44100_192', { method: 'POST', headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: brief, music_length_ms: Math.round(Math.min(60, Math.max(10, Number(seconds))) * 1000), force_instrumental: true }) });
+        if (!r.ok) throw new Error(`ElevenLabs music ${r.status}: ${(await r.text()).slice(0, 200)}`);
+        const buf = Buffer.from(await r.arrayBuffer());
+        return { url: (await put(`season/theme-${Date.now().toString(36)}${k}.mp3`, buf, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false })).url, prompt: brief, seconds: Number(seconds), at: Date.now() };
+      }));
+      const all = (await redis.get('season_theme')) || { options: [] };
+      all.options = [...made, ...(all.options || [])].slice(0, 20);
+      await redis.set('season_theme', all);
+      return res.json({ made });
+    }
+    if (action === 'themeChoose') {
+      const all = (await redis.get('season_theme')) || { options: [] };
+      if (!all.options.some((o) => o.url === req.body.url)) return res.status(400).json({ error: 'Unknown option' });
+      all.chosen = req.body.url; await redis.set('season_theme', all);
+      return res.json({ ok: true });
+    }
+    if (action === 'lineTakes') { // three new takes of one line (optionally with new wording or a spelling that guides the accent)
+      const { sceneId, line, text } = req.body;
+      const takes = await lineTakes(ep, n, sceneId, Number(line), text);
+      await save({ takes: { ...(ep.takes || {}), [`${sceneId}:${line}`]: takes } });
+      return res.json({ takes });
+    }
+    if (action === 'useTake') { // splice a take into the scene; the rest of the scene's voices stay exactly as approved
+      const { sceneId, line, url } = req.body;
+      if (!(ep.takes?.[`${sceneId}:${line}`] || []).some((x) => x.url === url)) return res.status(400).json({ error: 'Unknown take' });
+      const scene = await spliceTake(ep, n, sceneId, Number(line), url);
+      await save({ audio: { ...ep.audio, scenes: { ...ep.audio.scenes, [sceneId]: scene } } });
+      return res.json({ scene });
     }
     if (action === 'align') { // lip sync: find each line's true place in the voice track (scenes voiced before the mixer kept timings)
       const audio = ep.audio || { scenes: {} }, report = {};
@@ -921,10 +997,10 @@ export default async function handler(req, res) {
       return res.json({ token });
     }
     if (action === 'saveVideo') {
-      const { kind, url, seconds, chapters, bytes } = req.body;
+      const { kind, url, seconds, chapters, bytes, captions } = req.body;
       if (!['main', 'short'].includes(kind) || !/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url || '')) return res.status(400).json({ error: 'kind and a Blob url needed' });
       const ch = Array.isArray(chapters) ? chapters.slice(0, 30).map((c) => ({ at: Number(c.at) || 0, title: String(c.title || '').slice(0, 80) })) : undefined;
-      await save({ video: { ...(ep.video || {}), [kind]: { url, seconds, bytes: Number(bytes) || undefined, chapters: ch, final: !!req.body.final, at: Date.now() } }, approvals: { ...(ep.approvals || {}), cut: null } });
+      await save({ video: { ...(ep.video || {}), [kind]: { url, seconds, bytes: Number(bytes) || undefined, chapters: ch, final: !!req.body.final, captions: /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(captions || '') ? captions : undefined, at: Date.now() } }, approvals: { ...(ep.approvals || {}), cut: null } });
       return res.json({ ok: true });
     }
     if (action === 'saveSceneVideo') { // one rendered scene, kept so a fix only re-renders that scene
@@ -960,7 +1036,8 @@ Post on YouTube on **${longDate(date)}, 6:00 am Queensland time** (Brisbane, AES
 
 ## Episode
 - Video: ${ep.video.main.url}
-- Thumbnail: ${thumb || '(make one from a still on the episode page)'}
+- Thumbnail: ${thumb || '(make one from a still on the episode page)'}${ep.video.main.captions ? `
+- Subtitles: ${ep.video.main.captions} (upload in YouTube Studio → Subtitles → English → Upload file → With timing)` : ''}
 - Title: ${yt.title}
 - Tags: ${yt.tags.join(', ')}
 

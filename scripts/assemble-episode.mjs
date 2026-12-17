@@ -18,7 +18,7 @@ import { put } from '@vercel/blob/client';
 const here = dirname(fileURLToPath(import.meta.url));
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, FFMPEG = 'ffmpeg' } = process.env;
 const N = Number(process.env.N || 1), FORCE = (process.env.FORCE || '').split(',').filter(Boolean);
-const RENDERER = 'puppets-2026-12-17b'; // bump when the renderer changes, so saved scenes are made again
+const RENDERER = 'puppets-2026-12-17c'; // bump when the renderer changes, so saved scenes are made again
 const W = 1920, H = 1080, FPS = 25, PAPER = '0xf5fbfd', DIP = 0.3;
 const api = async (body) => {
   const r = await fetch(`${SITE}/api/episode${body ? '' : `?n=${N}`}`, { method: body ? 'POST' : 'GET', headers: { 'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify({ n: N, ...body }) : undefined });
@@ -36,7 +36,7 @@ const dur = (f) => new Promise((ok) => { const p = spawn(FFMPEG, ['-i', f], { st
 const get = async (url, f) => { writeFileSync(f, Buffer.from(await (await fetch(url)).arrayBuffer())); return f; };
 async function upload(file, name) {
   const { token } = await api({ action: 'uploadToken', name });
-  return (await put(`episodes/${N}/${name}`, readFileSync(file), { access: 'public', token, contentType: name.endsWith('.mp4') ? 'video/mp4' : 'application/octet-stream' })).url;
+  return (await put(`episodes/${N}/${name}`, readFileSync(file), { access: 'public', token, contentType: name.endsWith('.mp4') ? 'video/mp4' : name.endsWith('.srt') ? 'application/x-subrip' : 'application/octet-stream' })).url;
 }
 
 const t0 = Date.now();
@@ -69,12 +69,17 @@ const card = async (url, seconds, out) => { await get(url, `${out}.png`);
     '-vf', `scale=${W}:${H},format=yuv420p`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', out]); return out; };
 const title = await card(ep.cards.title, 4, '/tmp/card-title.mp4'), end = await card(ep.cards.end, 6, '/tmp/card-end.mp4');
 
-// order: title, scenes (notebook after the scene where Ruby writes, else before the last scene), stamp, map, end
-const writes = scenes.findIndex((s) => ep.stage?.[s.id]?.moves?.some((m) => m.kind === 'write') || s.lines.some((l) => l.who === 'ruby' && /notebook|write/i.test(l.text)));
-const noteAfter = writes >= 0 ? writes : scenes.length - 2;
+// order (Jeff, 17 Dec): title → scenes, with Ruby's notebook just before the stamp scene and the stamp animation
+// straight after it (it plays as they get their stamp) → map to next week → end card
+const stampAt = (() => { const t = scenes.findIndex((s) => /stamp/i.test(s.title)); if (t >= 0) return t;
+  const l = scenes.map((s, i) => (s.lines.some((x) => /stamp/i.test(x.text)) ? i : -1)).filter((i) => i >= 0); return l.length ? l.at(-1) : scenes.length - 1; })();
 const parts = [{ f: title, title: null }];
-scenes.forEach((s, i) => { parts.push({ f: files[s.id], title: s.title }); if (ep.script.notebook && i === noteAfter) parts.push({ f: '/tmp/seg-notebook.mp4', title: "Ruby's notebook" }); });
-parts.push({ f: '/tmp/seg-stamp.mp4', title: 'Stamp' }, { f: '/tmp/seg-map.mp4', title: 'Where to next?' }, { f: end, title: null });
+scenes.forEach((s, i) => {
+  if (ep.script.notebook && i === stampAt) parts.push({ f: '/tmp/seg-notebook.mp4', title: "Ruby's notebook" });
+  parts.push({ f: files[s.id], title: s.title, scene: s });
+  if (i === stampAt) parts.push({ f: '/tmp/seg-stamp.mp4', title: null });
+});
+parts.push({ f: '/tmp/seg-map.mp4', title: 'Where to next?' }, { f: end, title: null });
 
 // every part the same shape, with a short dip through paper at both ends, then joined
 const norm = [];
@@ -93,12 +98,32 @@ const chapters = []; let at = 0;
 for (const p of norm) { if (p.title) chapters.push({ at: Math.round(at), title: p.title }); at += p.d; }
 if (chapters.length) chapters[0].at = 0;
 const merged = chapters.filter((c, i) => i === 0 || c.at - chapters[i - 1].at >= 10 || false).filter((c, i, a) => i === a.length - 1 || a[i + 1].at - c.at >= 10);
+// captions (.srt) from the word times: short chunks of at most ~38 characters, timed to the words themselves
+const ts = (x) => { const ms = Math.max(0, Math.round(x * 1000)); return `${String(Math.floor(ms / 3600000)).padStart(2, '0')}:${String(Math.floor(ms / 60000) % 60).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`; };
+const cues = []; let t0c = 0;
+for (const p of norm) {
+  const tm = p.scene && ep.audio?.scenes?.[p.scene.id]?.timings;
+  if (tm) p.scene.lines.forEach((l, li) => {
+    const t = tm[li]; if (!t) return;
+    const words = l.text.split(/\s+/).filter(Boolean), wt = t.words?.length === words.length ? t.words : null;
+    const chunks = []; let cur = [];
+    words.forEach((w, wi) => { if (cur.length && (cur.map((x) => words[x]).join(' ') + ' ' + w).length > 38) { chunks.push(cur); cur = []; } cur.push(wi); });
+    if (cur.length) chunks.push(cur);
+    chunks.forEach((c) => {
+      const a = wt ? wt[c[0]][0] : t.start + (t.end - t.start) * (c[0] / words.length), b = wt ? wt[c.at(-1)][1] : t.start + (t.end - t.start) * ((c.at(-1) + 1) / words.length);
+      cues.push([t0c + a, t0c + Math.max(b, a + 0.8), c.map((x) => words[x]).join(' ')]);
+    });
+  });
+  t0c += p.d;
+}
+writeFileSync('/tmp/episode.srt', cues.map(([a, b, x], i) => `${i + 1}\n${ts(a)} --> ${ts(Math.min(b, cues[i + 1]?.[0] ?? b))}\n${x}\n`).join('\n'));
+const captionsUrl = cues.length ? await upload('/tmp/episode.srt', `episode-${N}.srt`) : undefined;
 const mainUrl = await upload('/tmp/episode.mp4', `episode-${N}.mp4`);
-await api({ action: 'saveVideo', kind: 'main', final: true, url: mainUrl, seconds: Math.round(await dur('/tmp/episode.mp4')), bytes: statSync('/tmp/episode.mp4').size, chapters: merged.length >= 3 ? merged : [] });
+await api({ action: 'saveVideo', kind: 'main', final: true, captions: captionsUrl, url: mainUrl, seconds: Math.round(await dur('/tmp/episode.mp4')), bytes: statSync('/tmp/episode.mp4').size, chapters: merged.length >= 3 ? merged : [] });
 console.log('episode', mainUrl, (statSync('/tmp/episode.mp4').size / 1e6).toFixed(1), 'MB');
 
 // 3. the Short
-const shortIds = (ep.script.short || []).filter((id) => files[id]);
+const shortIds = process.env.SHORT ? (ep.script.short || []).filter((id) => files[id]) : []; // the Short is cut once Jeff has approved the episode
 if (shortIds.length) {
   const endShort = await get(ep.cards.endShort, '/tmp/end-short.png');
   const vparts = [];

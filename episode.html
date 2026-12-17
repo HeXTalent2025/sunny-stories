@@ -103,6 +103,9 @@
   .script-read h4 { margin: 0 0 4px; font-family: 'Fraunces', Georgia, serif; font-weight: 600; }
   @media (max-width: 900px) { .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 480px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  details.redo { margin: 4px 0 8px 4.6em; } details.redo summary { cursor: pointer; font-size: .85rem; color: var(--deep); }
+  .redo-text { flex: 1 1 240px; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); padding: 0 12px; font: inherit; }
+  .take { display: flex; gap: 10px; align-items: center; margin-top: 8px; } .take audio { flex: 1; }
   @media (max-width: 760px) { .photo-row { grid-template-columns: 96px minmax(0, 1fr); } .photo-row img { width: 96px; } .films { grid-template-columns: 1fr; } .films .short { max-width: 320px; } .scene { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -250,6 +253,19 @@ document.addEventListener('click', async (ev) => {
   if (ev.target.closest('[data-ytsave]')) { try { await post({ action: 'museStatus', youtube: document.getElementById('yt-url').value.trim() }); load(); } catch {} }
 });
 
+document.addEventListener('click', async (ev) => {
+  const mk = ev.target.closest('[data-takes]');
+  if (mk) { const id = mk.dataset.takes, li = mk.dataset.line, st = document.getElementById(`tk-${id}-${li}`);
+    mk.disabled = true; st.textContent = 'Recording 3 takes…';
+    try { await post({ action: 'lineTakes', sceneId: id, line: Number(li), text: document.getElementById(`rt-${id}-${li}`).value.trim() }); load(); }
+    catch (err) { st.textContent = err.message; mk.disabled = false; } return; }
+  const use = ev.target.closest('[data-usetake]');
+  if (use) { const id = use.dataset.usetake, li = use.dataset.line, st = document.getElementById(`tk-${id}-${li}`);
+    use.disabled = true; if (st) st.textContent = 'Putting it into the scene…';
+    try { await post({ action: 'useTake', sceneId: id, line: Number(li), url: use.dataset.url }); if (st) st.textContent = 'Done'; load(); }
+    catch (err) { if (st) st.textContent = err.message; use.disabled = false; } }
+});
+
 function sceneTools(s, i, e, au) {
   const ph = e.photos?.[s.id];
   return `<div class="tools">
@@ -258,8 +274,15 @@ function sceneTools(s, i, e, au) {
         <div class="review-row"><label class="filebtn">Use a different photo<input type="file" accept="image/*" data-photo="${esc(s.id)}" data-chain="1"></label>
           <button type="button" class="ghost slim" data-restage="${esc(s.id)}">Restage this scene</button></div>
         <span class="ph-status" id="ph-${esc(s.id)}"></span></div></div>
-    <details class="lines-d"><summary>Lines${au ? ' and voices' : ''}</summary>${au ? `<audio controls preload="none" src="${esc(au.url)}"></audio>` : ''}
-      <ul class="lines">${s.lines.map((l) => `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}</li>`).join('')}</ul></details></div>`;
+    <details class="lines-d"${e.takes && Object.keys(e.takes).some((k) => k.startsWith(s.id + ':')) ? ' open' : ''}><summary>Lines${au ? ' and voices' : ''}</summary>${au ? `<audio controls preload="none" src="${esc(au.url)}"></audio>` : ''}
+      <ul class="lines">${s.lines.map((l, li) => { const tk = e.takes?.[`${s.id}:${li}`] || [];
+        return `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}${au ? `
+          <details class="redo"><summary>Redo this line</summary>
+            <p class="tool-t">Three new takes; the rest of the scene stays as it is. To steer the accent, you can respell a word (e.g. "saltwotta").</p>
+            <div class="review-row"><label class="sr" for="rt-${s.id}-${li}">Words for the new takes</label><input id="rt-${s.id}-${li}" class="redo-text" value="${esc(l.text)}">
+              <button type="button" class="ghost slim" data-takes="${esc(s.id)}" data-line="${li}">Make 3 takes</button><span class="ph-status" id="tk-${s.id}-${li}"></span></div>
+            ${tk.map((x, k) => `<div class="take"><audio controls preload="none" src="${esc(x.url)}"></audio><button type="button" class="slim" data-usetake="${esc(s.id)}" data-line="${li}" data-url="${esc(x.url)}">Use take ${k + 1}</button></div>`).join('')}
+          </details>` : ''}</li>`; }).join('')}</ul></details></div>`;
 }
 const post = (body) => fetch('/api/episode', { method: 'POST', headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ n, ...body }) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status); return j; });
 // A new photo or a restage: paint the place (photo only), stage it, draw the storyboard. Each step is its own request.
