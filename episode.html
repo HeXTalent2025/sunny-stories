@@ -311,8 +311,18 @@ document.addEventListener('submit', async (ev) => {
   const ok = ev.submitter?.value === '1', id = f.dataset.review, st = document.getElementById('rv-' + id);
   st.textContent = 'Saving…';
   const r = await fetch('/api/episode', { method: 'POST', headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ n, action: 'boardReview', sceneId: id, ok, note: f.note.value }) });
-  st.textContent = r.ok ? (ok ? 'Approved' : 'Notes saved') : 'Could not save. Try again.';
-  if (r.ok) setTimeout(load, 500);
+  if (!r.ok) { st.textContent = 'Could not save. Try again.'; return; }
+  if (ok) { st.textContent = 'Approved'; setTimeout(load, 500); return; }
+  // notes act straight away: a note about the place edits the painting, a note about the people restages, then a new storyboard
+  try {
+    st.textContent = 'Reading your note…';
+    const how = await post({ action: 'readNote', sceneId: id });
+    if (how.picture) { st.textContent = 'Changing the painting… about a minute'; await post({ action: 'editBackground', sceneId: id, instruction: how.picture }); }
+    if (how.staging || !how.picture) { st.textContent = 'Restaging the scene…'; await post({ action: 'stage', only: [id] }); }
+    st.textContent = 'Drawing the new storyboard…'; const b = await post({ action: 'board', only: [id] });
+    if (b.errors?.[id]) throw new Error(b.errors[id]);
+    st.textContent = 'Done: have a look'; load();
+  } catch (err) { st.textContent = 'Stopped: ' + err.message + '. Try again.'; }
 });
 // The sound bed is only mixed in at render, so the scene players play it underneath here, at about the same level.
 let bed = null;

@@ -571,7 +571,7 @@ Reply JSON only: {"cast": {"gran": {"x": 0.3, "facing": 1}}, "van": null or {"x"
 
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
 const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
-  backgrounds: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
+  backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
   cards: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse' };
 const firstMonday = '2027-01-04';
 const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
@@ -693,6 +693,27 @@ export default async function handler(req, res) {
       }));
       await save({ images });
       return res.json({ images });
+    }
+    if (action === 'readNote') { // Jeff's storyboard note: is it about the painted place, the staging, or both?
+      const { sceneId } = req.body, note = ep.stage?.[sceneId]?.note;
+      if (!note) return res.status(400).json({ error: 'No note on that scene' });
+      const j = await claude({ max_tokens: 400, messages: [{ role: 'user', content: `A storyboard note on one scene of a children's cartoon: "${note}"\nThe scene is a painted background (the place) with cut-paper characters staged on top (where they stand, what they do, the camera).\nReply JSON only: {"picture": "an instruction for editing the painted background, in plain words, or null if the note isn't about the background", "keepPicture": true if the note likes the picture and wants it changed rather than repainted, "staging": true if the note is about the characters, their positions, moves or the camera}` }] });
+      const r = jsonOf(j);
+      return res.json({ picture: r.picture || null, keepPicture: r.keepPicture !== false, staging: !!r.staging });
+    }
+    if (action === 'editBackground') { // change the painted place by instruction, keeping everything else as it is
+      const { sceneId, instruction } = req.body;
+      const img = ep.images?.[sceneId];
+      if (!img?.bg || !instruction) return res.status(400).json({ error: 'Scene with a painted place, and an instruction' });
+      const bytes = await fal('fal-ai/flux-pro/kontext', { image_url: img.bg, guidance_scale: 4, num_images: 1, output_format: 'jpeg', safety_tolerance: '2', aspect_ratio: '16:9',
+        prompt: `Edit this picture-book illustration: ${String(instruction).slice(0, 600)}. Keep everything else exactly the same: the painting style, colours, light, sky, sand, water and composition. No people, no text.` });
+      await track('content', 'fal', 0.04, 1);
+      const bg = (await put(`episodes/${n}/bg-${sceneId}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
+      const images = { ...(ep.images || {}), [sceneId]: { ...img, bg, bgPrev: img.bg, bgEdit: instruction, marks: {} } };
+      // landmarks found in the old picture may be gone now: drop the mark, keep the people where they stand
+      const stage = ep.stage?.[sceneId] ? { ...ep.stage, [sceneId]: { ...ep.stage[sceneId], mark: null, moves: (ep.stage[sceneId].moves || []).map((m) => (m.kind === 'point' ? { ...m, kind: 'open' } : m)) } } : ep.stage;
+      await save({ images, stage });
+      return res.json({ bg });
     }
     if (action === 'mark') { // where a named landmark sits in a scene's background, as fractions of the frame
       const { sceneId, what, manual } = req.body;
