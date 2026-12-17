@@ -772,7 +772,7 @@ export default async function handler(req, res) {
       const { prompt, seconds = 30, count = 2 } = req.body;
       const brief = String(prompt || '').slice(0, 1500);
       if (!brief) return res.status(400).json({ error: 'A brief for the music' });
-      const made = await Promise.all(Array.from({ length: Math.min(3, Number(count) || 2) }, async (_, k) => {
+      const made = await Promise.all(Array.from({ length: Math.min(2, Number(count) || 2) }, async (_, k) => {
         const r = await fetch('https://api.elevenlabs.io/v1/music?output_format=mp3_44100_192', { method: 'POST', headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
           body: JSON.stringify({ prompt: brief, music_length_ms: Math.round(Math.min(60, Math.max(10, Number(seconds))) * 1000), force_instrumental: true }) });
         if (!r.ok) throw new Error(`ElevenLabs music ${r.status}: ${(await r.text()).slice(0, 200)}`);
