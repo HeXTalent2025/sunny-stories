@@ -69,7 +69,7 @@ for (const s of needed) {
 // 2. segments and cards
 const segEnv = { N: String(N), PLACE: ep.brief?.place || '', STATE: ep.brief?.state || 'QLD', THEME: seg.theme || 'coast', LON: String(seg.lon ?? 153.12), LAT: String(seg.lat ?? -26.68),
   HINT: seg.hint || 'Somewhere new', NEXT_DLAT: String(seg.nextDLat ?? 0), NEXT_DLON: String(seg.nextDLon ?? 0), NOTE: ep.script.notebook || '' };
-if (!PREVIEW) await Promise.all(['map'].map((k) => sh(process.execPath, [join(here, 'segments.mjs'), k, `/tmp/seg-${k}.mp4`], segEnv))); // side by side: each is one core
+if (!PREVIEW || PREVIEW === 'ending') await Promise.all(['map'].map((k) => sh(process.execPath, [join(here, 'segments.mjs'), k, `/tmp/seg-${k}.mp4`], segEnv))); // side by side: each is one core
 // the theme tune (chosen on /episode, Redis season_theme): its opening under the title card, its ending under the end card
 const theme = ep.theme?.chosen ? await get(ep.theme.chosen, '/tmp/theme.mp3') : null;
 const themeLen = theme ? await dur(theme) : 0;
@@ -78,9 +78,9 @@ const card = async (url, seconds, out, music) => { await get(url, `${out}.png`);
   const af = music ? ['-af', `aresample=48000,aformat=channel_layouts=stereo,volume=-3dB,afade=t=in:d=0.05,afade=t=out:st=${(seconds - (music.tail || 1.2)).toFixed(2)}:d=${music.tail || 1.2}`] : [];
   await ff(['-loop', '1', '-framerate', String(FPS), '-t', String(seconds), '-i', `${out}.png`, ...audio,
     '-vf', `scale=${W}:${H},format=yuv420p`, ...af, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', out]); return out; };
-const outro = theme ? Math.min(8, themeLen) : 6;
+const outroLen = theme ? Math.min(8, themeLen) : 6;
 const title = theme ? null : await card(ep.cards.title, 4, '/tmp/card-title.mp4');
-const end = PREVIEW && PREVIEW !== 'ending' ? null : await card(ep.cards.end, outro, '/tmp/card-end.mp4', theme && { from: Math.max(0, themeLen - outro), tail: 0.4 });
+const end = PREVIEW || theme ? null : await card(ep.cards.end, outroLen, '/tmp/card-end.mp4', null);
 
 // the opening (Jeff, 17 Dec): the whole theme tune over Ruby's notebook (scripts/opening.mjs), then a dissolve into
 // scene 1: its first frame held while the waves come up under the theme's last chord, and the narrator starts after it
@@ -134,13 +134,38 @@ if (needed.includes(scenes[stampAt])) {
   }
 }
 
+// the play-out (Jeff, 17 Dec): the theme comes in softly under the last scene, rises after its last word, carries over
+// the map to next week and the end card, and its final chord ends the episode
+let outro = null;
+if (theme && (needed.includes(scenes.at(-1)) || PREVIEW === 'ending')) {
+  const last = scenes.at(-1), lf = files[last.id], LD = await dur(lf), MD = await dur('/tmp/seg-map.mp4');
+  const tm = ep.audio?.scenes?.[last.id]?.timings || [], lastWord = tm.length ? tm.at(-1).end : LD - 1;
+  const CARD = Math.max(5, themeLen - (LD + MD) + 0.5), total = LD + MD + CARD, start = Math.max(0, total - themeLen);
+  await card(ep.cards.end, CARD, '/tmp/card-end-silent.mp4', null);
+  const up = Math.max(start, lastWord + 0.3); // full level from just after the last word
+  const vol = `if(lt(t+${start.toFixed(2)},${up.toFixed(2)}),0.18,min(1,0.18+0.82*(t+${start.toFixed(2)}-${up.toFixed(2)})/1.5))`;
+  await ff(['-i', lf, '-i', '/tmp/seg-map.mp4', '-i', '/tmp/card-end-silent.mp4', '-i', theme, '-filter_complex',
+    `[0:v]fps=${FPS},format=yuv420p,setsar=1[v0];[1:v]fps=${FPS},format=yuv420p,scale=${W}:${H},setsar=1[v1];[2:v]fps=${FPS},format=yuv420p,setsar=1[v2];` +
+    `[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.6[a1];[2:a]aresample=48000,aformat=channel_layouts=stereo[a2];` +
+    `[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[v][sa];` +
+    `[3:a]aresample=48000,aformat=channel_layouts=stereo,volume=-3dB,volume='${vol}':eval=frame,afade=t=out:st=${(themeLen - 0.6).toFixed(2)}:d=0.6,adelay=${Math.round(start * 1000)}|${Math.round(start * 1000)}[th];[sa][th]amix=inputs=2:duration=first:normalize=0[a]`,
+    '-map', '[v]', '-map', '[a]', '-t', String(total), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/outro.mp4']);
+  outro = { f: '/tmp/outro.mp4', title: last.title, scene: last, chapters: [{ off: 0, title: last.title }, { off: LD, title: 'Where to next?' }] };
+  if (PREVIEW === 'ending') {
+    const url = await upload('/tmp/outro.mp4', `preview-ending-${Date.now().toString(36)}.mp4`);
+    await api({ action: 'savePreview', name: 'ending', url, note: 'The theme comes in softly under the last scene, rises after the last word, and plays out over the map and the end card.' });
+    console.log('preview', url); process.exit(0);
+  }
+}
+
 // order (Jeff, 17 Dec): opening → scenes (the stamp lands over the stamp scene) → map to next week → end card
 const parts = intro ? [intro] : [{ f: title, title: null }];
 scenes.forEach((s, i) => {
   if (intro && i === 0) return;
+  if (outro && i === scenes.length - 1) return;
   parts.push({ f: files[s.id], title: s.title, scene: s });
 });
-parts.push({ f: '/tmp/seg-map.mp4', title: 'Where to next?' }, { f: end, title: null });
+if (outro) parts.push(outro); else parts.push({ f: '/tmp/seg-map.mp4', title: 'Where to next?' }, { f: end, title: null });
 
 // every part the same shape, with a short dip through paper at both ends, then joined
 const norm = [];
