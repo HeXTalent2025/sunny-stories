@@ -79,7 +79,7 @@ ${b.premise}
 THE CAST
 - Narrator: warm, lyrical, unhurried; sets scenes in a few vivid words, never lectures.
 ${['gran', 'ruby', 'sam'].map((k) => `- ${CAST[k].name}: ${CAST[k].about}`).join('\n')}
-- Gran's van: an old butter-yellow campervan with a sun painted on the side door. Call it "the van" (it has no name, so it isn't confused with Sunny Stories). It does not talk.
+- Gran's van: an old butter-yellow campervan with a sun painted on the side door. Call it "Gran's van" or "the van" (Jeff, 17 Dec 2026: never "Sunny", so it isn't confused with Sunny Stories), in lines and in scene titles. It does not talk.
 
 TRUE THINGS TO USE (use at least four, worded simply, said by a character or the narrator as part of the story, never as a list). Use ONLY these for facts about the place; do not add any other dates, numbers, names or claims:
 ${b.facts.map((f) => `- ${f}`).join('\n')}
@@ -718,12 +718,16 @@ export default async function handler(req, res) {
         const s = ep.script.scenes.find((x) => x.id === e.id);
         if (s && Array.isArray(e.lines)) s.lines = e.lines.filter((l) => CAST[l.who] && l.text).map((l) => ({ who: l.who, text: String(l.text).slice(0, 600) }));
         if (s && e.picture) s.picture = String(e.picture).slice(0, 800);
+        if (s && e.title && e.title !== s.title) { // a renamed scene: its YouTube chapter follows, no re-render needed
+          const was = s.title; s.title = String(e.title).slice(0, 80);
+          const ch = ep.video?.main?.chapters; if (ch) for (const c of ch) if (c.title === was) c.title = s.title;
+        }
       }
       if (title) ep.script.title = title;
       if (logline) ep.script.logline = logline;
       const problems = await checkScript(ep.script, b);
       const words = ep.script.scenes.reduce((t, s) => t + s.lines.reduce((u, l) => u + l.text.split(/\s+/).length, 0), 0);
-      await save({ script: ep.script, scriptCheck: { problems, words, edited: true, at: Date.now() } });
+      await save({ script: ep.script, scriptCheck: { problems, words, edited: true, at: Date.now() }, ...(ep.video ? { video: ep.video } : {}) });
       return res.json({ problems, words });
     }
     if (action === 'audio') {
