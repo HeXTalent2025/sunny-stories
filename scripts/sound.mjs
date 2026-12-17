@@ -102,3 +102,76 @@ export function ambienceWav(env = 'none', seconds = 30, steps = []) {
   for (let i = 0; i < n; i++) buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(out[i] * 32767))), 44 + i * 2);
   return buf;
 }
+
+// ---- action sounds and musical stings (Jeff, 17 Dec: "like Peppa", always under the voices) ----
+// fxWav(events, seconds) → mono WAV at its own level (not normalised): action sounds peak around -26 dBFS, stings
+// around -22 dBFS, so the words always win. events = [{ t, sound }] from scene-core (moves, prop close-ups, timed cues).
+const NOTE = (n) => 440 * Math.pow(2, (n - 69) / 12);
+function mallet(out, t0, midi, gain, dur = 0.9, bright = 1) { // a soft marimba-like note: fundamental + the 4th partial, quick bloom, gentle decay
+  const st = Math.floor(t0 * SR), len = Math.floor(dur * SR), f = NOTE(midi); let p1 = 0, p2 = 0, p3 = 0;
+  for (let i = 0; i < len && st + i < out.length; i++) { const x = i / SR, env = Math.min(1, x / 0.004) * Math.exp(-x * (3.2 + midi / 40));
+    p1 += (2 * Math.PI * f) / SR; p2 += (2 * Math.PI * f * 3.93) / SR; p3 += (2 * Math.PI * f * 2) / SR;
+    if (st + i >= 0) out[st + i] += (Math.sin(p1) + 0.28 * bright * Math.sin(p2) * Math.exp(-x * 18) + 0.12 * Math.sin(p3) * Math.exp(-x * 6)) * env * gain; } }
+function bell(out, t0, midi, gain, dur = 1.6) { // a glockenspiel sparkle
+  const st = Math.floor(t0 * SR), len = Math.floor(dur * SR), f = NOTE(midi); let p1 = 0, p2 = 0;
+  for (let i = 0; i < len && st + i < out.length; i++) { const x = i / SR, env = Math.min(1, x / 0.002) * Math.exp(-x * 2.6);
+    p1 += (2 * Math.PI * f) / SR; p2 += (2 * Math.PI * f * 2.76) / SR;
+    if (st + i >= 0) out[st + i] += (Math.sin(p1) + 0.35 * Math.sin(p2) * Math.exp(-x * 9)) * env * gain; } }
+function sweep(out, t0, r, dur, lo, hi, gain) { // a paper whoosh: band of noise gliding lo → hi
+  const st = Math.floor(t0 * SR), len = Math.floor(dur * SR); let y = 0, z = 0;
+  for (let i = 0; i < len && st + i < out.length; i++) { const x = i / len, f = lo + (hi - lo) * x, a = onePole(f), b = onePole(f * 0.5);
+    y += a * ((r() * 2 - 1) - y); z += b * (y - z); const env = Math.sin(Math.PI * x) ** 1.5;
+    if (st + i >= 0) out[st + i] += (y - z) * env * gain; } }
+function boing(out, t0, gain) { // a cartoon hop: a quick rising pitch with a wobble
+  const st = Math.floor(t0 * SR), len = Math.floor(0.32 * SR); let ph = 0;
+  for (let i = 0; i < len && st + i < out.length; i++) { const x = i / len, f = 220 + 520 * (1 - Math.exp(-x * 5)) + 18 * Math.sin(x * 60);
+    ph += (2 * Math.PI * f) / SR; if (st + i >= 0) out[st + i] += Math.sin(ph) * Math.min(1, x * 30) * Math.exp(-x * 4) * gain; } }
+function scratch(out, t0, r, dur, gain) { // pencil on paper: short bursts of bright noise
+  for (let t = t0; t < t0 + dur; t += 0.11 + r() * 0.12) { const st = Math.floor(t * SR), len = Math.floor((0.05 + r() * 0.06) * SR); let y = 0, z = 0;
+    for (let i = 0; i < len && st + i < out.length; i++) { y += onePole(5200) * ((r() * 2 - 1) - y); z += onePole(2200) * (y - z);
+      if (st + i >= 0) out[st + i] += (y - z) * Math.sin((Math.PI * i) / len) * gain; } } }
+function click(out, t0, r, gain, tone = 2400) { const st = Math.floor(t0 * SR), len = Math.floor(0.025 * SR); let y = 0;
+  for (let i = 0; i < len && st + i < out.length; i++) { y += onePole(tone) * ((r() * 2 - 1) - y); if (st + i >= 0) out[st + i] += y * Math.exp(-(i / len) * 6) * gain; } }
+function thunk(out, t0, r, gain) { // a van door: a low knock with a latch click
+  const st = Math.floor(t0 * SR), len = Math.floor(0.25 * SR);
+  for (let i = 0; i < len && st + i < out.length; i++) { const x = i / SR; if (st + i >= 0) out[st + i] += (Math.sin(2 * Math.PI * 95 * x) * 0.9 + Math.sin(2 * Math.PI * 190 * x) * 0.3) * Math.exp(-x * 22) * gain; }
+  click(out, t0 + 0.03, r, gain * 0.5, 3000); }
+function engine(out, t0, dur, gain) { // a small engine turning over then idling away
+  const st = Math.floor(t0 * SR), len = Math.floor(dur * SR); let ph = 0;
+  for (let i = 0; i < len && st + i < out.length; i++) { const x = i / SR, f = 38 + 14 * Math.min(1, x / 0.8), env = Math.min(1, x / 0.15) * Math.exp(-Math.max(0, x - 1.2) * 1.2);
+    ph += (2 * Math.PI * f) / SR; if (st + i >= 0) out[st + i] += (Math.sin(ph) + 0.5 * Math.sin(2 * ph) + 0.25 * Math.sign(Math.sin(ph)) * 0.3) * env * gain; } }
+function buzz(out, t0, gain) { // a phone buzzing twice
+  for (const k of [0, 0.55]) { const st = Math.floor((t0 + k) * SR), len = Math.floor(0.38 * SR);
+    for (let i = 0; i < len && st + i < out.length; i++) { const x = i / SR; if (st + i >= 0) out[st + i] += Math.sin(2 * Math.PI * 175 * x) * (0.6 + 0.4 * Math.sign(Math.sin(2 * Math.PI * 28 * x))) * Math.min(1, x * 60, (0.38 - x) * 60) * gain; } } }
+// the stings: one musical idea each, in D major pentatonic (D E F# A B), short enough to sit between lines
+const STINGS = {
+  wow: (o, t) => [62, 66, 69, 74].forEach((m, i) => mallet(o, t + i * 0.085, m, 0.07)),            // a rising arpeggio
+  discover: (o, t) => { [74, 76, 78, 81, 83, 86].forEach((m, i) => bell(o, t + i * 0.06, m, 0.035)); mallet(o, t, 50, 0.05, 1.4, 0.5); }, // a sparkle up
+  curious: (o, t) => { mallet(o, t, 69, 0.07); mallet(o, t + 0.22, 76, 0.07); },                     // a question: up a fifth
+  giggle: (o, t) => [81, 78, 76, 78, 74].forEach((m, i) => mallet(o, t + i * 0.07, m, 0.045, 0.4)),   // a bouncy little run
+  hmm: (o, t) => { mallet(o, t, 64, 0.06, 1.2, 0.4); mallet(o, t + 0.3, 62, 0.06, 1.2, 0.4); },       // thinking: two low notes
+  warm: (o, t) => [50, 57, 62, 66].forEach((m, i) => mallet(o, t + i * 0.03, m, 0.04, 2.2, 0.3)),     // a soft open chord
+  hello: (o, t) => { mallet(o, t, 74, 0.06, 0.6); mallet(o, t + 0.12, 78, 0.06, 0.6); },             // two bright notes
+};
+export function fxWav(events = [], seconds = 30) {
+  const n = Math.ceil(seconds * SR), out = new Float32Array(n), r = rng(Math.round(seconds * 997) + events.length);
+  for (const e of events) {
+    const t = Math.max(0, e.t), s = e.sound;
+    if (STINGS[s]) STINGS[s](out, t);
+    else if (s === 'hop') boing(out, t, 0.05);
+    else if (s === 'whoosh') sweep(out, t, r, 0.35, 700, 2600, 0.09);
+    else if (s === 'cheer') sweep(out, t, r, 0.45, 500, 3400, 0.1);
+    else if (s === 'rustle') sweep(out, t, r, 0.3, 1800, 1200, 0.07);
+    else if (s === 'scratch') scratch(out, t, r, Math.min(2.4, e.dur || 1.6), 0.035);
+    else if (s === 'click') { click(out, t, r, 0.06); click(out, t + 0.09, r, 0.05, 1900); }
+    else if (s === 'door') thunk(out, t, r, 0.08);
+    else if (s === 'engine') engine(out, t, e.dur || 3, 0.06);
+    else if (s === 'buzz') buzz(out, t, 0.05);
+  }
+  const buf = Buffer.alloc(44 + n * 2);
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(SR, 24); buf.writeUInt32LE(SR * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34); buf.write('data', 36); buf.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i++) buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(out[i] * 32767))), 44 + i * 2);
+  return buf;
+}
+export const FX_SOUNDS = ['hop', 'whoosh', 'cheer', 'rustle', 'scratch', 'click', 'door', 'engine', 'buzz', ...Object.keys(STINGS)];

@@ -371,7 +371,25 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // footfalls for the sound: two steps per stride while anyone walks
   const steps = [];
   for (const p of people) for (const w of WALKS[p.who]) for (let tt = w.at + 0.15; tt < w.at + w.dur; tt += 1 / 3.4) steps.push({ t: +tt.toFixed(3), who: p.who });
-  const sounds = { env: stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none'), steps: steps.sort((a, b) => a.t - b.t) };
+  // action sounds and stings (Jeff, 17 Dec): each move carries its own sound, so every episode gets them for free.
+  // A move can also ask for one ({kind:'fx', sound, at|from}); prop close-ups sparkle; Sam's big question gets its note.
+  const FX = { jump: 'hop', wave: 'whoosh', cheer: 'cheer', shrug: 'rustle', crouch: 'rustle', write: 'scratch', binoculars: 'click', wow: 'wow', laugh: 'giggle', think: 'hmm' };
+  const STING = new Set(['wow', 'giggle', 'hmm', 'discover', 'curious', 'warm', 'hello']);
+  const cues = [];
+  for (const m of stage.moves) {
+    if (m.kind === 'fx' && m.sound) { cues.push({ t: m.at ?? lineAt(m.from ?? 0).start + (m.delay || 0), sound: m.sound, dur: m.dur }); continue; }
+    if (m.kind === 'drive') { const d0 = m.at ?? lineAt(m.from ?? 0).start; cues.push({ t: Math.max(0, d0 - 1.1), sound: 'door' }, { t: Math.max(0, d0 - 0.6), sound: 'engine', dur: 3.5 }); continue; }
+    if (m.kind === 'wave' && m.cam) { cues.push({ t: m.at + 0.05, sound: 'hello' }); continue; }
+    const snd = FX[m.kind]; if (!snd) continue;
+    const [a, b] = span(m); cues.push({ t: a + 0.35, sound: snd, dur: b - a });
+  }
+  for (const sh of shots) if (sh.kind.startsWith('prop:')) cues.push({ t: sh.from + 0.05, sound: 'discover' });
+  const q = (ep.script?.question || '').toLowerCase().replace(/[^a-z ]/g, '').trim();
+  if (q) scene.lines.forEach((l, i) => { const tx = l.text.toLowerCase().replace(/[^a-z ]/g, '').trim(); if (l.who === 'sam' && tx && (tx.includes(q) || q.includes(tx)) && times[i]) cues.push({ t: times[i].end + 0.12, sound: 'curious' }); });
+  // keep it tasteful: no two sounds within 0.6 s, no two stings within 6 s
+  cues.sort((a, b) => a.t - b.t); const fx = []; let lastS = -99;
+  for (const c of cues) { if (fx.length && c.t - fx.at(-1).t < 0.6) continue; if (STING.has(c.sound)) { if (c.t - lastS < 6) continue; lastS = c.t; } fx.push(c); }
+  const sounds = { env: stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none'), steps: steps.sort((a, b) => a.t - b.t), fx };
 
   // where each of the cast is on screen at time t (for placing overlays clear of them); none during a prop close-up
   function castBoxes(t) {

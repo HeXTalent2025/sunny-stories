@@ -73,6 +73,8 @@ const { ambienceWav } = await import('./sound.mjs');
 writeFileSync('/tmp/amb.wav', ambienceWav(sounds.env, DUR + 0.5, sounds.steps));
 const lufs = Number(/I:\s+(-?[\d.]+) LUFS/.exec(execFileSync('bash', ['-c', `"${FFMPEG}" -hide_banner -i /tmp/amb.wav -af ebur128 -f null - 2>&1 | tail -12`], { encoding: 'utf8' }))?.[1]);
 const bedGain = Number.isFinite(lufs) && lufs > -90 ? Math.pow(10, (Number(process.env.BED_LUFS || -40) - lufs) / 20) : 1; // the bed at -40 LUFS, as Jeff set it
-execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', '/tmp/parts.txt', '-i', '/tmp/voice.mp3', '-i', '/tmp/amb.wav',
-  '-filter_complex', `[2:a]volume=${bedGain.toFixed(3)}[b];[1:a][b]amix=inputs=2:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo[a]`, '-map', '0:v', '-map', '[a]', '-t', String(DUR), '-vf', 'noise=alls=3:allf=t,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
+const { fxWav } = await import('./sound.mjs');
+writeFileSync('/tmp/fx.wav', fxWav(sounds.fx || [], DUR + 0.5)); // action sounds and stings, at their own level under the voices
+execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', '/tmp/parts.txt', '-i', '/tmp/voice.mp3', '-i', '/tmp/amb.wav', '-i', '/tmp/fx.wav',
+  '-filter_complex', `[2:a]volume=${bedGain.toFixed(3)}[b];[3:a]volume=${Number(process.env.FX_GAIN || 0.7)}[fx];[1:a][b][fx]amix=inputs=3:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo[a]`, '-map', '0:v', '-map', '[a]', '-t', String(DUR), '-vf', 'noise=alls=3:allf=t,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
 console.log('done', out, DUR);
