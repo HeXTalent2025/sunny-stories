@@ -17,7 +17,8 @@ import { adminFromBasic } from './_guard.js';
 import { castMix } from './_cast.js';
 import { researchPlace, placeAnchor, checkImage } from './_truth.js';
 import { ambience, renderPng, el } from './_reel.js';
-import { track, trackClaude, trackEleven } from './_costs.js';
+import { track, trackClaude, trackEleven, costScope } from './_costs.js';
+import { Resend } from 'resend';
 import ffmpegStatic from 'ffmpeg-static';
 import { writeFile as writeFileP } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -86,7 +87,16 @@ ${b.country.map((f) => `- ${f}`).join('\n')}
 WHAT THE PLACE LOOKS LIKE (for scene settings and the narrator's descriptions; nothing outside this):
 ${['landform', 'water', 'vegetation', 'wildlife', 'colours', 'setting'].map((k) => `${k}: ${truth?.[k] || 'see facts'}`).join('\n')}
 
-THE ENDING: the children get the first stamp in their passport (a paper passport for the trip), climb into the Sunny and set off. ${b.next}
+THE SHAPE OF EVERY EPISODE (the same beats each week, so children know what comes next; one or more scenes each, in this order):
+1. Arrive: the narrator sets the place in a few vivid words; the van pulls up.
+2. Explore: the children discover what the place looks like and what lives here.
+3. A close look: someone finds or notices one real thing from the place up close (only something in the facts or the place description).
+4. First Peoples: Gran shares the First Peoples lines below.
+5. Sam's big question: Sam asks one curious question about the place; Gran or Ruby answers it from the true things.
+6. Ruby's notebook: Ruby writes down the one thing she most wants to remember (say it aloud as she writes).
+7. Stamp and away: the ending below.
+
+THE ENDING: the children get the stamp in their passport (a paper passport for the trip), climb into the Sunny and set off. ${b.next}
 
 RULES
 - 680 to 800 spoken words in total (about 5 minutes). Short lines. Kids sound like real kids, not adults.
@@ -97,7 +107,7 @@ RULES
 - Each scene's "picture" describes ONE still illustration in plain words: where we are (from the place description), who is in it (only cast members listed in "in"), what they are doing, time of day and light. No text, signs or logos. No other people up close.
 
 Reply with JSON only:
-{"title": "episode title, a few words", "logline": "one sentence for YouTube", "scenes": [{"id": "s1", "title": "short", "in": ["ruby","sam","gran","sunny" (the van, only where it is parked or driving on a road)], "picture": "…", "lines": [{"who": "narrator|gran|ruby|sam", "text": "…"}]}], "short": ["scene ids, 1 or 2 consecutive scenes that make a strong standalone 40 to 55 second YouTube Short"], "factsUsed": ["each true thing used, copied exactly from the list"]}`;
+{"title": "episode title, a few words", "logline": "one sentence for YouTube", "scenes": [{"id": "s1", "title": "short", "in": ["ruby","sam","gran","sunny" (the van, only where it is parked or driving on a road)], "picture": "…", "lines": [{"who": "narrator|gran|ruby|sam", "text": "…"}]}], "short": ["scene ids, 1 or 2 consecutive scenes that make a strong standalone 40 to 55 second YouTube Short"], "notebook": "what Ruby writes: one true thing, 12 words or fewer, from the list", "question": "Sam's big question, as he asks it", "closeLook": {"scene": "id", "what": "one of ${PROPS.join(', ')}, or null if none of them is true to the place"}, "factsUsed": ["each true thing used, copied exactly from the list"]}`;
   const j = await claude({ max_tokens: 8000, messages: [{ role: 'user', content: ask }] });
   return jsonOf(j);
 }
@@ -465,11 +475,11 @@ async function drawBoard(ep, sceneId, n) {
   execFileSync(FF, ['-y', '-loglevel', 'error', '-i', bgRaw, '-vf', `scale=${SW}:${SH}:force_original_aspect_ratio=increase,crop=${SW}:${SH}`, '-q:v', '3', bgS]);
   execFileSync(FF, ['-y', '-loglevel', 'error', '-i', bgS, '-vf', 'gblur=sigma=7', '-q:v', '4', bgB]);
   const S = `data:image/jpeg;base64,${(await readFile(bgS)).toString('base64')}`, B = `data:image/jpeg;base64,${(await readFile(bgB)).toString('base64')}`;
-  const { shots, camAt, frame } = planScene({ ep, sceneId, ffmpeg: FF, voiceFile: vo });
+  const { shots, camAt, compose } = planScene({ ep, sceneId, ffmpeg: FF, voiceFile: vo });
   const stills = [];
   for (let i = 0; i < shots.length; i++) {
     const sh = shots[i], t = +(sh.from + Math.min(1.2, (sh.to - sh.from) / 2)).toFixed(2), c = camAt(t);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SW}" height="${SH}"><defs>${puppetDefs()}</defs><g transform="translate(${SW / 2} ${SH / 2}) scale(${c.z}) translate(${-c.cx} ${-c.cy})"><image href="${c.z >= 1.35 ? B : S}" width="${SW}" height="${SH}"/>${frame(t, Math.round(t * 25), c).replace(/ filter="url\(#paper\)"/g, '')}</g></svg>`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SW}" height="${SH}"><defs>${puppetDefs()}</defs>${compose(t, Math.round(t * 25), c, { sharp: S, soft: B }).replace(/ filter="url\(#paper\)"/g, '')}</svg>`;
     const png = new Resvg(svg, { fitTo: { mode: 'width', value: 960 } }).render().asPng();
     const pf = `/tmp/st-${tag}-${i}.png`, jf = `/tmp/st-${tag}-${i}.jpg`;
     await writeFileP(pf, png);
@@ -480,9 +490,43 @@ async function drawBoard(ep, sceneId, n) {
   return stills;
 }
 
+// The YouTube thumbnail: a close-up of one of the kids from a storyboarded scene, with the place's name big and clear.
+async function thumbnail(ep, b, n) {
+  const { Resvg } = await import('@resvg/resvg-js');
+  const { planScene, W: SW, H: SH } = await import('../scripts/scene-core.mjs');
+  const { defs: puppetDefs } = await import('../scripts/puppets.mjs');
+  const FF = process.env.FFMPEG_PATH || 'ffmpeg';
+  const ids = ep.script.scenes.map((s) => s.id).filter((id) => ep.board?.[id]?.stills?.length && ep.images?.[id]?.bg && ep.audio?.scenes?.[id]);
+  let pick = null;
+  for (const want of [/^close:(sam|ruby)/, /^close:/, /^mid:/, /./]) { for (const id of ids) { const st = ep.board[id].stills.find((x) => want.test(x.kind)); if (st) { pick = { id, t: st.t }; break; } } if (pick) break; }
+  if (!pick) throw new Error('No storyboard to take a thumbnail from');
+  const tag = `th-${Date.now().toString(36)}`, bgRaw = `/tmp/${tag}-bg`, bgS = `/tmp/${tag}-s.jpg`, bgB = `/tmp/${tag}-b.jpg`, vo = `/tmp/${tag}.mp3`;
+  await writeFileP(bgRaw, Buffer.from(await (await fetch(ep.images[pick.id].bg)).arrayBuffer()));
+  await writeFileP(vo, Buffer.from(await (await fetch(ep.audio.scenes[pick.id].url)).arrayBuffer()));
+  execFileSync(FF, ['-y', '-loglevel', 'error', '-i', bgRaw, '-vf', `scale=${SW}:${SH}:force_original_aspect_ratio=increase,crop=${SW}:${SH}`, '-q:v', '3', bgS]);
+  execFileSync(FF, ['-y', '-loglevel', 'error', '-i', bgS, '-vf', 'gblur=sigma=7', '-q:v', '4', bgB]);
+  const S = `data:image/jpeg;base64,${(await readFile(bgS)).toString('base64')}`, B = `data:image/jpeg;base64,${(await readFile(bgB)).toString('base64')}`;
+  const { camAt, compose } = planScene({ ep, sceneId: pick.id, ffmpeg: FF, voiceFile: vo });
+  const font = new URL('../content/fonts/fraunces-700.ttf', import.meta.url).pathname;
+  const name = escX(b.place.replace(/ Beach$/, ''));
+  const size = name.length > 14 ? 150 : 190;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SW}" height="${SH}"><defs>${puppetDefs()}<linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0.45" stop-color="#1a2e3a" stop-opacity="0"/><stop offset="1" stop-color="#1a2e3a" stop-opacity="0.75"/></linearGradient></defs>
+    ${compose(pick.t, Math.round(pick.t * 25), camAt(pick.t), { sharp: S, soft: B }).replace(/ filter="url\(#paper\)"/g, '')}
+    <rect width="${SW}" height="${SH}" fill="url(#fade)"/>
+    <text x="90" y="${SH - 120}" font-family="Fraunces" font-size="${size}" fill="#fff" stroke="#1a2e3a" stroke-width="10" paint-order="stroke" letter-spacing="-2">${name}</text>
+    <rect x="90" y="70" rx="34" width="330" height="80" fill="#f2d58a"/><text x="255" y="124" text-anchor="middle" font-family="Fraunces" font-size="44" fill="#1a2e3a">Episode ${n}</text></svg>`;
+  const png = new Resvg(svg, { fitTo: { mode: 'width', value: 1280 }, font: { fontFiles: [font], loadSystemFonts: false, defaultFontFamily: 'Fraunces' } }).render().asPng();
+  const pf = `/tmp/${tag}.png`, jf = `/tmp/${tag}.jpg`;
+  await writeFileP(pf, png);
+  execFileSync(FF, ['-y', '-loglevel', 'error', '-i', pf, '-q:v', '2', jf]); // YouTube asks for under 2 MB
+  return (await put(`episodes/${n}/thumbnail.jpg`, await readFile(jf), { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false, allowOverwrite: true })).url;
+}
+const escX = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
 // Staging for one scene, drafted by Claude from the painted place and the lines (reviewed by Jeff before anything renders).
 const PEOPLE = ['gran', 'ruby', 'sam'];
-const MOVE_KINDS = ['point', 'open', 'wave', 'cheer', 'shrug', 'nod', 'write', 'binoculars', 'wow', 'think', 'laugh', 'jump', 'crouch', 'lookup', 'lookdown', 'shiver', 'walkin', 'walkto', 'walkout', 'turn', 'drive'];
+const PROPS = ['turtle', 'shell', 'leaf', 'fish', 'feather', 'crab', 'starfish', 'flower', 'banksia', 'rock']; // scripts/scenery.mjs
+const MOVE_KINDS = ['prop', 'point', 'open', 'wave', 'cheer', 'shrug', 'nod', 'write', 'binoculars', 'wow', 'think', 'laugh', 'jump', 'crouch', 'lookup', 'lookdown', 'shiver', 'walkin', 'walkto', 'walkout', 'turn', 'drive'];
 const SETTINGS = ['beach', 'river', 'bush', 'rainforest', 'desert', 'snow', 'rain', 'night', 'city', 'indoor', 'lookout'];
 async function draftStage(scene, bgUrl, note = '') {
   const bytes = Buffer.from(await (await fetch(bgUrl)).arrayBuffer());
@@ -506,6 +550,7 @@ Decide:
 - moves, by line number (from, to):
   gestures: point (at the mark, only when the words point at it), open (an open-arm "this place" gesture), wave (hello or goodbye), cheer (delight), shrug (not sure), nod (agreeing), write (Ruby writing in her notebook), binoculars (Sam looking at something far off)
   faces and bodies: wow (amazed), think (wondering), laugh, jump (excited), crouch (looking closely at something small on the ground), lookup (something tall or in the sky), lookdown, shiver (cold or wet)
+  close-ups: prop (a close look at a real thing from the place while a line talks about it: what = one of ${PROPS.join(', ')}; only when that thing is true to this place and in the words; at most one per scene)${scene.closeLook ? `. The script asks for a close look at a ${scene.closeLook} in this scene` : ''}
   moving: walkin (arriving at the start: fromX where they walk in from, at seconds, dur seconds), walkto (from a line, walk to toX), walkout (from a line, leave the frame), turn (from a line, face the other way: facing 1 or -1), drive (the van leaving: at seconds from the start, dur seconds)
 Pick moves that fit the words and the place, and give each of the three their own reactions. Keep it natural: one or two moves on most lines that have any, never a busy scene, and at most one walk per person.
 
@@ -515,7 +560,7 @@ Reply JSON only: {"cast": {"gran": {"x": 0.3, "facing": 1}}, "van": null or {"x"
   const cast = {};
   for (const [w, c] of Object.entries(j.cast || {})) if (PEOPLE.includes(w)) cast[w] = { x: Math.min(0.92, Math.max(0.08, Number(c.x) || 0.5)), facing: c.facing < 0 ? -1 : 1 };
   const n = scene.lines.length;
-  const moves = (j.moves || []).filter((m) => (cast[m.who] || (m.who === 'sunny' && j.van)) && MOVE_KINDS.includes(m.kind)
+  const moves = (j.moves || []).filter((m) => (m.kind === 'prop' ? PROPS.includes(m.what) : (cast[m.who] || (m.who === 'sunny' && j.van))) && MOVE_KINDS.includes(m.kind)
       && !(m.kind === 'binoculars' && m.who !== 'sam') && !(m.kind === 'write' && m.who !== 'ruby'))
     .map((m) => ['walkin', 'drive'].includes(m.kind) ? m : { ...m, from: Math.max(0, Math.min(n - 1, m.from | 0)), to: Math.max(0, Math.min(n - 1, (m.to ?? m.from) | 0)),
       ...(m.toX != null ? { toX: Math.min(1.2, Math.max(-0.2, Number(m.toX) || 0.5)) } : {}) });
@@ -524,14 +569,46 @@ Reply JSON only: {"cast": {"gran": {"x": 0.3, "facing": 1}}, "van": null or {"x"
     env: SETTINGS.includes(j.setting) ? j.setting : 'none', groundY: num(j.groundY, 0.86, 0.97, 0.955), size: num(j.size, 0.75, 1.2, 1), why: j.why || '' };
 }
 
+// The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
+const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
+  backgrounds: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
+  cards: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse' };
+const firstMonday = '2027-01-04';
+const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
+const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+// The YouTube words for Muse: title, description (with chapters and photo credits), tags. No prices, no offers.
+function youtubeText(ep, b, n) {
+  const sc = ep.script || {}, place = b.place, credits = ep.cards?.credits || [];
+  const title = `${sc.title || place} | ${place} | Sunny Stories for kids, Ep ${n}`.slice(0, 100);
+  const chapters = (ep.video?.main?.chapters || []).map((c) => `${mmss(c.at)} ${c.title}`);
+  const description = [
+    sc.logline || '',
+    '',
+    `Place ${n} of 52: ${place}, ${b.state}. Gran, Ruby and Sam visit a real Australian place every Monday, and learn something true about it.`,
+    sc.notebook ? `\nRuby's notebook this week: ${sc.notebook}` : '',
+    '',
+    `Learn the place with your kids, with facts for ages 5 to 7 and 8 to 11 and a printable activity page: https://sunnystories.co`,
+    chapters.length ? `\nChapters\n${chapters.join('\n')}` : '',
+    credits.length ? `\nPaintings based on photos by ${credits.join(', ')}, Wikimedia Commons.` : '',
+    '\nNew episode every Monday.',
+  ].filter((x) => x !== null).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  const tags = ['Sunny Stories', 'kids', 'Australia', 'learning for kids', 'Australian places', place, b.area, b.state, 'Gran Ruby and Sam', 'family'].filter(Boolean);
+  const shortTitle = `${place}: ${sc.question || sc.title || 'a new place every Monday'}`.slice(0, 95) + ' #Shorts';
+  return { title, description, tags, shortTitle, shortDescription: `${sc.logline || ''}\nFull episode on our channel. New place every Monday.\nhttps://sunnystories.co`.trim() };
+}
+
 export default async function handler(req, res) {
   if (!adminFromBasic(req)) return res.status(401).json({ error: 'Sign in' });
   const n = Number(req.query.n || req.body?.n || 1);
   const ep = (await redis.get(KEY(n))) || { n };
   // Steps can run side by side (audio and pictures), so each save merges only its own fields into the latest copy.
   const save = async (patch) => { Object.assign(ep, patch); const now = (await redis.get(KEY(n))) || { n }; await redis.set(KEY(n), { ...now, ...patch, updatedAt: Date.now() }); };
-  if (req.method === 'GET') return res.json({ ...ep, voices: (await redis.get('season_voices')) || {}, auditions: (await redis.get('season_auditions')) || {} });
+  if (req.method === 'GET') return res.json({ ...ep, voices: (await redis.get('season_voices')) || {}, auditions: (await redis.get('season_auditions')) || {}, costs: (await redis.hgetall(`episode_cost_${n}`).catch(() => null)) || {}, brief: await brief(n).then((x) => ({ place: x.place, state: x.state, area: x.area, segments: x.segments || null, airDate: airDate(n) })).catch(() => null) });
   const { action, only } = req.body || {};
+  // every paid call made while this runs also counts towards this episode's stage (shown on the tracker)
+  return costScope.run({ key: `episode_cost_${n}`, stage: STAGE_OF[action] || 'other' }, async () => {
   try {
     const b = await brief(n);
     if (action === 'truth') {
@@ -541,6 +618,7 @@ export default async function handler(req, res) {
     }
     if (action === 'script') {
       if (!ep.truth) return res.status(409).json({ error: 'Research the place first' });
+      if (req.body.notes) b.premise += `\nJeff's notes on the last draft (follow them closely): ${String(req.body.notes).slice(0, 2000)}`;
       let script = await writeScript(b, ep.truth);
       let problems = await checkScript(script, b);
       if (problems.length) { // one rewrite with the problems named
@@ -548,8 +626,9 @@ export default async function handler(req, res) {
         script = await writeScript(b, ep.truth);
         problems = await checkScript(script, b);
       }
+      const cl = script.closeLook; if (cl?.what && PROPS.includes(cl.what)) { const sc = script.scenes.find((x) => x.id === cl.scene); if (sc) sc.closeLook = cl.what; }
       const words = script.scenes.reduce((t, s) => t + s.lines.reduce((u, l) => u + l.text.split(/\s+/).length, 0), 0);
-      await save({ script, scriptCheck: { problems, words, at: Date.now() }, audio: null, images: null });
+      await save({ script, scriptCheck: { problems, words, at: Date.now() }, audio: null, images: null, approvals: { ...(ep.approvals || {}), script: null, voices: null, cut: null } });
       return res.json({ script, problems, words });
     }
     if (action === 'lines') { // an edited script: replace the spoken lines (and title/logline) of named scenes
@@ -770,14 +849,88 @@ export default async function handler(req, res) {
       return res.json({ token });
     }
     if (action === 'saveVideo') {
-      const { kind, url, seconds } = req.body;
+      const { kind, url, seconds, chapters, bytes } = req.body;
       if (!['main', 'short'].includes(kind) || !/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url || '')) return res.status(400).json({ error: 'kind and a Blob url needed' });
-      await save({ video: { ...(ep.video || {}), [kind]: { url, seconds, at: Date.now() } } });
+      const ch = Array.isArray(chapters) ? chapters.slice(0, 30).map((c) => ({ at: Number(c.at) || 0, title: String(c.title || '').slice(0, 80) })) : undefined;
+      await save({ video: { ...(ep.video || {}), [kind]: { url, seconds, bytes: Number(bytes) || undefined, chapters: ch, final: !!req.body.final, at: Date.now() } }, approvals: { ...(ep.approvals || {}), cut: null } });
       return res.json({ ok: true });
+    }
+    if (action === 'saveSceneVideo') { // one rendered scene, kept so a fix only re-renders that scene
+      const { sceneId, url, hash, seconds } = req.body;
+      if (!ep.script?.scenes?.some((x) => x.id === sceneId) || !/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url || '')) return res.status(400).json({ error: 'scene and a Blob url needed' });
+      await save({ sceneVideos: { ...(ep.sceneVideos || {}), [sceneId]: { url, hash: String(hash || ''), seconds: Number(seconds) || 0, at: Date.now() } } });
+      return res.json({ ok: true });
+    }
+    if (action === 'approve') { // Jeff's yes (or notes) on a stage: script, voices, cut
+      const { stage, ok, note } = req.body;
+      if (!['script', 'voices', 'cut'].includes(stage)) return res.status(400).json({ error: 'Stage must be script, voices or cut' });
+      await save({ approvals: { ...(ep.approvals || {}), [stage]: { ok: !!ok, note: String(note || '').slice(0, 2000), at: Date.now() } } });
+      return res.json({ ok: true });
+    }
+    if (action === 'renderLog') { // the renderer reports how long it took (sandbox time is billed by Vercel, not counted above)
+      const { what, seconds, vcpus } = req.body;
+      await save({ renders: [...(ep.renders || []).slice(-60), { what: String(what || '').slice(0, 40), seconds: Number(seconds) || 0, vcpus: Number(vcpus) || 0, at: Date.now() }] });
+      return res.json({ ok: true });
+    }
+    if (action === 'museHandover') { // everything Muse needs to put the episode and its Short on YouTube
+      if (!ep.video?.main?.final) return res.status(409).json({ error: 'Make the final cut first' });
+      const yt = youtubeText(ep, b, n), date = airDate(n);
+      const thumb = await thumbnail(ep, b, n).catch((e) => { console.error('thumbnail', e.message); return null; });
+      const md = `# Sunny Stories, Episode ${n}: ${b.place}
+
+Post on YouTube on **${longDate(date)}, 6:00 am Queensland time** (Brisbane, AEST).
+
+## Settings for both videos
+- Audience: **Yes, it's made for kids** (required: this is a children's show)
+- Category: Education
+- Playlist: Sunny Stories: Season 1
+- Comments: off (YouTube turns them off for made-for-kids videos)
+
+## Episode
+- Video: ${ep.video.main.url}
+- Thumbnail: ${thumb || '(make one from a still on the episode page)'}
+- Title: ${yt.title}
+- Tags: ${yt.tags.join(', ')}
+
+Description:
+
+${yt.description}
+
+## Short${ep.video?.short?.url ? `
+- Video: ${ep.video.short.url}
+- Title: ${yt.shortTitle}
+- Post it the same day, a few hours after the episode, and link it to the episode as the related video.
+
+Description:
+
+${yt.shortDescription}` : '\n- Not made yet.'}
+`;
+      const mdUrl = (await put(`episodes/${n}/youtube-episode-${n}.md`, md, { access: 'public', contentType: 'text/markdown; charset=utf-8', addRandomSuffix: false, allowOverwrite: true })).url;
+      const muse = { ...(ep.muse || {}), md: mdUrl, thumb, yt, date, builtAt: Date.now() };
+      await save({ muse });
+      const to = process.env.CONTENT_EMAIL; // the same inbox as the weekly Muse pack, set in Vercel
+      if (to && process.env.RESEND_API_KEY && req.body.email !== false) await new Resend(process.env.RESEND_API_KEY).emails.send({
+        from: 'Sunny Stories <stories@sunnystories.co>', to, subject: `YouTube pack ready: Episode ${n}, ${b.place} (${longDate(date)})`,
+        html: `<p>Episode ${n} is ready for Muse to put on YouTube on ${longDate(date)}, 6:00 am Queensland time.</p>
+          <p><a href="${mdUrl}">Instructions, title and description</a><br><a href="${ep.video.main.url}">The episode</a>${ep.video.short?.url ? `<br><a href="${ep.video.short.url}">The Short</a>` : ''}${thumb ? `<br><a href="${thumb}">The thumbnail</a>` : ''}</p>
+          <p>Pass it to Muse, then tap <b>Handed to Muse</b> on sunnystories.co/episode?n=${n}.</p>`,
+      }).catch((e) => console.error('muse email', e.message));
+      return res.json({ muse });
+    }
+    if (action === 'museStatus') { // handed → scheduled → live, and the YouTube links once it's up
+      const { step, youtube, short } = req.body;
+      const m = { ...(ep.muse || {}) };
+      if (['handed', 'scheduled', 'live'].includes(step)) m[`${step}At`] = Date.now();
+      if (step === 'undo') { delete m.handedAt; delete m.scheduledAt; delete m.liveAt; }
+      const yt = (u) => (/^https:\/\/(www\.)?(youtube\.com|youtu\.be)\//.test(u || '') ? u : undefined);
+      if (yt(youtube)) m.youtube = youtube; if (yt(short)) m.youtubeShort = short;
+      await save({ muse: m });
+      return res.json({ muse: m });
     }
     return res.status(400).json({ error: 'Unknown action' });
   } catch (e) {
     console.error('episode', action, e);
     return res.status(500).json({ error: e.message });
   }
+  });
 }

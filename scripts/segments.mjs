@@ -2,7 +2,8 @@
 //   stamp: this week's passport stamp lands on the passport page
 //   map:   all of Australia with the season's stops, then a zoom to this week's place and a dotted line to
 //          a "?" for next Monday (never named: locked places stay a mystery, see next/_build.py)
-// N=1 PLACE="Mooloolaba Beach" THEME=coast STATE=QLD LON=153.12 LAT=-26.68 HINT="Somewhere further north" FFMPEG=… node scripts/segments.mjs stamp|map out.mp4
+//   notebook: Ruby's notebook page, the week's key fact written in by hand (NOTE="…", from the script's notebook line)
+// N=1 PLACE="Mooloolaba Beach" THEME=coast STATE=QLD LON=153.12 LAT=-26.68 HINT="Somewhere further north" FFMPEG=… node scripts/segments.mjs stamp|map|notebook out.mp4
 import { Resvg } from '@resvg/resvg-js';
 import { spawn, execFileSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
@@ -16,6 +17,8 @@ const { FFMPEG = 'ffmpeg', PLACE = 'Mooloolaba Beach', THEME = 'coast', STATE = 
 const N = Number(process.env.N || 1), LON = Number(process.env.LON || 153.12), LAT = Number(process.env.LAT || -26.68);
 const NEXT_DLAT = Number(process.env.NEXT_DLAT || 0.8), NEXT_DLON = Number(process.env.NEXT_DLON || 0); // only the direction of next week
 const W = 1920, H = 1080, FPS = 25;
+const hand = [join(here, '../content/fonts/patrick-hand-400.ttf'), join(here, 'patrick-hand-400.ttf')].find(existsSync);
+const NOTE = process.env.NOTE || 'Mooloolaba sits where the Mooloolah River meets the sea.';
 const fontFile = FONT || [join(here, '../content/fonts/fraunces-700.ttf'), join(here, 'fraunces-700.ttf')].find(existsSync);
 const E = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const ease = (a, b, t) => { const k = Math.max(0, Math.min(1, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
@@ -101,9 +104,35 @@ function mapFrame(t) {
       <text x="140" y="${H - 116}" font-family="Fraunces" font-size="54" fill="${C.ink}">${E(HINT)}</text></g>`;
 }
 
-const DUR = kind === 'stamp' ? 5.5 : 8;
+// Ruby's notebook: the page tilts in, the week's fact is written in her hand, the doodle of the week draws itself
+function wrap(text, max) { const out = []; let line = '';
+  for (const w of text.split(/\s+/)) { if ((line + ' ' + w).trim().length > max) { out.push(line); line = w; } else line = (line + ' ' + w).trim(); }
+  if (line) out.push(line); return out; }
+const NOTE_LINES = wrap(NOTE, 30), NOTE_CHARS = NOTE_LINES.join('').length, WRITE_FROM = 1.3, WRITE_FOR = Math.min(4.2, 0.07 * NOTE_CHARS + 0.6);
+function notebookFrame(t) {
+  const inK = ease(0, 0.9, t), tilt = -3 + 2 * inK, y0 = 60 + (1 - inK) * 120;
+  let left = Math.max(0, Math.floor(((t - WRITE_FROM) / WRITE_FOR) * NOTE_CHARS));
+  const lines = NOTE_LINES.map((l) => { const s = l.slice(0, left); left = Math.max(0, left - l.length); return s; });
+  const doodle = ease(WRITE_FROM + WRITE_FOR + 0.1, WRITE_FROM + WRITE_FOR + 1.3, t);
+  const rules = Array.from({ length: 10 }, (_, i) => `<path d="M560 ${300 + i * 70} H${W - 420}" stroke="#9cc3d8" stroke-width="2.5" opacity="0.6"/>`).join('');
+  const rings = Array.from({ length: 11 }, (_, i) => `<ellipse cx="520" cy="${230 + i * 66}" rx="34" ry="13" fill="none" stroke="#8d8577" stroke-width="7"/>`).join('');
+  return `<rect width="${W}" height="${H}" fill="#e9dcc0"/>
+    <g transform="translate(0 ${y0}) rotate(${tilt} ${W / 2} ${H / 2})">
+      <rect x="500" y="170" width="${W - 880}" height="${H - 240}" rx="18" fill="#2f8f8a"/>
+      <rect x="520" y="160" width="${W - 900}" height="${H - 250}" rx="12" fill="#fffdf6" stroke="#ddd3bd" stroke-width="3"/>
+      <path d="M620 160 V${H - 90}" stroke="#ec9a8a" stroke-width="3" opacity="0.7"/>${rules}${rings}
+      <text x="660" y="250" font-family="Patrick Hand" font-size="46" fill="${C.ocean}">Ruby's notebook · ${E(PLACE)}</text>
+      ${lines.map((l, i) => `<text x="660" y="${368 + i * 140}" font-family="Patrick Hand" font-size="78" fill="#2b3a55">${E(l)}</text>`).join('')}
+      <g transform="translate(${W - 700} ${H - 400}) scale(7.5)" fill="none" stroke="${C.terra}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="${doodle ? 1 : 0}">
+        <path d="${M.icons[THEME]}" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${(1 - doodle).toFixed(3)}"/></g>
+    </g>`;
+}
+
+const DUR = kind === 'stamp' ? 5.5 : kind === 'notebook' ? Math.max(6.5, WRITE_FROM + WRITE_FOR + 2.4) : 8;
 // sound: a soft thunk for the stamp; a pencil-on-paper hiss while the line draws, and a pop for the "?"
-const audio = kind === 'stamp'
+const audio = kind === 'notebook'
+  ? `anoisesrc=d=${WRITE_FOR.toFixed(2)}:c=pink:a=0.05:s=44100,bandpass=f=3800:w=2200,volume='0.6+0.4*sin(2*PI*5.5*t)':eval=frame,afade=t=in:d=0.1,afade=t=out:st=${(WRITE_FOR - 0.2).toFixed(2)}:d=0.2,adelay=${WRITE_FROM * 1000}|${WRITE_FROM * 1000},apad=whole_dur=${DUR}`
+  : kind === 'stamp'
   ? `aevalsrc='0.9*sin(2*PI*70*t)*exp(-14*t)+0.5*sin(2*PI*140*t)*exp(-22*t)':d=0.6:s=44100,adelay=950|950,apad=whole_dur=${DUR}`
   : `anoisesrc=d=2:c=pink:a=0.06:s=44100,bandpass=f=3200:w=1800,afade=t=in:d=0.2,afade=t=out:st=1.7:d=0.3,adelay=3800|3800,apad=whole_dur=${DUR}[n];aevalsrc='0.5*sin(2*PI*660*t)*exp(-18*t)':d=0.4:s=44100,adelay=5650|5650,apad=whole_dur=${DUR}[p];[n][p]amix=inputs=2:normalize=0`;
 const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono',
@@ -112,8 +141,8 @@ const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-fram
 const write = (b) => new Promise((r) => (ff.stdin.write(b) ? r() : ff.stdin.once('drain', r)));
 for (let f = 0; f < DUR * FPS; f++) {
   const t = f / FPS;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${TEX}</defs>${kind === 'stamp' ? stampFrame(t) : mapFrame(t)}</svg>`;
-  await write(new Resvg(svg, { font: { fontFiles: [fontFile], loadSystemFonts: false, defaultFontFamily: 'Fraunces' } }).render().asPng());
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${TEX}</defs>${kind === 'stamp' ? stampFrame(t) : kind === 'notebook' ? notebookFrame(t) : mapFrame(t)}</svg>`;
+  await write(new Resvg(svg, { font: { fontFiles: [fontFile, hand].filter(Boolean), loadSystemFonts: false, defaultFontFamily: 'Fraunces' } }).render().asPng());
 }
 ff.stdin.end();
 await new Promise((r) => ff.on('close', r));

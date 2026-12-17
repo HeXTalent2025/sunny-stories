@@ -1,0 +1,121 @@
+// The final cut of a puppet episode, and its YouTube Short. Runs where there's time and cores (a Vercel sandbox):
+//   SITE=https://sunnystories.co ADMIN_KEY=… N=1 FFMPEG=… node scripts/assemble-episode.mjs
+// 1. Every scene Jeff approved on the storyboard is rendered with scripts/puppet-scene.mjs, unless the same scene
+//    (same staging, place, voices and renderer) was rendered before: then the saved copy is reused. So a fix to one
+//    scene re-renders only that scene. FORCE=s3,s5 re-renders those anyway; ALLOW_UNAPPROVED=1 renders the rest too.
+// 2. Title card → scenes (Ruby's notebook after the scene she writes in) → stamp → map to next week → end card,
+//    joined with a soft dip through paper, levelled to -14 LUFS (YouTube's loudness), chapters from the scene titles.
+// 3. The Short: the script's short scenes, framed for 9:16 over a softened copy of the same picture, with an end card.
+// 4. Both go to Blob and back to the episode (saveVideo), and the time taken is logged (renderLog).
+import { spawn } from 'node:child_process';
+import { writeFileSync, readFileSync, existsSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+import { put } from '@vercel/blob/client';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const { SITE = 'https://sunnystories.co', ADMIN_KEY, FFMPEG = 'ffmpeg' } = process.env;
+const N = Number(process.env.N || 1), FORCE = (process.env.FORCE || '').split(',').filter(Boolean);
+const RENDERER = 'puppets-2026-12-17'; // bump when the renderer changes, so saved scenes are made again
+const W = 1920, H = 1080, FPS = 25, PAPER = '0xf5fbfd', DIP = 0.3;
+const api = async (body) => {
+  const r = await fetch(`${SITE}/api/episode${body ? '' : `?n=${N}`}`, { method: body ? 'POST' : 'GET', headers: { 'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify({ n: N, ...body }) : undefined });
+  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  return r.json();
+};
+const sh = (cmd, args, env = {}) => new Promise((ok, no) => {
+  const p = spawn(cmd, args, { env: { ...process.env, ...env }, stdio: ['ignore', 'inherit', 'pipe'] });
+  let err = ''; p.stderr.on('data', (d) => { err = (err + d).slice(-4000); process.stderr.write(d); });
+  p.on('close', (c) => (c ? no(new Error(err)) : ok()));
+});
+const ff = (args) => sh(FFMPEG, ['-y', '-hide_banner', '-loglevel', 'error', ...args]);
+const dur = (f) => new Promise((ok) => { const p = spawn(FFMPEG, ['-i', f], { stdio: ['ignore', 'ignore', 'pipe'] }); let e = ''; p.stderr.on('data', (d) => { e += d; });
+  p.on('close', () => { const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(e); ok(m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0); }); });
+const get = async (url, f) => { writeFileSync(f, Buffer.from(await (await fetch(url)).arrayBuffer())); return f; };
+async function upload(file, name) {
+  const { token } = await api({ action: 'uploadToken', name });
+  return (await put(`episodes/${N}/${name}`, readFileSync(file), { access: 'public', token, contentType: name.endsWith('.mp4') ? 'video/mp4' : 'application/octet-stream', allowOverwrite: true })).url;
+}
+
+const t0 = Date.now();
+const ep = await api();
+const scenes = ep.script.scenes, seg = ep.brief?.segments || {};
+const notApproved = scenes.filter((s) => !ep.stage?.[s.id]?.ok).map((s) => s.id);
+if (notApproved.length && !process.env.ALLOW_UNAPPROVED) throw new Error(`Not approved on the storyboard yet: ${notApproved.join(', ')} (ALLOW_UNAPPROVED=1 to render anyway)`);
+
+// 1. scenes
+const files = {};
+for (const s of scenes) {
+  const hash = createHash('sha1').update(JSON.stringify([RENDERER, ep.stage?.[s.id], ep.images?.[s.id]?.bg, ep.images?.[s.id]?.marks, ep.audio?.scenes?.[s.id]?.url])).digest('hex').slice(0, 16);
+  const saved = ep.sceneVideos?.[s.id], f = `/tmp/scene-${s.id}.mp4`;
+  if (saved?.hash === hash && !FORCE.includes(s.id)) { console.log('reuse', s.id); files[s.id] = await get(saved.url, f); continue; }
+  console.log('render', s.id);
+  const st = Date.now();
+  await sh(process.execPath, [join(here, 'puppet-scene.mjs'), f], { SCENE: s.id, N: String(N) });
+  const url = await upload(f, `scene-${s.id}-${hash}.mp4`);
+  await api({ action: 'saveSceneVideo', sceneId: s.id, url, hash, seconds: await dur(f) });
+  await api({ action: 'renderLog', what: `scene ${s.id}`, seconds: Math.round((Date.now() - st) / 1000), vcpus: os.cpus().length }).catch(() => {});
+  files[s.id] = f;
+}
+
+// 2. segments and cards
+const segEnv = { N: String(N), PLACE: ep.brief?.place || '', STATE: ep.brief?.state || 'QLD', THEME: seg.theme || 'coast', LON: String(seg.lon ?? 153.12), LAT: String(seg.lat ?? -26.68),
+  HINT: seg.hint || 'Somewhere new', NEXT_DLAT: String(seg.nextDLat ?? 0), NEXT_DLON: String(seg.nextDLon ?? 0), NOTE: ep.script.notebook || '' };
+for (const k of ['stamp', 'map', ...(ep.script.notebook ? ['notebook'] : [])]) await sh(process.execPath, [join(here, 'segments.mjs'), k, `/tmp/seg-${k}.mp4`], segEnv);
+const card = async (url, seconds, out) => { await get(url, `${out}.png`);
+  await ff(['-loop', '1', '-framerate', String(FPS), '-t', String(seconds), '-i', `${out}.png`, '-f', 'lavfi', '-t', String(seconds), '-i', 'anullsrc=r=48000:cl=stereo',
+    '-vf', `scale=${W}:${H},format=yuv420p`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', out]); return out; };
+const title = await card(ep.cards.title, 4, '/tmp/card-title.mp4'), end = await card(ep.cards.end, 6, '/tmp/card-end.mp4');
+
+// order: title, scenes (notebook after the scene where Ruby writes, else before the last scene), stamp, map, end
+const writes = scenes.findIndex((s) => ep.stage?.[s.id]?.moves?.some((m) => m.kind === 'write') || s.lines.some((l) => l.who === 'ruby' && /notebook|write/i.test(l.text)));
+const noteAfter = writes >= 0 ? writes : scenes.length - 2;
+const parts = [{ f: title, title: null }];
+scenes.forEach((s, i) => { parts.push({ f: files[s.id], title: s.title }); if (ep.script.notebook && i === noteAfter) parts.push({ f: '/tmp/seg-notebook.mp4', title: "Ruby's notebook" }); });
+parts.push({ f: '/tmp/seg-stamp.mp4', title: 'Stamp' }, { f: '/tmp/seg-map.mp4', title: 'Where to next?' }, { f: end, title: null });
+
+// every part the same shape, with a short dip through paper at both ends, then joined
+const norm = [];
+for (let i = 0; i < parts.length; i++) {
+  const d = await dur(parts[i].f), o = `/tmp/norm-${i}.mp4`;
+  await ff(['-i', parts[i].f, '-vf', `scale=${W}:${H},fps=${FPS},format=yuv420p,fade=t=in:d=${DIP}:color=${PAPER},fade=t=out:st=${(d - DIP).toFixed(2)}:d=${DIP}:color=${PAPER}`,
+    '-af', `aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.15,afade=t=out:st=${(d - 0.2).toFixed(2)}:d=0.2`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', o]);
+  norm.push({ ...parts[i], f: o, d: await dur(o) });
+}
+writeFileSync('/tmp/list.txt', norm.map((p) => `file '${p.f}'`).join('\n'));
+await ff(['-f', 'concat', '-safe', '0', '-i', '/tmp/list.txt', '-c', 'copy', '/tmp/joined.mp4']);
+await ff(['-i', '/tmp/joined.mp4', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '/tmp/episode.mp4']);
+
+// chapters: one per scene/segment, at least 10s each (YouTube's rule), the first at 0:00
+const chapters = []; let at = 0;
+for (const p of norm) { if (p.title) chapters.push({ at: Math.round(at), title: p.title }); at += p.d; }
+if (chapters.length) chapters[0].at = 0;
+const merged = chapters.filter((c, i) => i === 0 || c.at - chapters[i - 1].at >= 10 || false).filter((c, i, a) => i === a.length - 1 || a[i + 1].at - c.at >= 10);
+const mainUrl = await upload('/tmp/episode.mp4', `episode-${N}.mp4`);
+await api({ action: 'saveVideo', kind: 'main', final: true, url: mainUrl, seconds: Math.round(await dur('/tmp/episode.mp4')), bytes: statSync('/tmp/episode.mp4').size, chapters: merged.length >= 3 ? merged : [] });
+console.log('episode', mainUrl, (statSync('/tmp/episode.mp4').size / 1e6).toFixed(1), 'MB');
+
+// 3. the Short
+const shortIds = (ep.script.short || []).filter((id) => files[id]);
+if (shortIds.length) {
+  const endShort = await get(ep.cards.endShort, '/tmp/end-short.png');
+  const vparts = [];
+  for (const id of shortIds) {
+    const o = `/tmp/short-${id}.mp4`, d = await dur(files[id]);
+    await ff(['-i', files[id], '-filter_complex', `[0:v]split[a][b];[a]scale=-2:1920,crop=1080:1920,gblur=sigma=24,eq=brightness=0.04:saturation=0.8[bg];[b]scale=1080:-2[fg];[bg][fg]overlay=0:(H-h)/2-80,fps=${FPS},format=yuv420p,fade=t=in:d=${DIP}:color=${PAPER},fade=t=out:st=${(d - DIP).toFixed(2)}:d=${DIP}:color=${PAPER}[v]`,
+      '-map', '[v]', '-map', '0:a', '-af', 'aresample=48000,aformat=channel_layouts=stereo', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-c:a', 'aac', '-b:a', '192k', o]);
+    vparts.push(o);
+  }
+  await ff(['-loop', '1', '-framerate', String(FPS), '-t', '3', '-i', endShort, '-f', 'lavfi', '-t', '3', '-i', 'anullsrc=r=48000:cl=stereo', '-vf', 'scale=1080:1920,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', '/tmp/short-end.mp4']);
+  writeFileSync('/tmp/slist.txt', [...vparts, '/tmp/short-end.mp4'].map((f) => `file '${f}'`).join('\n'));
+  await ff(['-f', 'concat', '-safe', '0', '-i', '/tmp/slist.txt', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '/tmp/short.mp4']);
+  const s = await dur('/tmp/short.mp4');
+  if (s > 60) console.log(`note: the Short is ${s.toFixed(0)}s; Shorts can run to 3 minutes, but under 60s works best`);
+  const shortUrl = await upload('/tmp/short.mp4', `short-${N}.mp4`);
+  await api({ action: 'saveVideo', kind: 'short', final: true, url: shortUrl, seconds: Math.round(s), bytes: statSync('/tmp/short.mp4').size });
+  console.log('short', shortUrl);
+}
+await api({ action: 'renderLog', what: 'final cut', seconds: Math.round((Date.now() - t0) / 1000), vcpus: os.cpus().length }).catch(() => {});
+console.log('done in', Math.round((Date.now() - t0) / 60000), 'min');

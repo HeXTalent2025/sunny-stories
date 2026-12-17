@@ -7,6 +7,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planScene, W, H } from './scene-core.mjs';
 import { defs } from './puppets.mjs';
+import { prop, PROPS } from './scenery.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const OUT = process.argv[2] || '/tmp/sheets', FF = process.env.FFMPEG || 'ffmpeg';
@@ -23,9 +24,9 @@ function place(sky, ground, name) {
   return `data:image/jpeg;base64,${readFileSync(f).toString('base64')}`;
 }
 function still(ep, sceneId, t, bg, wide) {
-  const { camAt, frame } = planScene({ ep, sceneId, ffmpeg: FF, voiceFile: silent });
-  const c = wide ? { z: 1.25, cx: W * 0.5, cy: H * 0.5 } : { z: Number(process.env.SHEET_Z || 1.85), cx: W * 0.5, cy: H * 0.72 };
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${defs()}</defs><g transform="translate(${W / 2} ${H / 2}) scale(${c.z}) translate(${-c.cx} ${-c.cy})"><image href="${bg}" width="${W}" height="${H}"/>${frame(t, Math.round(t * 25), c)}</g></svg>`;
+  const { compose } = planScene({ ep, sceneId, ffmpeg: FF, voiceFile: silent });
+  const c = wide ? { z: 1, cx: W * 0.5, cy: H * 0.5 } : { z: Number(process.env.SHEET_Z || 1.85), cx: W * 0.5, cy: H * 0.72 };
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${defs()}</defs>${compose(t, Math.round(t * 25), c, { sharp: bg, soft: bg })}</svg>`;
   return `data:image/png;base64,${Buffer.from(new Resvg(svg, { fitTo: { mode: 'width', value: 640 } }).render().asPng()).toString('base64')}`;
 }
 function sheet(file, title, cells, cols) {
@@ -75,4 +76,11 @@ const sc = SET.map(([env, label, sky, ground], i) => {
   return { img: still(e, env, 8.2 + i * 0.4, bg, true), label };
 });
 sheet('settings.png', 'Settings and their life', sc, 3);
+// ---- props for close-ups ----
+const pc = PROPS.map((what) => {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><defs>${defs()}</defs><rect width="640" height="360" fill="#efe6d2"/>
+    <g transform="translate(320 175) scale(0.42)" filter="url(#lift)">${prop(what, 0.8)}</g></svg>`;
+  return { img: `data:image/png;base64,${Buffer.from(new Resvg(svg).render().asPng()).toString('base64')}`, label: what[0].toUpperCase() + what.slice(1) };
+});
+sheet('props.png', 'Close-ups of real things', pc, 5);
 console.log('done', OUT);

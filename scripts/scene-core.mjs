@@ -2,6 +2,7 @@
 // (api/episode.js action 'board'): staging, line timings, mouths, gestures, the camera plan, and the SVG of any moment.
 import { execFileSync } from 'node:child_process';
 import * as P from './puppets.mjs';
+import { foreground, prop as drawProp, PROPS } from './scenery.mjs';
 
 export const FPS = 25, W = 1920, H = 1080, GROUND = 0.955 * H;
 const HEIGHT = { gran: 0.46, ruby: 0.37, sam: 0.30 }, VAN_SCALE = (0.52 * 1080) / 604; // the van stands a little taller than Gran
@@ -125,7 +126,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     if (ENV === 'rain') out += RAIN.map((g) => { const x = wrap(g.x - t * 120, W), y = wrap(g.y + t * (700 + 300 * g.s), H); if (!inView(x, y)) return '';
       return `<path d="M${x.toFixed(1)} ${y.toFixed(1)} l-6 ${(22 + 14 * g.s).toFixed(1)}" stroke="#e8f2fa" stroke-width="2" opacity="0.45" stroke-linecap="round"/>`; }).join('');
     if (ENV === 'night') {
-      out += STARS.map((g) => { const x = g.x, y = g.y * H * 0.42; if (!inView(x, y)) return ''; const o = 0.6 + 0.4 * Math.pow(Math.max(0, Math.sin(t * g.sp * 1.5 + g.ph)), 3);
+      out += STARS.map((g) => { const x = g.x, y = g.y * 0.42; if (!inView(x, y)) return ''; const o = 0.6 + 0.4 * Math.pow(Math.max(0, Math.sin(t * g.sp * 1.5 + g.ph)), 3);
         return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(2.5 + 3 * g.s).toFixed(1)}" fill="#fff7d6" opacity="${o.toFixed(2)}"/>`; }).join('');
       out += FLIES.map((g) => { const x = g.x + Math.sin(t * g.sp + g.ph) * 60, y = H * 0.62 + g.y * 0.3 + Math.cos(t * g.sp * 0.8 + g.ph) * 40; if (!inView(x, y)) return ''; const o = Math.pow(Math.max(0, Math.sin(t * 2 * g.sp + g.ph)), 2);
         return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="#f4f08a" opacity="${(0.15 + 0.75 * o).toFixed(2)}"/>`; }).join('');
@@ -225,8 +226,16 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       else if (speaking && !talking && where[speaking.who]) look = Math.sign((where[speaking.who].x - pos.x) * pos.facing) * 0.7;
       const nod = W_.nod * Math.sin(t * 9) * 5 + (talking ? mouth * 5 + Math.sin(t * 4.7) * 2 : 0) + W_.laugh * Math.sin(t * 14) * 3
         - W_.lookup * 8 + W_.lookdown * 8 + W_.shrug * 5 - W_.think * 5;
+      // small life: breathing, a slow weight shift, and listeners nodding now and then while someone else talks
+      const seed = { gran: 0.3, ruby: 1.7, sam: 2.9 }[p.who];
+      if (!pos.step) pos = { ...pos, y: pos.y - (Math.sin(t * 1.7 + seed) * 0.5 + 0.5) * 5 * pos.scale, x: pos.x + Math.sin(t * 0.37 + seed * 2) * 3 };
+      let listenNod = 0;
+      if (speaking && !talking && speaking.end - speaking.start > 2.5) {
+        const li = times.indexOf(speaking), mid = (speaking.start + speaking.end) / 2;
+        if ((li * 7 + Math.round(seed * 10)) % 3 === 0) listenNod = Math.max(0, 1 - Math.abs(t - mid) / 0.8) * Math.sin(t * 8) * 4;
+      }
       if (!seen(c, pos.x - 260 * pos.scale, pos.y - 1060 * pos.scale, pos.x + 260 * pos.scale, pos.y + 10)) return '';
-      return BUILD[p.who][0]({ ...pos, t, mouth, blink, arm, point: W_.point > 0.4 && !open ? 1 : 0, look, nod, write: W_.write, crouch: W_.crouch, face, lookY, binocs: W_.binoculars });
+      return BUILD[p.who][0]({ ...pos, t, mouth, blink, arm, point: W_.point > 0.4 && !open ? 1 : 0, look, nod: nod + listenNod, write: W_.write, crouch: W_.crouch, face, lookY, binocs: W_.binoculars });
     }).join('');
   }
 
@@ -276,7 +285,9 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const cur = shots.at(-1).kind;
     let shot;
     const onScreen = (w) => people.some((q) => q.who === w);
-    if (pts.filter(onScreen).length) shot = { kind: `point:${pts.join()}`, cam: pointShot([...new Set(pts.filter(onScreen))], l.start) };
+    const pr = stage.moves.find((m) => m.kind === 'prop' && PROPS.includes(m.what) && i >= m.from && i <= (m.to ?? m.from));
+    if (pr) shot = { kind: `prop:${pr.what}`, cam: WIDE };                       // a close look at the real thing
+    else if (pts.filter(onScreen).length) shot = { kind: `point:${pts.join()}`, cam: pointShot([...new Set(pts.filter(onScreen))], l.start) };
     else if (!onScreen(l.who) || Math.abs(posAt(people.find((q) => q.who === l.who), l.start).x - W / 2) > W * 0.55) shot = { kind: 'wide', cam: WIDE };              // narration: the whole picture
     else if (opens.length) shot = { kind: 'wide', cam: WIDE };                   // "this is the place": show the place
     else if (l.end - l.start >= 1.4 || (l.end - l.start >= 0.9 && cur !== `close:${l.who}`)) shot = { kind: `close:${l.who}`, cam: closeOn(l.who, l.start) };
@@ -288,6 +299,13 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     shots.push({ ...shot, from });
   });
   shots.forEach((s, i) => { s.to = shots[i + 1]?.from ?? DUR; });
+  // a close look at a prop lasts 4s at most, then back to whoever is talking
+  for (let i = 0; i < shots.length; i++) {
+    const s = shots[i]; if (!s.kind.startsWith('prop:') || s.to - s.from <= 4.5) continue;
+    const at = s.from + 4, l = times.find((q) => at >= q.start - 0.1 && at <= q.end + 0.1) || times.find((q) => q.start >= at);
+    const who = l && people.some((q) => q.who === l.who) ? l.who : null;
+    shots.splice(i + 1, 0, { kind: who ? `close:${who}` : 'wide', cam: who ? closeOn(who, at) : WIDE, from: at, to: s.to }); s.to = at; i++;
+  }
   // a close shot held longer than 7s cuts to a mid shot of the speaker and whoever stands nearest, halfway through
   for (let i = 0; i < shots.length; i++) {
     const s = shots[i];
@@ -308,5 +326,33 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     return clampCam({ z: s.cam.z * (1 + 0.035 * k), cx: s.cam.cx, cy: s.cam.cy });
   }
 
-  return { scene, stage, times, shots, camAt, frame, DUR, people, env };
+  const shotAt = (t) => shots.findLast((q) => t >= q.from) || shots[0];
+
+  // ---- one finished picture: the place (moving a little less than the cast), the cast, the setting's foreground
+  // (moving a little more), or a close-up of a prop. bg = { sharp, soft } image hrefs; returns the inside of an <svg> ----
+  const FG = stage.fg === false ? '' : (stage.env || (mark?.horizonY != null ? 'beach' : ''));
+  const layerCam = (c, k) => { const z = 1 + (c.z - 1) * k, vw = W / z, vh = H / z;
+    const cx = Math.min(W - vw / 2, Math.max(vw / 2, W / 2 + (c.cx - W / 2) * k)), cy = Math.min(H - vh / 2, Math.max(vh / 2, H / 2 + (c.cy - H / 2) * k));
+    return `translate(${W / 2} ${H / 2}) scale(${z.toFixed(4)}) translate(${(-cx).toFixed(1)} ${(-cy).toFixed(1)})`; };
+  function compose(t, f, c, bg, { blend = false } = {}) {
+    const sh = shotAt(t);
+    if (sh.kind.startsWith('prop:')) {
+      const k = Math.min(1, (t - sh.from) / 0.5), e = 1 - (1 - k) * (1 - k);
+      return `<image href="${bg.soft}" width="${W}" height="${H}"/><rect width="${W}" height="${H}" fill="#f5efe0" opacity="0.35"/>
+        <ellipse cx="${W / 2}" cy="${H * 0.82}" rx="${240 * e}" ry="28" fill="#2a1d10" opacity="0.16"/>
+        <g transform="translate(${W / 2} ${H * 0.47 + Math.sin(t * 1.4) * 10}) scale(${(0.88 + 0.12 * e) * 1.15})" filter="url(#lift)">${drawProp(sh.kind.slice(5), t)}</g>`;
+    }
+    const soft = Math.max(0, Math.min(1, (c.z - 1.15) / 0.9));
+    const back = blend ? `<image href="${bg.soft}" width="${W}" height="${H}"/><image href="${bg.sharp}" width="${W}" height="${H}" opacity="${(1 - soft).toFixed(2)}"/>`
+      : `<image href="${c.z >= 1.35 ? bg.soft : bg.sharp}" width="${W}" height="${H}"/>`;
+    const fgOp = Math.max(0, Math.min(1, 1 - (c.z - 1.15) / 0.35)); // the foreground falls away on close shots
+    const fg = FG && fgOp > 0.02 ? `<g transform="${layerCam(c, 1.22)}" opacity="${fgOp.toFixed(2)}">${foreground(FG, t, W, H)}</g>` : '';
+    return `<g transform="${layerCam(c, 0.9)}">${back}</g><g transform="${layerCam(c, 1)}">${frame(t, f, c)}</g>${fg}`;
+  }
+  // footfalls for the sound: two steps per stride while anyone walks
+  const steps = [];
+  for (const p of people) for (const w of WALKS[p.who]) for (let tt = w.at + 0.15; tt < w.at + w.dur; tt += 1 / 3.4) steps.push({ t: +tt.toFixed(3), who: p.who });
+  const sounds = { env: stage.env || (mark?.horizonY != null ? 'beach' : 'none'), steps: steps.sort((a, b) => a.t - b.t) };
+
+  return { scene, stage, times, shots, camAt, shotAt, frame, compose, DUR, people, env, sounds };
 }

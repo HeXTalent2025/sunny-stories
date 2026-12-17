@@ -76,6 +76,33 @@
   button.slim { margin-top: 0; min-height: 44px; }
   details.lines-d summary { cursor: pointer; font-size: .9rem; color: var(--deep); }
   details.lines-d audio { width: 100%; margin: 8px 0; }
+  .track { background: #fff; border-radius: 22px; box-shadow: inset 0 0 0 1px var(--line); padding: 22px clamp(16px, 3vw, 28px); display: grid; gap: 20px; }
+  .track-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px; }
+  .track-head p { margin: 0; color: var(--soft); font-size: .92rem; }
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; counter-reset: st; }
+  .steps li { position: relative; padding: 12px 12px 10px; border-radius: 14px; background: #f5fbfd; display: grid; gap: 2px; min-width: 0; }
+  .steps li::before { counter-increment: st; content: counter(st); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 .78rem 'Plus Jakarta Sans'; background: #dfeaf0; color: var(--soft); margin-bottom: 6px; }
+  .steps .nm { font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 1.02rem; }
+  .steps .who { font-size: .8rem; font-weight: 700; color: var(--soft); }
+  .steps .cost { font-size: .78rem; color: var(--soft); }
+  .steps li.done::before { content: '✓'; background: var(--ok); color: #fff; }
+  .steps li.you { background: #fff6dc; box-shadow: inset 0 0 0 2px #f2d58a; }
+  .steps li.you::before { background: #f2d58a; color: var(--ink); }
+  .steps li.you .who { color: #8a5a00; }
+  .steps li.claude .who { color: var(--deep); }
+  .now { border-radius: 16px; background: #f5fbfd; padding: 18px 20px; display: grid; gap: 12px; }
+  .now h3 { font-size: 1.25rem; }
+  .now p { margin: 0; color: var(--soft); max-width: 60em; }
+  .now .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .now textarea { width: 100%; min-height: 72px; font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+  .now video { max-height: 70vh; }
+  .now .links a { font-weight: 600; color: var(--deep); }
+  .now .copy { white-space: pre-wrap; background: #fff; border-radius: 12px; padding: 12px 14px; box-shadow: inset 0 0 0 1px var(--line); font-size: .9rem; max-height: 260px; overflow: auto; }
+  .now input[type=url] { min-height: 44px; border-radius: 999px; border: 2px solid var(--line); padding: 0 16px; font: inherit; flex: 1 1 260px; }
+  .script-read { display: grid; gap: 14px; max-height: 60vh; overflow: auto; background: #fff; border-radius: 12px; padding: 14px 16px; box-shadow: inset 0 0 0 1px var(--line); }
+  .script-read h4 { margin: 0 0 4px; font-family: 'Fraunces', Georgia, serif; font-weight: 600; }
+  @media (max-width: 900px) { .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 480px) { .steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 760px) { .photo-row { grid-template-columns: 96px minmax(0, 1fr); } .photo-row img { width: 96px; } .films { grid-template-columns: 1fr; } .films .short { max-width: 320px; } .scene { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -106,9 +133,10 @@ async function load() {
   const facts = sc.factsUsed?.length ? sc.factsUsed : [];
   const prob = e.scriptCheck?.problems || [];
   $('#app').innerHTML = `
-    <header><p class="eyebrow">Season 1, episode ${n}${e.truth?.place ? ` · ${esc(e.truth.place.split(' — ')[0])}` : ''}</p><h1>${esc(sc.title)}</h1><p class="lede">${esc(sc.logline)}</p></header>
-    <details class="workings"><summary>Workings: the earlier video, fact check and voices</summary>
-    ${films}
+    <header><p class="eyebrow">Season 1, episode ${n}${e.truth?.place ? ` · ${esc(e.truth.place.split(' — ')[0])}` : ''}${e.brief?.airDate ? ` · on YouTube ${esc(longDay(e.brief.airDate))}` : ''}</p><h1>${esc(sc.title)}</h1><p class="lede">${esc(sc.logline)}</p></header>
+    ${tracker(e)}
+    <details class="workings"><summary>Workings: earlier videos, fact check and voice casting</summary>
+    ${v.main?.final ? '' : films}
     <section class="facts" aria-labelledby="fc"><h2 id="fc">Fact check</h2>
       <p>${window.BED ? 'The beach sound plays under each scene below. ' : ''}${e.scriptCheck?.words || ''} words. Every claim about the place is checked against the official sources.${prob.length ? '' : ' No problems found.'}</p>
       ${prob.length ? `<ul>${prob.map((p) => `<li><b>${esc(p.line)}</b> ${esc(p.why)}</li>`).join('')}</ul>` : ''}</section>
@@ -133,6 +161,94 @@ async function load() {
     </section>`;
 }
 
+
+// ---------- the five stages (and YouTube), whose turn it is, and what each has cost ----------
+const longDay = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const usd = (micro) => micro ? `US$${(micro / 1e6).toFixed(2)}` : '';
+function stages(e) {
+  const sc = e.script, ids = sc?.scenes?.map((s) => s.id) || [], ap = e.approvals || {};
+  const all = (f) => ids.length && ids.every(f);
+  const audioDone = all((id) => e.audio?.scenes?.[id]);
+  const boards = ids.filter((id) => e.board?.[id]).length, okd = ids.filter((id) => e.stage?.[id]?.ok).length;
+  const notes = ids.filter((id) => e.stage?.[id]?.note && !e.stage?.[id]?.ok).length;
+  // episodes started before the tracker count earlier stages as agreed once later work exists
+  const legacy = (k, later) => ap[k] === undefined && later;
+  const v = e.video?.main?.final ? e.video.main : null, m = e.muse || {};
+  const st = (state, who, extra = {}) => ({ state, who, ...extra });
+  const S = {};
+  S.brief = e.truth ? st('done', 'Done') : st('claude', 'With Claude');
+  S.script = !sc ? st('wait', 'Not yet') : ap.script?.ok || legacy('script', audioDone) ? st('done', 'Approved') : ap.script?.note ? st('claude', 'Rewriting') : st('you', 'Your turn');
+  S.voices = S.script.state !== 'done' ? st('wait', 'Not yet') : !audioDone ? st('claude', 'Recording') : ap.voices?.ok || legacy('voices', boards > 0) ? st('done', 'Approved') : ap.voices?.note ? st('claude', 'Redoing lines') : st('you', 'Your turn');
+  S.storyboard = S.voices.state !== 'done' ? st('wait', 'Not yet') : boards < ids.length ? st('claude', `Drawing (${boards} of ${ids.length})`)
+    : okd === ids.length ? st('done', 'All approved') : notes ? st('claude', `Fixing ${notes} scene${notes > 1 ? 's' : ''}`) : st('you', `${okd} of ${ids.length} approved`);
+  S.cut = S.storyboard.state !== 'done' ? st('wait', 'Not yet') : !v ? st('claude', 'Rendering') : ap.cut?.ok ? st('done', 'Approved') : ap.cut?.note ? st('claude', 'Fixing') : st('you', 'Your turn');
+  S.muse = S.cut.state !== 'done' ? st('wait', 'Not yet') : m.liveAt ? st('done', 'Live') : m.scheduledAt ? st('claude', 'Scheduled by Muse') : m.handedAt ? st('claude', 'With Muse') : st('you', 'Your turn');
+  return S;
+}
+const STAGES = [['brief', 'Brief'], ['script', 'Script'], ['voices', 'Voices'], ['storyboard', 'Storyboard'], ['cut', 'Final cut'], ['muse', 'YouTube']];
+function tracker(e) {
+  const S = stages(e), c = e.costs || {};
+  const total = Object.values(c).reduce((a, x) => a + Number(x || 0), 0);
+  const mins = Math.round((e.renders || []).reduce((a, r) => a + (r.seconds || 0), 0) / 60);
+  const cur = STAGES.find(([k]) => S[k].state === 'you') || STAGES.find(([k]) => S[k].state === 'claude');
+  return `<section class="track" aria-labelledby="tk"><div class="track-head"><h2 id="tk">Where this episode is</h2>
+      <p>${total ? `Spent so far ${usd(total)}` : ''}${mins ? ` · rendering ${mins} min` : ''}</p></div>
+    <ol class="steps">${STAGES.map(([k, nm]) => `<li class="${S[k].state}"${cur?.[0] === k ? ' aria-current="step"' : ''}><span class="nm">${nm}</span><span class="who">${esc(S[k].who)}</span><span class="cost">${usd(Number(c[k] || 0))}</span></li>`).join('')}</ol>
+    ${cur ? nowCard(cur[0], S[cur[0]], e) : '<div class="now"><h3>Live on YouTube</h3><p>Nothing left to do on this one.</p></div>'}</section>`;
+}
+function nowCard(k, s, e) {
+  const sc = e.script, ap = e.approvals || {};
+  const notesBox = (stage, ph) => `<label class="sr" for="nt-${stage}">Notes</label><textarea id="nt-${stage}" placeholder="${esc(ph)}">${esc(ap[stage]?.note || '')}</textarea>
+    <div class="row"><button type="button" data-approve="${stage}">Approve</button><button type="button" class="ghost slim" data-notes="${stage}">Send notes</button><span class="ph-status" id="ap-${stage}"></span></div>`;
+  if (s.state === 'claude' || s.state === 'wait') return `<div class="now"><h3>${esc(STAGES.find((x) => x[0] === k)[1])}: ${esc(s.who.toLowerCase())}</h3><p>${{
+    brief: 'Claude is gathering the facts and First Peoples lines from official sources.',
+    script: 'Claude is rewriting the script from your notes, then checking every fact again.',
+    voices: 'The cast is recording. Only the lines you flagged are redone.',
+    storyboard: 'Claude is painting the places, staging the scenes and drawing a still for every camera shot.',
+    cut: 'The approved scenes are being rendered and joined with the notebook, stamp and map. Scenes already rendered are reused.',
+    muse: e.muse?.scheduledAt ? 'Muse has it scheduled. Tick Live once it is up.' : 'Muse has the pack. Tick each step as it happens.',
+  }[k]}</p>${k === 'muse' ? museSteps(e) : ''}</div>`;
+  if (k === 'script') return `<div class="now"><h3>Read the script</h3><p>About five minutes. This is the cheapest place to change anything: words cost cents, pictures and video cost more.${e.scriptCheck?.problems?.length ? ` The fact check found ${e.scriptCheck.problems.length} thing${e.scriptCheck.problems.length > 1 ? 's' : ''} to look at (under Workings).` : ' The fact check found nothing wrong.'}</p>
+    <div class="script-read">${sc.scenes.map((x, i) => `<div><h4>${i + 1}. ${esc(x.title)}</h4><ul class="lines">${x.lines.map((l) => `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}</li>`).join('')}</ul></div>`).join('')}
+    ${sc.notebook ? `<p><b>Ruby's notebook:</b> ${esc(sc.notebook)}</p>` : ''}</div>
+    ${notesBox('script', 'What to change: a line, a joke, the pace, a fact')}</div>`;
+  if (k === 'voices') return `<div class="now"><h3>Listen to the voices</h3><p>Scene by scene. Note any line that sounds wrong (scene number and the line); only those get redone.</p>
+    <div class="script-read">${sc.scenes.map((x, i) => `<div><h4>${i + 1}. ${esc(x.title)}</h4>${e.audio?.scenes?.[x.id] ? `<audio controls preload="none" src="${esc(e.audio.scenes[x.id].url)}"></audio>` : ''}</div>`).join('')}</div>
+    ${notesBox('voices', 'e.g. Scene 3, Sam\'s second line sounds flat')}</div>`;
+  if (k === 'storyboard') return `<div class="now"><h3>Approve the storyboard</h3><p>Each scene below has a still for every camera shot. Approve it, or send notes and it is restaged. Only approved scenes are rendered, so nothing is paid for twice.</p>
+    <div class="row"><a class="filebtn" href="#sc">Go to the scenes</a></div></div>`;
+  if (k === 'cut') { const v = e.video.main, sh = e.video.short;
+    return `<div class="now"><h3>Watch the final cut</h3><p>${mmss(v.seconds)}${v.bytes ? `, ${(v.bytes / 1e6).toFixed(0)} MB` : ''}. Notes name the scene; only that scene is rendered again.</p>
+    <div class="films"><video controls preload="metadata" src="${esc(v.url)}"></video>${sh ? `<video controls preload="metadata" src="${esc(sh.url)}"></video>` : ''}</div>
+    ${notesBox('cut', 'e.g. Scene 5, cut to Sam sooner; the map is too fast')}</div>`; }
+  if (k === 'muse') return `<div class="now"><h3>Hand it to Muse for YouTube</h3><p>One tap makes the pack: the thumbnail, title, description with chapters, tags and the posting time${e.brief?.airDate ? ` (${esc(longDay(e.brief.airDate))}, 6:00 am)` : ''}. It is marked made for kids.</p>
+    ${e.muse?.md ? museSteps(e) : '<div class="row"><button type="button" data-muse="1">Make the YouTube pack</button><span class="ph-status" id="mu-st"></span></div>'}</div>`;
+  return '';
+}
+function museSteps(e) {
+  const m = e.muse || {}, yt = m.yt || {};
+  const tick = (step, label) => `<button type="button" class="${m[step + 'At'] ? '' : 'ghost slim'}" data-mstep="${step}" ${m[step + 'At'] ? 'disabled' : ''}>${m[step + 'At'] ? '✓ ' : ''}${label}</button>`;
+  return `<p class="links"><a href="${esc(m.md)}" target="_blank" rel="noopener">Instructions for Muse</a>${m.thumb ? ` · <a href="${esc(m.thumb)}" target="_blank" rel="noopener">Thumbnail</a>` : ''} · <a href="${esc(e.video.main.url)}" download>Episode</a>${e.video.short ? ` · <a href="${esc(e.video.short.url)}" download>Short</a>` : ''}</p>
+    ${m.thumb ? `<img src="${esc(m.thumb)}" alt="The YouTube thumbnail" style="max-width:420px;width:100%;border-radius:12px">` : ''}
+    <details><summary>Title and description</summary><div class="copy">${esc(yt.title || '')}\n\n${esc(yt.description || '')}</div></details>
+    <div class="row">${tick('handed', 'Handed to Muse')}${tick('scheduled', 'Scheduled')}${tick('live', 'Live')}<button type="button" class="ghost slim" data-muse="1">Make the pack again</button><span class="ph-status" id="mu-st"></span></div>
+    <div class="row"><label class="sr" for="yt-url">YouTube link</label><input id="yt-url" type="url" placeholder="YouTube link, once it's up" value="${esc(m.youtube || '')}"><button type="button" class="ghost slim" data-ytsave="1">Save link</button></div>`;
+}
+document.addEventListener('click', async (ev) => {
+  const a = ev.target.closest('[data-approve],[data-notes]');
+  if (a) { const stage = a.dataset.approve || a.dataset.notes, ok = !!a.dataset.approve, st = document.getElementById('ap-' + stage), note = document.getElementById('nt-' + stage)?.value || '';
+    if (!ok && !note.trim()) { st.textContent = 'Write a note first'; return; }
+    a.disabled = true; st.textContent = 'Saving…';
+    try { await post({ action: 'approve', stage, ok, note: ok ? '' : note });
+      if (!ok && stage === 'script') { st.textContent = 'Rewriting with your notes… about a minute'; await post({ action: 'script', notes: note }); }
+      load(); } catch (err) { st.textContent = err.message; a.disabled = false; }
+    return; }
+  const mu = ev.target.closest('[data-muse]');
+  if (mu) { const st = document.getElementById('mu-st'); mu.disabled = true; st.textContent = 'Making the thumbnail and the pack…'; try { await post({ action: 'museHandover' }); load(); } catch (err) { st.textContent = err.message; mu.disabled = false; } return; }
+  const ms = ev.target.closest('[data-mstep]');
+  if (ms) { ms.disabled = true; try { await post({ action: 'museStatus', step: ms.dataset.mstep }); load(); } catch (err) { ms.disabled = false; } return; }
+  if (ev.target.closest('[data-ytsave]')) { try { await post({ action: 'museStatus', youtube: document.getElementById('yt-url').value.trim() }); load(); } catch {} }
+});
 
 function sceneTools(s, i, e, au) {
   const ph = e.photos?.[s.id];
@@ -172,7 +288,7 @@ function stagingWords(st) {
     open: (m) => `${N(m.who)} gestures to the place`, write: (m) => `${N(m.who)} writes`, nod: (m) => `${N(m.who)} nods`, wave: (m) => `${N(m.who)} waves`,
     cheer: (m) => `${N(m.who)} cheers`, shrug: (m) => `${N(m.who)} shrugs`, binoculars: (m) => `${N(m.who)} looks through the binoculars`, wow: (m) => `${N(m.who)} is amazed`,
     think: (m) => `${N(m.who)} wonders`, laugh: (m) => `${N(m.who)} laughs`, jump: (m) => `${N(m.who)} jumps`, crouch: (m) => `${N(m.who)} crouches to look closer`,
-    lookup: (m) => `${N(m.who)} looks up`, lookdown: (m) => `${N(m.who)} looks down`, shiver: (m) => `${N(m.who)} shivers` };
+    prop: (m) => `a close look at the ${esc(m.what)}`, lookup: (m) => `${N(m.who)} looks up`, lookdown: (m) => `${N(m.who)} looks down`, shiver: (m) => `${N(m.who)} shivers` };
   const moves = (st.moves || []).map((m) => SAY[m.kind]?.(m) || '').filter(Boolean);
   if (st.env && st.env !== 'none') people.push(`<span>${esc(st.env)} life</span>`);
   return `${people.join(' · ') || 'Nobody in shot (narration over the place)'}${moves.length ? `. ${moves.join(', ')}.` : '.'}`;

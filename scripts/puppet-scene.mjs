@@ -21,7 +21,7 @@ if (process.env.PART === undefined) { // render parts reuse the parent's downloa
   if (process.env.LOCAL) { execFileSync('cp', [img.bg, '/tmp/bg.jpg']); execFileSync('cp', [voice.url, '/tmp/voice.mp3']); }
   else { await dl(img.bg, '/tmp/bg.jpg'); await dl(voice.url, '/tmp/voice.mp3'); }
 }
-const { shots, camAt, frame, DUR } = planScene({ ep, sceneId: SCENE, ffmpeg: FFMPEG, voiceFile: '/tmp/voice.mp3', durOverride: Number(process.env.MAXDUR) || 0, log: process.env.PART === undefined });
+const { shots, camAt, compose, sounds, DUR } = planScene({ ep, sceneId: SCENE, ffmpeg: FFMPEG, voiceFile: '/tmp/voice.mp3', durOverride: Number(process.env.MAXDUR) || 0, log: process.env.PART === undefined });
 
 // the place: sharp, and a softened copy that shows through on close shots (like a real lens)
 if (process.env.PART === undefined) {
@@ -30,6 +30,7 @@ if (process.env.PART === undefined) {
 }
 const BG_S = `data:image/jpeg;base64,${readFileSync('/tmp/bg_s.jpg').toString('base64')}`;
 const BG_B = `data:image/jpeg;base64,${readFileSync('/tmp/bg_b.jpg').toString('base64')}`;
+const BG = { sharp: BG_S, soft: BG_B };
 
 if (process.env.BOARD) { // storyboard: one still per camera shot, a little way into it (walk-ons and gestures under way)
   const list = shots.map((sh, i) => ({ i, kind: sh.kind, t: +(sh.from + Math.min(1.2, (sh.to - sh.from) / 2)).toFixed(2) }));
@@ -38,8 +39,8 @@ if (process.env.BOARD) { // storyboard: one still per camera shot, a little way 
 }
 if (process.env.STILLS) {
   for (const ts of process.env.STILLS.split(',')) {
-    const t = Number(ts), c = camAt(t), soft = Math.max(0, Math.min(1, (c.z - 1.15) / 0.9));
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs><g transform="translate(${W / 2} ${H / 2}) scale(${c.z}) translate(${-c.cx} ${-c.cy})"><image href="${BG_B}" width="${W}" height="${H}"/><image href="${BG_S}" width="${W}" height="${H}" opacity="${1 - soft}"/>${frame(t, Math.round(t * FPS), c)}</g></svg>`;
+    const t = Number(ts), c = camAt(t);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs>${compose(t, Math.round(t * FPS), c, BG, { blend: true })}</svg>`;
     writeFileSync(`${out}.${ts}.png`, new Resvg(svg, { fitTo: { mode: 'width', value: 960 } }).render().asPng());
   }
   process.exit(0);
@@ -49,10 +50,8 @@ if (process.env.STILLS) {
 const total = Math.ceil(DUR * FPS);
 const PARTS = Number(process.env.PARTS || os.cpus().length), PART = process.env.PART;
 function svgAt(f) {
-  const t = f / FPS, c = camAt(t), bg = c.z >= 1.35 ? BG_B : BG_S;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs>
-    <g transform="translate(${W / 2} ${H / 2}) scale(${c.z.toFixed(4)}) translate(${(-c.cx).toFixed(1)} ${(-c.cy).toFixed(1)})">
-      <image href="${bg}" width="${W}" height="${H}"/>${frame(t, f, c).replace(/ filter="url\(#paper\)"/g, '')}</g></svg>`;
+  const t = f / FPS, c = camAt(t);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs>${compose(t, f, c, BG).replace(/ filter="url\(#paper\)"/g, '')}</svg>`;
 }
 if (PART !== undefined) {
   const k = Number(PART), a = Math.floor((total * k) / PARTS), b = Math.floor((total * (k + 1)) / PARTS);
@@ -69,6 +68,11 @@ await Promise.all(Array.from({ length: PARTS }, (_, k) => new Promise((res, rej)
 })));
 console.log('frames rendered in', Math.round((Date.now() - t0) / 1000), 's');
 writeFileSync('/tmp/parts.txt', Array.from({ length: PARTS }, (_, k) => `file '/tmp/part-${k}.mp4'`).join('\n'));
-execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', '/tmp/parts.txt', '-i', '/tmp/voice.mp3',
-  '-map', '0:v', '-map', '1:a', '-t', String(DUR), '-vf', 'noise=alls=3:allf=t,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
+// the place's own sound (made in code, scripts/sound.mjs) and footsteps, well under the voices
+const { ambienceWav } = await import('./sound.mjs');
+writeFileSync('/tmp/amb.wav', ambienceWav(sounds.env, DUR + 0.5, sounds.steps));
+const lufs = Number(/I:\s+(-?[\d.]+) LUFS/.exec(execFileSync('bash', ['-c', `"${FFMPEG}" -hide_banner -i /tmp/amb.wav -af ebur128 -f null - 2>&1 | tail -12`], { encoding: 'utf8' }))?.[1]);
+const bedGain = Number.isFinite(lufs) && lufs > -90 ? Math.pow(10, (Number(process.env.BED_LUFS || -40) - lufs) / 20) : 1; // the bed at -40 LUFS, as Jeff set it
+execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', '/tmp/parts.txt', '-i', '/tmp/voice.mp3', '-i', '/tmp/amb.wav',
+  '-filter_complex', `[2:a]volume=${bedGain.toFixed(3)}[b];[1:a][b]amix=inputs=2:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo[a]`, '-map', '0:v', '-map', '[a]', '-t', String(DUR), '-vf', 'noise=alls=3:allf=t,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
 console.log('done', out, DUR);

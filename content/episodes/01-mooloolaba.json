@@ -38,5 +38,13 @@
   ],
   "commonsSearch": [
     "Mooloolaba Esplanade"
-  ]
+  ],
+  "segments": {
+    "lon": 153.12,
+    "lat": -26.68,
+    "theme": "coast",
+    "hint": "Somewhere further north",
+    "nextDLat": 0.8,
+    "nextDLon": 0
+  }
 }

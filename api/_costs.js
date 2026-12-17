@@ -5,6 +5,7 @@
 //             posts, place research, pictures, reel narration) · samples (the /stories samples) · admin (voice lab, tests)
 // Tracking never throws: a cost that can't be written must not break an order.
 import { Redis } from '@upstash/redis';
+import { AsyncLocalStorage } from 'node:async_hooks';
 
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 const qldDay = (d = new Date()) => new Date(d.getTime() + 10 * 3600_000).toISOString().slice(0, 10);
@@ -25,6 +26,10 @@ export const DEFAULT_SETTINGS = {
   ],
 };
 
+// Work done inside costScope.run({ key, stage }, fn) also adds its cost to that hash (e.g. episode_cost_1, field = stage),
+// so each episode shows what each stage cost.
+export const costScope = new AsyncLocalStorage();
+
 let cached = null, cachedAt = 0;
 export async function getSettings() {
   if (cached && Date.now() - cachedAt < 60_000) return cached;
@@ -40,6 +45,8 @@ export async function track(group, service, usd, units = 0) {
     const p = redis.pipeline();
     p.hincrby(key, `${group}|${service}|u`, Math.round(usd * 1e6));
     if (units) p.hincrby(key, `${group}|${service}|n`, Math.round(units));
+    const scope = costScope.getStore();
+    if (scope?.key) p.hincrby(scope.key, scope.stage || 'other', Math.round(usd * 1e6));
     await p.exec();
   } catch (e) { console.error('cost track', e.message); }
 }
