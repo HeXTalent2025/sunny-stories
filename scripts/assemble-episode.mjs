@@ -45,9 +45,15 @@ const scenes = ep.script.scenes, seg = ep.brief?.segments || {};
 const notApproved = scenes.filter((s) => !ep.stage?.[s.id]?.ok).map((s) => s.id);
 if (notApproved.length && !process.env.ALLOW_UNAPPROVED) throw new Error(`Not approved on the storyboard yet: ${notApproved.join(', ')} (ALLOW_UNAPPROVED=1 to render anyway)`);
 
+// PREVIEW=opening|stamp|ending makes only that part (with the scenes it needs) and saves it for Jeff to watch on the page
+const PREVIEW = process.env.PREVIEW || '';
+const stampAt = (() => { const t = scenes.findIndex((s) => /stamp/i.test(s.title)); if (t >= 0) return t;
+  const l = scenes.map((s, i) => (s.lines.some((x) => /stamp/i.test(x.text)) ? i : -1)).filter((i) => i >= 0); return l.length ? l.at(-1) : scenes.length - 1; })();
+const needed = PREVIEW === 'opening' ? [scenes[0]] : PREVIEW === 'stamp' ? [scenes[stampAt]] : PREVIEW === 'ending' ? [scenes.at(-1)] : scenes;
+
 // 1. scenes
 const files = {};
-for (const s of scenes) {
+for (const s of needed) {
   const hash = createHash('sha1').update(JSON.stringify([RENDERER, ep.stage?.[s.id], ep.images?.[s.id]?.bg, ep.images?.[s.id]?.marks, ep.audio?.scenes?.[s.id]?.url, ep.audio?.scenes?.[s.id]?.timings])).digest('hex').slice(0, 16);
   const saved = ep.sceneVideos?.[s.id], f = `/tmp/scene-${s.id}.mp4`;
   if (saved?.hash === hash && !FORCE.includes(s.id)) { console.log('reuse', s.id); files[s.id] = await get(saved.url, f); continue; }
@@ -63,7 +69,7 @@ for (const s of scenes) {
 // 2. segments and cards
 const segEnv = { N: String(N), PLACE: ep.brief?.place || '', STATE: ep.brief?.state || 'QLD', THEME: seg.theme || 'coast', LON: String(seg.lon ?? 153.12), LAT: String(seg.lat ?? -26.68),
   HINT: seg.hint || 'Somewhere new', NEXT_DLAT: String(seg.nextDLat ?? 0), NEXT_DLON: String(seg.nextDLon ?? 0), NOTE: ep.script.notebook || '' };
-await Promise.all(['stamp', 'map', ...(ep.script.notebook ? ['notebook'] : [])].map((k) => sh(process.execPath, [join(here, 'segments.mjs'), k, `/tmp/seg-${k}.mp4`], segEnv))); // side by side: each is one core
+if (!PREVIEW || PREVIEW !== 'opening') await Promise.all(['stamp', 'map'].map((k) => sh(process.execPath, [join(here, 'segments.mjs'), k, `/tmp/seg-${k}.mp4`], segEnv))); // side by side: each is one core
 // the theme tune (chosen on /episode, Redis season_theme): its opening under the title card, its ending under the end card
 const theme = ep.theme?.chosen ? await get(ep.theme.chosen, '/tmp/theme.mp3') : null;
 const themeLen = theme ? await dur(theme) : 0;
@@ -72,17 +78,38 @@ const card = async (url, seconds, out, music) => { await get(url, `${out}.png`);
   const af = music ? ['-af', `aresample=48000,aformat=channel_layouts=stereo,volume=-3dB,afade=t=in:d=0.05,afade=t=out:st=${(seconds - (music.tail || 1.2)).toFixed(2)}:d=${music.tail || 1.2}`] : [];
   await ff(['-loop', '1', '-framerate', String(FPS), '-t', String(seconds), '-i', `${out}.png`, ...audio,
     '-vf', `scale=${W}:${H},format=yuv420p`, ...af, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', out]); return out; };
-const intro = theme ? Math.min(10, themeLen) : 4, outro = theme ? Math.min(8, themeLen) : 6;
-const title = await card(ep.cards.title, intro, '/tmp/card-title.mp4', theme && { from: 0, tail: 1.5 });
-const end = await card(ep.cards.end, outro, '/tmp/card-end.mp4', theme && { from: Math.max(0, themeLen - outro), tail: 0.4 });
+const outro = theme ? Math.min(8, themeLen) : 6;
+const title = theme ? null : await card(ep.cards.title, 4, '/tmp/card-title.mp4');
+const end = PREVIEW === 'opening' ? null : await card(ep.cards.end, outro, '/tmp/card-end.mp4', theme && { from: Math.max(0, themeLen - outro), tail: 0.4 });
 
-// order (Jeff, 17 Dec): title → scenes, with Ruby's notebook just before the stamp scene and the stamp animation
-// straight after it (it plays as they get their stamp) → map to next week → end card
-const stampAt = (() => { const t = scenes.findIndex((s) => /stamp/i.test(s.title)); if (t >= 0) return t;
-  const l = scenes.map((s, i) => (s.lines.some((x) => /stamp/i.test(x.text)) ? i : -1)).filter((i) => i >= 0); return l.length ? l.at(-1) : scenes.length - 1; })();
-const parts = [{ f: title, title: null }];
+// the opening (Jeff, 17 Dec): the whole theme tune over Ruby's notebook (scripts/opening.mjs), then a dissolve into
+// scene 1: its first frame held while the waves come up under the theme's last chord, and the narrator starts after it
+const shortPlace = (ep.brief?.place || '').replace(/ (Beach|Bay|Island)$/, '');
+const STATES = { QLD: 'Queensland', NSW: 'New South Wales', VIC: 'Victoria', TAS: 'Tasmania', SA: 'South Australia', WA: 'Western Australia', NT: 'Northern Territory', ACT: 'Australian Capital Territory' };
+const airLong = ep.brief?.airDate ? new Date(`${ep.brief.airDate}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', '') : '';
+let intro = null;
+if (theme && needed.includes(scenes[0])) {
+  await sh(process.execPath, [join(here, 'opening.mjs'), '/tmp/opening.mp4'], { N: String(N), PLACE: shortPlace, STATE_NAME: STATES[ep.brief?.state] || '', DATE: airLong, TITLE: ep.script.title || '',
+    THEME: seg.theme || 'coast', LON: String(seg.lon ?? 153.12), LAT: String(seg.lat ?? -26.68), THEME_FILE: theme });
+  const OD = await dur('/tmp/opening.mp4'), X = 1.5, LEAD = 2.2;
+  const { ambienceWav } = await import('./sound.mjs');
+  writeFileSync('/tmp/lead.wav', ambienceWav(ep.stage?.[scenes[0].id]?.env || ep.env || 'beach', LEAD + 0.5, []));
+  await ff(['-i', '/tmp/opening.mp4', '-i', files[scenes[0].id], '-i', '/tmp/lead.wav', '-filter_complex',
+    `[0:v]fps=${FPS},format=yuv420p,setpts=PTS-STARTPTS[v0];[1:v]fps=${FPS},format=yuv420p,tpad=start_mode=clone:start_duration=${LEAD},setpts=PTS-STARTPTS[v1];[v0][v1]xfade=transition=fade:duration=${X}:offset=${(OD - X).toFixed(2)}[v];` +
+    `[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];[2:a]aresample=48000,aformat=channel_layouts=stereo,volume=3,afade=t=in:d=0.8,atrim=0:${LEAD + 0.4}[pad];[1:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(LEAD * 1000)}|${Math.round(LEAD * 1000)}[sa];[pad][sa]amix=inputs=2:duration=longest:normalize=0[a1];[a0][a1]acrossfade=d=${X}:c1=qsin:c2=qsin[a]`,
+    '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/intro.mp4']);
+  intro = { f: '/tmp/intro.mp4', title: 'Opening', scene: scenes[0], sceneAt: OD - X + LEAD, chapters: [{ off: 0, title: 'Opening' }, { off: OD - X, title: scenes[0].title }] };
+  if (PREVIEW === 'opening') {
+    const url = await upload('/tmp/intro.mp4', `preview-opening-${Date.now().toString(36)}.mp4`);
+    await api({ action: 'savePreview', name: 'opening', url, note: `The theme in full (${Math.round(OD)}s) over Ruby's notebook, then into scene 1.` });
+    console.log('preview', url); process.exit(0);
+  }
+}
+
+// order (Jeff, 17 Dec): opening → scenes, the stamp animation straight after the stamp scene → map to next week → end card
+const parts = intro ? [intro] : [{ f: title, title: null }];
 scenes.forEach((s, i) => {
-  if (ep.script.notebook && i === stampAt) parts.push({ f: '/tmp/seg-notebook.mp4', title: "Ruby's notebook" });
+  if (intro && i === 0) return;
   parts.push({ f: files[s.id], title: s.title, scene: s });
   if (i === stampAt) parts.push({ f: '/tmp/seg-stamp.mp4', title: null });
 });
@@ -102,7 +129,7 @@ await ff(['-i', '/tmp/joined.mp4', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:v
 
 // chapters: one per scene/segment, at least 10s each (YouTube's rule), the first at 0:00
 const chapters = []; let at = 0;
-for (const p of norm) { if (p.title) chapters.push({ at: Math.round(at), title: p.title }); at += p.d; }
+for (const p of norm) { if (p.chapters) p.chapters.forEach((c) => chapters.push({ at: Math.round(at + c.off), title: c.title })); else if (p.title) chapters.push({ at: Math.round(at), title: p.title }); at += p.d; }
 if (chapters.length) chapters[0].at = 0;
 const merged = chapters.filter((c, i) => i === 0 || c.at - chapters[i - 1].at >= 10 || false).filter((c, i, a) => i === a.length - 1 || a[i + 1].at - c.at >= 10);
 // captions (.srt) from the word times: short chunks of at most ~38 characters, timed to the words themselves
@@ -118,7 +145,8 @@ for (const p of norm) {
     if (cur.length) chunks.push(cur);
     chunks.forEach((c) => {
       const a = wt ? wt[c[0]][0] : t.start + (t.end - t.start) * (c[0] / words.length), b = wt ? wt[c.at(-1)][1] : t.start + (t.end - t.start) * ((c.at(-1) + 1) / words.length);
-      cues.push([t0c + a, t0c + Math.max(b, a + 0.8), c.map((x) => words[x]).join(' ')]);
+      const o = t0c + (p.sceneAt || 0);
+      cues.push([o + a, o + Math.max(b, a + 0.8), c.map((x) => words[x]).join(' ')]);
     });
   });
   t0c += p.d;

@@ -117,6 +117,7 @@ const n = Number(new URLSearchParams(location.search).get('n') || 1);
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const NAME = { narrator: 'Narrator', gran: 'Gran', ruby: 'Ruby', sam: 'Sam' };
+const PREVIEW_NAME = { opening: 'Opening and into scene 1', stamp: 'The stamp scene', ending: 'The ending and play-out' };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 async function load() {
   const r = await fetch(`/api/episode?n=${n}`, { headers: { 'x-admin-key': KEY } });
@@ -138,6 +139,8 @@ async function load() {
   $('#app').innerHTML = `
     <header><p class="eyebrow">Season 1, episode ${n}${e.truth?.place ? ` · ${esc(e.truth.place.split(' — ')[0])}` : ''}${e.brief?.airDate ? ` · on YouTube ${esc(longDay(e.brief.airDate))}` : ''}</p><h1>${esc(sc.title)}</h1><p class="lede">${esc(sc.logline)}</p></header>
     ${tracker(e)}
+    ${e.previews && Object.keys(e.previews).length ? `<section class="track" aria-labelledby="pv"><div class="track-head"><h2 id="pv">Previews</h2><p>Single parts of the episode, to get right before the whole thing is rendered again.</p></div>
+      ${Object.entries(e.previews).sort((a, b) => b[1].at - a[1].at).map(([k, v]) => `<div><h3 style="margin-bottom:6px">${esc(PREVIEW_NAME[k] || k)}</h3>${v.note ? `<p class="tool-t">${esc(v.note)}</p>` : ''}<video controls preload="metadata" src="${esc(v.url)}" style="max-width:720px"></video></div>`).join('')}</section>` : ''}
     ${e.theme?.options?.length ? `<section class="track" aria-labelledby="th"><div class="track-head"><h2 id="th">Theme tune</h2><p>${e.theme.chosen ? 'Plays under the title and end cards of every episode.' : 'Pick one; it plays under the title and end cards of every episode.'}</p></div>
       ${e.theme.options.slice(0, 8).map((o, k) => `${o.prompt && o.prompt.length < 140 ? `<p class="tool-t" style="margin:10px 0 0">${esc(o.prompt)}</p>` : ''}<div class="take"><audio controls preload="none" src="${esc(o.url)}"></audio><button type="button" class="${e.theme.chosen === o.url ? '' : 'ghost '}slim" data-theme="${esc(o.url)}" ${e.theme.chosen === o.url ? 'disabled' : ''}>${e.theme.chosen === o.url ? '✓ The theme' : 'Use this one'}</button></div>`).join('')}</section>` : ''}
     <details class="workings"><summary>Workings: earlier videos, fact check and voice casting</summary>

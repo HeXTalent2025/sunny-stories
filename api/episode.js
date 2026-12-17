@@ -644,7 +644,7 @@ async function spliceTake(ep, n, sceneId, i, takeUrl) {
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
 const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', lineTakes: 'voices', useTake: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
-  cards: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse' };
+  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse' };
 const firstMonday = '2027-01-04';
 const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
 const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -1009,6 +1009,12 @@ export default async function handler(req, res) {
       if (!['main', 'short'].includes(kind) || !/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url || '')) return res.status(400).json({ error: 'kind and a Blob url needed' });
       const ch = Array.isArray(chapters) ? chapters.slice(0, 30).map((c) => ({ at: Number(c.at) || 0, title: String(c.title || '').slice(0, 80) })) : undefined;
       await save({ video: { ...(ep.video || {}), [kind]: { url, seconds, bytes: Number(bytes) || undefined, chapters: ch, final: !!req.body.final, captions: /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(captions || '') ? captions : undefined, at: Date.now() } }, approvals: { ...(ep.approvals || {}), cut: null } });
+      return res.json({ ok: true });
+    }
+    if (action === 'savePreview') { // a short preview of one part of the episode (e.g. the opening), for Jeff to watch on the page
+      const { name, url, note } = req.body;
+      if (!/^[a-z0-9-]{2,30}$/.test(name || '') || !/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url || '')) return res.status(400).json({ error: 'name and a Blob url' });
+      await save({ previews: { ...(ep.previews || {}), [name]: { url, note: String(note || '').slice(0, 300), at: Date.now() } } });
       return res.json({ ok: true });
     }
     if (action === 'saveSceneVideo') { // one rendered scene, kept so a fix only re-renders that scene
