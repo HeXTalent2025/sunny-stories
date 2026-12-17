@@ -39,6 +39,8 @@ const DELIVERY = {
   child: { stability: 0.35, similarity_boost: 0.8, style: 0.45, speed: 1.05 },
   // Ruby: steadier and closer to the voice's own (Australian) recording; at 0.45 / style 0.35 her Rs drifted American.
   teen: { stability: 0.62, similarity_boost: 0.92, style: 0.18, speed: 1.0 },
+  // Mum and Dad (Dec 2026): warm, natural, a touch brighter than Gran
+  parent: { stability: 0.55, similarity_boost: 0.9, style: 0.25, speed: 1.0 },
 };
 
 async function speak(text, voiceId, model, role) {

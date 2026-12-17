@@ -116,7 +116,18 @@ let KEY = sessionStorage.getItem('ss_admin') || '';
 const n = Number(new URLSearchParams(location.search).get('n') || 1);
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const NAME = { narrator: 'Narrator', gran: 'Gran', ruby: 'Ruby', sam: 'Sam' };
+function audHtml(e, r) { const list = e.auditions?.[r] || []; return `<div style="margin-top:14px"><h3>${NAME[r]}</h3>
+        ${list.length ? list.map((a) => `<div class="aud"><div><b>${esc(a.name)}</b>${a.about ? ` <span style="color:var(--soft)">${esc(a.about)}</span>` : ''}</div>
+          <audio controls preload="none" src="${esc(a.url)}"></audio>
+          <button type="button" ${e.voices?.[r] === a.voiceId ? 'disabled' : ''} data-use="${r}" data-voice="${esc(a.voiceId)}">${e.voices?.[r] === a.voiceId ? 'Now ' + NAME[r] + "'s voice" : 'Use for ' + NAME[r]}</button></div>`).join('') : '<p style="color:var(--soft)">No new voices tried yet.</p>'}
+        <button type="button" class="ghost" data-aud="${r}">${list.length ? 'Try 5 more voices' : 'Try 5 new voices'}</button></div>`; }
+// Mum and Dad (Dec 2026): cast them up top until both have a voice
+function newCast(e) {
+  const need = ['mum', 'dad'].filter((r) => (e.script?.scenes || []).some((s) => s.lines.some((l) => l.who === r)));
+  if (!need.length) return '';
+  return `<section class="facts" aria-labelledby="nc"><h2 id="nc">Choose voices for Mum and Dad</h2><p>Each sample reads their lines from Calling Home.</p>${need.map((r) => audHtml(e, r)).join('')}</section>`;
+}
+const NAME = { narrator: 'Narrator', gran: 'Gran', ruby: 'Ruby', sam: 'Sam', mum: 'Mum', dad: 'Dad' };
 const PREVIEW_NAME = { opening: 'Opening and into scene 1', stamp: 'The stamp scene', ending: 'The ending and play-out' };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 async function load() {
@@ -143,17 +154,14 @@ async function load() {
       ${Object.entries(e.previews).sort((a, b) => b[1].at - a[1].at).map(([k, v]) => `<div><h3 style="margin-bottom:6px">${esc(PREVIEW_NAME[k] || k)}</h3>${v.note ? `<p class="tool-t">${esc(v.note)}</p>` : ''}<video controls preload="metadata" src="${esc(v.url)}" style="max-width:720px"></video></div>`).join('')}</section>` : ''}
     ${e.theme?.options?.length ? `<section class="track" aria-labelledby="th"><div class="track-head"><h2 id="th">Theme tune</h2><p>${e.theme.chosen ? 'Plays under the title and end cards of every episode.' : 'Pick one; it plays under the title and end cards of every episode.'}</p></div>
       ${e.theme.options.slice(0, 8).map((o, k) => `${o.prompt && o.prompt.length < 140 ? `<p class="tool-t" style="margin:10px 0 0">${esc(o.prompt)}</p>` : ''}<div class="take"><audio controls preload="none" src="${esc(o.url)}"></audio><button type="button" class="${e.theme.chosen === o.url ? '' : 'ghost '}slim" data-theme="${esc(o.url)}" ${e.theme.chosen === o.url ? 'disabled' : ''}>${e.theme.chosen === o.url ? '✓ The theme' : 'Use this one'}</button></div>`).join('')}</section>` : ''}
+    ${newCast(e)}
     <details class="workings"><summary>Workings: earlier videos, fact check and voice casting</summary>
     ${v.main?.final ? '' : films}
     <section class="facts" aria-labelledby="fc"><h2 id="fc">Fact check</h2>
       <p>${window.BED ? 'The beach sound plays under each scene below. ' : ''}${e.scriptCheck?.words || ''} words. Every claim about the place is checked against the official sources.${prob.length ? '' : ' No problems found.'}</p>
       ${prob.length ? `<ul>${prob.map((p) => `<li><b>${esc(p.line)}</b> ${esc(p.why)}</li>`).join('')}</ul>` : ''}</section>
     <section class="facts" aria-labelledby="vo"><h2 id="vo">Voices</h2>
-      ${['sam', 'ruby'].map((r) => { const list = e.auditions?.[r] || []; return `<div style="margin-top:14px"><h3>${NAME[r]}</h3>
-        ${list.length ? list.map((a) => `<div class="aud"><div><b>${esc(a.name)}</b>${a.about ? ` <span style="color:var(--soft)">${esc(a.about)}</span>` : ''}</div>
-          <audio controls preload="none" src="${esc(a.url)}"></audio>
-          <button type="button" ${e.voices?.[r] === a.voiceId ? 'disabled' : ''} data-use="${r}" data-voice="${esc(a.voiceId)}">${e.voices?.[r] === a.voiceId ? 'Now ' + NAME[r] + "'s voice" : 'Use for ' + NAME[r]}</button></div>`).join('') : '<p style="color:var(--soft)">No new voices tried yet.</p>'}
-        <button type="button" class="ghost" data-aud="${r}">${list.length ? 'Try 5 more voices' : 'Try 5 new voices'}</button></div>`; }).join('')}
+      ${['sam', 'ruby'].map((r) => audHtml(e, r)).join('')}
     </section>
     </details>
     <section class="scenes" aria-labelledby="sc"><h2 id="sc">Scenes</h2>

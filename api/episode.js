@@ -39,6 +39,9 @@ export const CAST = {
   gran: { name: 'Gran', voice: 'julieanne', role: 'elder', about: 'about 70, warm, adventurous, a little cheeky; she has a paper map and stories for everywhere' },
   ruby: { name: 'Ruby', voice: 'ruby roo', role: 'teen', about: '8, curious and thoughtful, the one who asks why; writes things down in her green notebook' },
   sam: { name: 'Sam', voice: 'tilly', role: 'child', about: '6, animal-mad and brave, big gap-toothed grin, binoculars round his neck; says what he sees, often funny' },
+  // Mum and Dad (Jeff, 17 Dec): at home while Gran takes the kids round Australia; they call in on Gran's phone
+  mum: { name: 'Mum', voice: '', role: 'parent', about: "Ruby and Sam's mum, at home, warm and funny, misses them" },
+  dad: { name: 'Dad', voice: '', role: 'parent', about: "Ruby and Sam's dad, at home, a dad-joke teller, proud of them" },
 };
 const DRAWN = ['ruby', 'sam', 'gran', 'sunny'];
 
@@ -127,6 +130,7 @@ async function voices() {
   const list = (await r.json()).voices || [];
   const out = {};
   for (const [k, c] of Object.entries(CAST)) {
+    if (!c.voice) continue; // cast later by audition (Mum, Dad)
     const v = list.find((x) => x.name.toLowerCase().startsWith(c.voice)) || list.find((x) => x.name.toLowerCase().includes(c.voice));
     if (!v) throw new Error(`Voice for ${c.name} ("${c.voice}") is not in the ElevenLabs library`);
     out[k] = v.voice_id;
@@ -378,13 +382,17 @@ const AUDITION = {
     design: 'A young adult man in his early twenties with a light, bright, playful voice, quick and bouncy delivery, full of excitement, a friendly Australian accent from Queensland, ideal for an animated character. Clear close studio recording with no room echo.' },
   ruby: { gender: 'female', words: /\b(child|kid|kids|girl|little|cute|cartoon|animation|character|teen|youth|young|youthful|curious)\b/i,
     design: 'A young adult woman in her early twenties with a warm, bright, curious voice, thoughtful and gentle, a friendly Australian accent from Queensland, ideal for an animated character. Clear close studio recording with no room echo.' },
+  mum: { gender: 'female', words: /./, queries: ['', 'warm', 'mum', 'friendly'], age: 'middle_aged',
+    design: 'A woman in her late thirties with a warm, natural, smiling voice and a gentle sense of humour, a friendly everyday Australian accent from Queensland, talking to her kids on a video call. Clear close studio recording with no room echo.' },
+  dad: { gender: 'male', words: /./, queries: ['', 'warm', 'dad', 'friendly'], age: 'middle_aged',
+    design: 'A man around forty with a warm, relaxed, cheerful voice, a bit of a dad-joke teller, a friendly everyday Australian accent from Queensland, talking to his kids on a video call. Clear close studio recording with no room echo.' },
 };
 async function audition(role, script, current = []) {
   const A = AUDITION[role];
   const seen = new Map();
-  for (const q of ['', A.gender === 'male' ? 'boy' : 'girl', 'kid', 'child']) {
+  for (const q of A.queries || ['', A.gender === 'male' ? 'boy' : 'girl', 'kid', 'child']) {
     const qs = new URLSearchParams({ page_size: '40', gender: A.gender, accent: 'australian', sort: 'cloned_by_count' });
-    if (q) qs.set('search', q); else qs.set('age', 'young');
+    if (q) qs.set('search', q); else qs.set('age', A.age || 'young');
     const j = await elevenApi(`/v1/shared-voices?${qs}`).catch(() => ({ voices: [] }));
     for (const v of j.voices || []) if (!seen.has(v.voice_id) && !current.includes(v.voice_id)) seen.set(v.voice_id, v);
   }
@@ -952,9 +960,21 @@ export default async function handler(req, res) {
       await save({ photos });
       return res.json({ looked: cands.length, chosen });
     }
-    if (action === 'audition') { // new voice candidates for Sam or Ruby
+    if (action === 'addScene') { // a new scene in an approved script (e.g. Calling Home after s9); lines checked like any edit
+      if (!ep.script) return res.status(409).json({ error: 'Write the script first' });
+      const { after, id, title, lines, picture } = req.body;
+      if (!/^s\d+[a-z]?$/.test(id || '') || ep.script.scenes.some((x) => x.id === id) || !Array.isArray(lines) || !lines.length) return res.status(400).json({ error: 'a new id like s9b and lines needed' });
+      const at = ep.script.scenes.findIndex((x) => x.id === after);
+      if (at < 0) return res.status(400).json({ error: 'after: an existing scene id' });
+      ep.script.scenes.splice(at + 1, 0, { id, title: String(title || '').slice(0, 80), picture: String(picture || '').slice(0, 800),
+        lines: lines.filter((l) => CAST[l.who] && l.text).map((l) => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
+      const problems = await checkScript(ep.script, b);
+      await save({ script: ep.script, scriptCheck: { problems, edited: true, at: Date.now() } });
+      return res.json({ problems, scenes: ep.script.scenes.map((x) => x.id) });
+    }
+    if (action === 'audition') { // new voice candidates for a cast member (Sam, Ruby, Mum, Dad)
       const { role } = req.body;
-      if (!AUDITION[role] || !ep.script) return res.status(400).json({ error: 'role sam or ruby, and a script' });
+      if (!AUDITION[role] || !ep.script) return res.status(400).json({ error: 'role sam, ruby, mum or dad, and a script' });
       const v = await voices();
       const tried = ((await redis.get('season_auditions')) || {})[role] || [];
       const list = await audition(role, ep.script, [v[role], ...tried.map((t) => t.voiceId)]);
