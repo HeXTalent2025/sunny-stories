@@ -138,6 +138,8 @@ async function load() {
   $('#app').innerHTML = `
     <header><p class="eyebrow">Season 1, episode ${n}${e.truth?.place ? ` · ${esc(e.truth.place.split(' — ')[0])}` : ''}${e.brief?.airDate ? ` · on YouTube ${esc(longDay(e.brief.airDate))}` : ''}</p><h1>${esc(sc.title)}</h1><p class="lede">${esc(sc.logline)}</p></header>
     ${tracker(e)}
+    ${e.theme?.options?.length ? `<section class="track" aria-labelledby="th"><div class="track-head"><h2 id="th">Theme tune</h2><p>${e.theme.chosen ? 'Plays under the title and end cards of every episode.' : 'Pick one; it plays under the title and end cards of every episode.'}</p></div>
+      ${e.theme.options.slice(0, 6).map((o, k) => `<div class="take"><audio controls preload="none" src="${esc(o.url)}"></audio><button type="button" class="${e.theme.chosen === o.url ? '' : 'ghost '}slim" data-theme="${esc(o.url)}" ${e.theme.chosen === o.url ? 'disabled' : ''}>${e.theme.chosen === o.url ? '✓ The theme' : 'Use this one'}</button></div>`).join('')}</section>` : ''}
     <details class="workings"><summary>Workings: earlier videos, fact check and voice casting</summary>
     ${v.main?.final ? '' : films}
     <section class="facts" aria-labelledby="fc"><h2 id="fc">Fact check</h2>
@@ -254,6 +256,8 @@ document.addEventListener('click', async (ev) => {
 });
 
 document.addEventListener('click', async (ev) => {
+  const th = ev.target.closest('[data-theme]');
+  if (th) { th.disabled = true; try { await post({ action: 'themeChoose', url: th.dataset.theme }); load(); } catch { th.disabled = false; } return; }
   const mk = ev.target.closest('[data-takes]');
   if (mk) { const id = mk.dataset.takes, li = mk.dataset.line, st = document.getElementById(`tk-${id}-${li}`);
     mk.disabled = true; st.textContent = 'Recording 3 takes…';

@@ -64,10 +64,17 @@ for (const s of scenes) {
 const segEnv = { N: String(N), PLACE: ep.brief?.place || '', STATE: ep.brief?.state || 'QLD', THEME: seg.theme || 'coast', LON: String(seg.lon ?? 153.12), LAT: String(seg.lat ?? -26.68),
   HINT: seg.hint || 'Somewhere new', NEXT_DLAT: String(seg.nextDLat ?? 0), NEXT_DLON: String(seg.nextDLon ?? 0), NOTE: ep.script.notebook || '' };
 await Promise.all(['stamp', 'map', ...(ep.script.notebook ? ['notebook'] : [])].map((k) => sh(process.execPath, [join(here, 'segments.mjs'), k, `/tmp/seg-${k}.mp4`], segEnv))); // side by side: each is one core
-const card = async (url, seconds, out) => { await get(url, `${out}.png`);
-  await ff(['-loop', '1', '-framerate', String(FPS), '-t', String(seconds), '-i', `${out}.png`, '-f', 'lavfi', '-t', String(seconds), '-i', 'anullsrc=r=48000:cl=stereo',
-    '-vf', `scale=${W}:${H},format=yuv420p`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', out]); return out; };
-const title = await card(ep.cards.title, 4, '/tmp/card-title.mp4'), end = await card(ep.cards.end, 6, '/tmp/card-end.mp4');
+// the theme tune (chosen on /episode, Redis season_theme): its opening under the title card, its ending under the end card
+const theme = ep.theme?.chosen ? await get(ep.theme.chosen, '/tmp/theme.mp3') : null;
+const themeLen = theme ? await dur(theme) : 0;
+const card = async (url, seconds, out, music) => { await get(url, `${out}.png`);
+  const audio = music ? ['-ss', String(music.from), '-t', String(seconds), '-i', theme] : ['-f', 'lavfi', '-t', String(seconds), '-i', 'anullsrc=r=48000:cl=stereo'];
+  const af = music ? ['-af', `aresample=48000,aformat=channel_layouts=stereo,volume=-3dB,afade=t=in:d=0.05,afade=t=out:st=${(seconds - (music.tail || 1.2)).toFixed(2)}:d=${music.tail || 1.2}`] : [];
+  await ff(['-loop', '1', '-framerate', String(FPS), '-t', String(seconds), '-i', `${out}.png`, ...audio,
+    '-vf', `scale=${W}:${H},format=yuv420p`, ...af, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', out]); return out; };
+const intro = theme ? Math.min(10, themeLen) : 4, outro = theme ? Math.min(8, themeLen) : 6;
+const title = await card(ep.cards.title, intro, '/tmp/card-title.mp4', theme && { from: 0, tail: 1.5 });
+const end = await card(ep.cards.end, outro, '/tmp/card-end.mp4', theme && { from: Math.max(0, themeLen - outro), tail: 0.4 });
 
 // order (Jeff, 17 Dec): title → scenes, with Ruby's notebook just before the stamp scene and the stamp animation
 // straight after it (it plays as they get their stamp) → map to next week → end card
