@@ -95,7 +95,7 @@ if (theme && needed.includes(scenes[0])) {
   const { ambienceWav } = await import('./sound.mjs');
   writeFileSync('/tmp/lead.wav', ambienceWav(ep.stage?.[scenes[0].id]?.env || ep.env || 'beach', LEAD + 0.5, []));
   await ff(['-i', '/tmp/opening.mp4', '-i', files[scenes[0].id], '-i', '/tmp/lead.wav', '-filter_complex',
-    `[0:v]fps=${FPS},format=yuv420p,setpts=PTS-STARTPTS[v0];[1:v]fps=${FPS},format=yuv420p,tpad=start_mode=clone:start_duration=${LEAD},setpts=PTS-STARTPTS[v1];[v0][v1]xfade=transition=fade:duration=${X}:offset=${(OD - X).toFixed(2)}[v];` +
+    `[0:v]format=yuv420p,setpts=PTS-STARTPTS,fps=${FPS},settb=1/${FPS}[v0];[1:v]format=yuv420p,tpad=start_mode=clone:start_duration=${LEAD},setpts=PTS-STARTPTS,fps=${FPS},settb=1/${FPS}[v1];[v0][v1]xfade=transition=fade:duration=${X}:offset=${(OD - X).toFixed(2)}[v];` +
     `[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];[2:a]aresample=48000,aformat=channel_layouts=stereo,volume=3,afade=t=in:d=0.8,atrim=0:${LEAD + 0.4}[pad];[1:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(LEAD * 1000)}|${Math.round(LEAD * 1000)}[sa];[pad][sa]amix=inputs=2:duration=longest:normalize=0[a1];[a0][a1]acrossfade=d=${X}:c1=qsin:c2=qsin[a]`,
     '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/intro.mp4']);
   intro = { f: '/tmp/intro.mp4', title: 'Opening', scene: scenes[0], sceneAt: OD - X + LEAD, chapters: [{ off: 0, title: 'Opening' }, { off: OD - X, title: scenes[0].title }] };
