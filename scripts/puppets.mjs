@@ -194,6 +194,15 @@ function kidArm(angle, len, sleeve, sleeveD, skin, skinD, point) {
   <circle r="33" fill="${sleeve}" stroke="${sleeveD}" stroke-width="4"/>`;
 }
 
+// Sam's shirt turtle (the cast brief: "a mustard-yellow t-shirt with a small turtle on it"), a little paper appliqué
+function samTurtle(cx, cy) {
+  const fl = (x, y, a) => `<ellipse cx="${cx + x}" cy="${cy + y}" rx="11" ry="6" fill="#4f8f3f" transform="rotate(${a} ${cx + x} ${cy + y})"/>`;
+  return `<g>${fl(-24, -12, -35)}${fl(24, -12, 35)}${fl(-22, 13, 30)}${fl(22, 13, -30)}
+    <circle cx="${cx + 33}" cy="${cy - 2}" r="9" fill="#4f8f3f"/><circle cx="${cx + 36}" cy="${cy - 4}" r="2" fill="#2b2523"/>
+    <ellipse cx="${cx}" cy="${cy}" rx="25" ry="18" fill="#5a9a45" stroke="#3f7431" stroke-width="3"/>
+    <path d="M${cx - 12} ${cy - 13} L${cx - 12} ${cy + 13} M${cx + 12} ${cy - 13} L${cx + 12} ${cy + 13} M${cx - 24} ${cy} L${cx + 24} ${cy}" stroke="#3f7431" stroke-width="2.5" opacity="0.8"/></g>`;
+}
+
 export function ruby({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, write = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0 }) {
   const bob = Math.sin(t * 2 * Math.PI / 2.7 + 1) * 4;
   const tilt = Math.sin(t * 2 * Math.PI / 3.6 + 2) * 1.5 + nod + write * 12;
@@ -275,6 +284,7 @@ export function sam({ x, y, scale, facing = 1, t = 0, mouth = 0, blink = 0, arm 
         <path d="M-92 -490 Q0 -516 92 -490 Q104 -380 96 -290 L-96 -290 Q-104 -380 -92 -490 Z" fill="${K.yellow}" stroke="${K.yellowD}" stroke-width="4"/>
         <path d="M-96 -300 L96 -300 L104 -200 L6 -200 L0 -230 L-6 -200 L-104 -200 Z" fill="${K.denim}" stroke="${K.denimD}" stroke-width="4"/>
         <rect x="-104" y="-214" width="96" height="16" fill="${K.denimL}"/><rect x="6" y="-214" width="98" height="16" fill="${K.denimL}"/>
+        ${samTurtle(18, -338)}
         ${binocs > 0.5 ? '' : `<path d="M-40 -500 L-10 -430 M40 -500 L10 -430" stroke="${K.binoc}" stroke-width="6"/>
         <rect x="-38" y="-440" width="32" height="44" rx="8" fill="${K.binoc}"/><rect x="6" y="-440" width="32" height="44" rx="8" fill="${K.binoc}"/>
         <rect x="-8" y="-430" width="16" height="16" fill="${K.binoc}"/>
