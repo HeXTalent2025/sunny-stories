@@ -173,6 +173,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   }
   // resvg panics on a group that lies wholly outside a zoomed view, so anything off camera is not drawn at all
   const seen = (c, l, t, r, b) => { const vw = W / c.z, vh = H / c.z; return r > c.cx - vw / 2 && l < c.cx + vw / 2 && b > c.cy - vh / 2 && t < c.cy + vh / 2; };
+  const inside = (c, l, t, r, b) => { const vw = W / c.z, vh = H / c.z; return l >= c.cx - vw / 2 && r <= c.cx + vw / 2 && t >= c.cy - vh / 2 && b <= c.cy + vh / 2; };
   // Gran's van: parked, or driving off along the road (wheels turn with the distance travelled)
   function vanAt(t, c) {
     if (!stage.van) return '';
@@ -181,7 +182,9 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const travel = e * W * 1.1 * stage.van.facing;
     const x = stage.van.x * W + travel;
     if (!seen(c, x - 560 * VAN_SCALE, GROUND - 640 * VAN_SCALE, x + 560 * VAN_SCALE, GROUND)) return '';
-    return P.van({ x, y: GROUND - 6, scale: VAN_SCALE * SIZE, facing: stage.van.facing, roll: (Math.abs(travel) / (78 * VAN_SCALE)) * (180 / Math.PI), t: k > 0 && k < 1 ? t : 0 });
+    // partly in view: drop the drop-shadow filters, as resvg panics on a filtered part (a wheel) wholly outside the view
+    const whole = inside(c, x - 560 * VAN_SCALE, GROUND - 640 * VAN_SCALE, x + 560 * VAN_SCALE, GROUND);
+    return (s => (whole ? s : s.replace(/ filter="url\(#(lift|paper)\)"/g, '')))(P.van({ x, y: GROUND - 6, scale: VAN_SCALE * SIZE, facing: stage.van.facing, roll: (Math.abs(travel) / (78 * VAN_SCALE)) * (180 / Math.PI), t: k > 0 && k < 1 ? t : 0 }));
   }
   const blinkAt = (who) => { const seed = { gran: 0.7, ruby: 1.9, sam: 3.1 }[who]; return (t) => ((t + seed) % 3.7) < 0.13; };
 
@@ -235,7 +238,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
         if ((li * 7 + Math.round(seed * 10)) % 3 === 0) listenNod = Math.max(0, 1 - Math.abs(t - mid) / 0.8) * Math.sin(t * 8) * 4;
       }
       if (!seen(c, pos.x - 260 * pos.scale, pos.y - 1060 * pos.scale, pos.x + 260 * pos.scale, pos.y + 10)) return '';
-      return BUILD[p.who][0]({ ...pos, t, mouth, blink, arm, point: W_.point > 0.4 && !open ? 1 : 0, look, nod: nod + listenNod, write: W_.write, crouch: W_.crouch, face, lookY, binocs: W_.binoculars });
+      const wholeP = inside(c, pos.x - 260 * pos.scale, pos.y - 1060 * pos.scale, pos.x + 260 * pos.scale, pos.y + 10);
+      return (s => (wholeP ? s : s.replace(/ filter="url\(#(lift|paper)\)"/g, '')))(BUILD[p.who][0]({ ...pos, t, mouth, blink, arm, point: W_.point > 0.4 && !open ? 1 : 0, look, nod: nod + listenNod, write: W_.write, crouch: W_.crouch, face, lookY, binocs: W_.binoculars }));
     }).join('');
   }
 
