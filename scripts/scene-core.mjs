@@ -323,7 +323,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     return cam;
   }
   const shots = [{ from: 0, cam: WIDE, kind: 'wide' }];
-  const openUntil = Math.max(2.6, times[0].start + 1.6);
+  // stage.openClose: start straight on the first speaker's close-up (the hook: Sam's question to camera), no wide first
+  const openUntil = stage.openClose ? 0 : Math.max(2.6, times[0].start + 1.6);
   times.forEach((l, i) => {
     const pts = pointMoves.filter((m) => i >= m.from && i <= m.to).map((m) => m.who);
     const opens = stage.moves.filter((m) => m.kind === 'open' && i >= m.from && i <= m.to);
@@ -341,7 +342,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const from = Math.max(i === 0 ? openUntil : 0, l.start - 0.2);
     const last = shots.at(-1);
     if (last.kind === shot.kind) return;
-    if (from - last.from < 1.2 && shots.length > 1) { shots[shots.length - 1] = { ...shot, from: last.from }; return; } // no cuts closer than 1.2s
+    if ((from - last.from < 1.2 && shots.length > 1) || (stage.openClose && shots.length === 1 && i === 0)) { shots[shots.length - 1] = { ...shot, from: last.from }; return; } // no cuts closer than 1.2s
     shots.push({ ...shot, from });
   });
   // 'hello' moments: a wave with cam:true cuts to that character, looking out at the audience (Jeff, 17 Dec: scene 1 introductions)
