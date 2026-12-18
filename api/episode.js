@@ -819,8 +819,8 @@ export default async function handler(req, res) {
       return res.json({ ok: true });
     }
     if (action === 'lineTakes') { // three new takes of one line (optionally with new wording or a spelling that guides the accent)
-      const { sceneId, line, text } = req.body;
-      const takes = await lineTakes(ep, n, sceneId, Number(line), text);
+      const { sceneId, line, text, lineText } = req.body; // lineText: the line's new words when it is reworded (text may be a respelling)
+      const takes = (await lineTakes(ep, n, sceneId, Number(line), text)).map((t) => (lineText ? { ...t, lineText: String(lineText).slice(0, 600) } : t));
       await save({ takes: { ...(ep.takes || {}), [`${sceneId}:${line}`]: takes } });
       return res.json({ takes });
     }
@@ -828,7 +828,13 @@ export default async function handler(req, res) {
       const { sceneId, line, url, redo } = req.body;
       if (!(ep.takes?.[`${sceneId}:${line}`] || []).some((x) => x.url === url)) return res.status(400).json({ error: 'Unknown take' });
       const scene = await spliceTake(ep, n, sceneId, Number(line), url, !!redo);
-      await save({ audio: { ...ep.audio, scenes: { ...ep.audio.scenes, [sceneId]: scene } } });
+      const patch = { audio: { ...ep.audio, scenes: { ...ep.audio.scenes, [sceneId]: scene } } };
+      // a reworded line (not just a respelling for the accent): the script, captions and lip sync follow the new words
+      const lineText = req.body.lineText || (ep.takes[`${sceneId}:${line}`].find((x) => x.url === url) || {}).lineText;
+      if (typeof lineText === 'string' && lineText.trim()) {
+        patch.script = { ...ep.script, scenes: ep.script.scenes.map((s) => (s.id !== sceneId ? s : { ...s, lines: s.lines.map((l, k) => (k === Number(line) ? { ...l, text: lineText.trim().slice(0, 600) } : l)) })) };
+      }
+      await save(patch);
       return res.json({ scene });
     }
     if (action === 'align') { // lip sync: find each line's true place in the voice track (scenes voiced before the mixer kept timings)
