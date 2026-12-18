@@ -852,8 +852,10 @@ export default async function handler(req, res) {
       return res.json({ report });
     }
     if (action === 'episodeSettings') { // episode-wide: the setting for scenes staged without one, and Ruby's notebook line
-      const { env, notebook } = req.body, patch = {};
+      const { env, notebook, coldOpen } = req.body, patch = {};
       if (env && SETTINGS.includes(env)) patch.env = env;
+      // the cold open: a few seconds of one scene (line numbers from..to) before the theme
+      if (coldOpen && ep.script?.scenes.some((s) => s.id === coldOpen.scene) && Number.isInteger(coldOpen.from) && Number.isInteger(coldOpen.to)) patch.coldOpen = { scene: coldOpen.scene, from: coldOpen.from, to: coldOpen.to };
       if (typeof notebook === 'string' && ep.script) patch.script = { ...ep.script, notebook: notebook.slice(0, 120) };
       await save(patch);
       return res.json({ ok: true, ...patch.env ? { env: patch.env } : {} });
