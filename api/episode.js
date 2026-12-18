@@ -485,7 +485,7 @@ async function drawBoard(ep, sceneId, n) {
   await writeFileP(bgRaw, Buffer.from(await (await fetch(img.bg)).arrayBuffer()));
   await writeFileP(vo, Buffer.from(await (await fetch(voice.url)).arrayBuffer()));
   execFileSync(FF, ['-y', '-loglevel', 'error', '-i', bgRaw, '-vf', `scale=${SW}:${SH}:force_original_aspect_ratio=increase,crop=${SW}:${SH}`, '-q:v', '3', bgS]);
-  execFileSync(FF, ['-y', '-loglevel', 'error', '-i', bgS, '-vf', 'gblur=sigma=7', '-q:v', '4', bgB]);
+  execFileSync(FF, ['-y', '-loglevel', 'error', '-i', bgS, '-vf', `gblur=sigma=${ep.images?.[sceneId]?.look === 'paper' ? 1.2 : 7}`, '-q:v', '4', bgB]);
   const S = `data:image/jpeg;base64,${(await readFile(bgS)).toString('base64')}`, B = `data:image/jpeg;base64,${(await readFile(bgB)).toString('base64')}`;
   const { shots, camAt, compose } = planScene({ ep, sceneId, ffmpeg: FF, voiceFile: vo });
   const stills = [];
@@ -516,7 +516,7 @@ async function thumbnail(ep, b, n) {
   await writeFileP(bgRaw, Buffer.from(await (await fetch(ep.images[pick.id].bg)).arrayBuffer()));
   await writeFileP(vo, Buffer.from(await (await fetch(ep.audio.scenes[pick.id].url)).arrayBuffer()));
   execFileSync(FF, ['-y', '-loglevel', 'error', '-i', bgRaw, '-vf', `scale=${SW}:${SH}:force_original_aspect_ratio=increase,crop=${SW}:${SH}`, '-q:v', '3', bgS]);
-  execFileSync(FF, ['-y', '-loglevel', 'error', '-i', bgS, '-vf', 'gblur=sigma=7', '-q:v', '4', bgB]);
+  execFileSync(FF, ['-y', '-loglevel', 'error', '-i', bgS, '-vf', `gblur=sigma=${ep.images?.[pick.id]?.look === 'paper' ? 1.2 : 7}`, '-q:v', '4', bgB]);
   const S = `data:image/jpeg;base64,${(await readFile(bgS)).toString('base64')}`, B = `data:image/jpeg;base64,${(await readFile(bgB)).toString('base64')}`;
   const { camAt, compose } = planScene({ ep, sceneId: pick.id, ffmpeg: FF, voiceFile: vo });
   const font = new URL('../content/fonts/fraunces-700.ttf', import.meta.url).pathname;

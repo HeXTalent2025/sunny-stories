@@ -26,7 +26,8 @@ const { shots, camAt, compose, sounds, DUR } = planScene({ ep, sceneId: SCENE, f
 // the place: sharp, and a softened copy that shows through on close shots (like a real lens)
 if (process.env.PART === undefined) {
   execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', '/tmp/bg.jpg', '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`, '-q:v', '3', '/tmp/bg_s.jpg']);
-  execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', '/tmp/bg_s.jpg', '-vf', 'gblur=sigma=7', '-q:v', '4', '/tmp/bg_b.jpg']);
+  // flat cut-paper places (Jeff, 18 Dec) stay crisp on close shots, like the cast: a cartoon, not a lens
+  execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', '/tmp/bg_s.jpg', '-vf', `gblur=sigma=${img.look === 'paper' ? 1.2 : 7}`, '-q:v', '4', '/tmp/bg_b.jpg']);
 }
 const BG_S = `data:image/jpeg;base64,${readFileSync('/tmp/bg_s.jpg').toString('base64')}`;
 const BG_B = `data:image/jpeg;base64,${readFileSync('/tmp/bg_b.jpg').toString('base64')}`;
@@ -76,5 +77,5 @@ const bedGain = Number.isFinite(lufs) && lufs > -90 ? Math.pow(10, (Number(proce
 const { fxWav } = await import('./sound.mjs');
 writeFileSync('/tmp/fx.wav', fxWav(sounds.fx || [], DUR + 0.5)); // action sounds and stings, at their own level under the voices
 execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', '/tmp/parts.txt', '-i', '/tmp/voice.mp3', '-i', '/tmp/amb.wav', '-i', '/tmp/fx.wav',
-  '-filter_complex', `[2:a]volume=${bedGain.toFixed(3)}[b];[3:a]volume=${Number(process.env.FX_GAIN || 0.7)}[fx];[1:a][b][fx]amix=inputs=3:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo[a]`, '-map', '0:v', '-map', '[a]', '-t', String(DUR), '-vf', 'noise=alls=3:allf=t,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
+  '-filter_complex', `[2:a]volume=${bedGain.toFixed(3)}[b];[3:a]volume=${Number(process.env.FX_GAIN || 0.7)}[fx];[1:a][b][fx]amix=inputs=3:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo[a]`, '-map', '0:v', '-map', '[a]', '-t', String(DUR), '-vf', img.look === 'paper' ? 'format=yuv420p' : 'noise=alls=3:allf=t,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
 console.log('done', out, DUR);
