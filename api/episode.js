@@ -596,9 +596,12 @@ async function alignScene(audioUrl, lines) {
   let k = 0; const out = [];
   for (let i = 0; i < lines.length; i++) {
     const hit = [];
-    for (const w of want[i]) {
+    for (let q = 0; q < want[i].length; q++) {
+      const w = want[i][q];
       let found = -1;
       for (let j = k; j < Math.min(words.length, k + 6); j++) if (normW(words[j].text) === w) { found = j; break; }
+      // heard differently ("east" as "yeast"): take the next heard word if it isn't the script's next word
+      if (found < 0 && k < words.length && normW(words[k].text) !== want[i][q + 1] && words[k].start - (hit.at(-1)?.end ?? words[k].start) < 1.2) found = k;
       if (found >= 0) { hit.push({ ...words[found], said: w }); k = found + 1; }
     }
     // a line nobody matched keeps the gap between its neighbours
