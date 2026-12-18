@@ -868,6 +868,9 @@ export default async function handler(req, res) {
       if (env && SETTINGS.includes(env)) patch.env = env;
       // the cold open: a few seconds of one scene (line numbers from..to) before the theme
       if (req.body.moods && typeof req.body.moods === 'object') patch.moods = Object.fromEntries(Object.entries(req.body.moods).filter(([k, v]) => ep.script?.scenes.some((s) => s.id === k) && /^[a-z]{3,20}$/.test(v)));
+      // the hook (Jeff, 18 Dec, replaces the cold open): a short scene of its own (Sam's big question) played before the theme
+      if ('hook' in req.body) patch.hook = ep.script?.scenes.some((s) => s.id === req.body.hook) ? req.body.hook : null;
+      if (coldOpen === null) patch.coldOpen = null;
       if (coldOpen && ep.script?.scenes.some((s) => s.id === coldOpen.scene) && Number.isInteger(coldOpen.from) && Number.isInteger(coldOpen.to)) patch.coldOpen = { scene: coldOpen.scene, from: coldOpen.from, to: coldOpen.to };
       if (typeof notebook === 'string' && ep.script) patch.script = { ...ep.script, notebook: notebook.slice(0, 120) };
       await save(patch);
@@ -1006,8 +1009,8 @@ export default async function handler(req, res) {
       if (!ep.script) return res.status(409).json({ error: 'Write the script first' });
       const { after, id, title, lines, picture } = req.body;
       if (!/^s\d+[a-z]?$/.test(id || '') || ep.script.scenes.some((x) => x.id === id) || !Array.isArray(lines) || !lines.length) return res.status(400).json({ error: 'a new id like s9b and lines needed' });
-      const at = ep.script.scenes.findIndex((x) => x.id === after);
-      if (at < 0) return res.status(400).json({ error: 'after: an existing scene id' });
+      const at = after === '^' ? -1 : ep.script.scenes.findIndex((x) => x.id === after); // '^' = before the first scene (the hook)
+      if (at < 0 && after !== '^') return res.status(400).json({ error: 'after: an existing scene id, or ^ for the very start' });
       ep.script.scenes.splice(at + 1, 0, { id, title: String(title || '').slice(0, 80), picture: String(picture || '').slice(0, 800),
         lines: lines.filter((l) => CAST[l.who] && l.text).map((l) => ({ who: l.who, text: String(l.text).slice(0, 600) })) });
       const problems = await checkScript(ep.script, b);

@@ -41,8 +41,10 @@ async function upload(file, name) {
 
 const t0 = Date.now();
 const ep = await api();
-const scenes = ep.script.scenes, seg = ep.brief?.segments || {};
-const notApproved = scenes.filter((s) => !ep.stage?.[s.id]?.ok).map((s) => s.id);
+// the hook (Jeff, 18 Dec): a short scene of its own before the theme (Sam's big question to camera), kept out of the story's order
+const hook = ep.hook ? ep.script.scenes.find((s) => s.id === ep.hook) : null;
+const scenes = ep.script.scenes.filter((s) => s !== hook), seg = ep.brief?.segments || {};
+const notApproved = [...(hook ? [hook] : []), ...scenes].filter((s) => !ep.stage?.[s.id]?.ok).map((s) => s.id);
 if (notApproved.length && !process.env.ALLOW_UNAPPROVED) throw new Error(`Not approved on the storyboard yet: ${notApproved.join(', ')} (ALLOW_UNAPPROVED=1 to render anyway)`);
 
 // PREVIEW=opening|stamp|ending makes only that part (with the scenes it needs) and saves it for Jeff to watch on the page
@@ -50,9 +52,9 @@ const PREVIEW = process.env.PREVIEW || '';
 const stampAt = (() => { const t = scenes.findIndex((s) => /stamp/i.test(s.title)); if (t >= 0) return t;
   const l = scenes.map((s, i) => (s.lines.some((x) => /stamp/i.test(x.text)) ? i : -1)).filter((i) => i >= 0); return l.length ? l.at(-1) : scenes.length - 1; })();
 // the cold open (Jeff, 18 Dec): a few seconds of the best moment before the theme, {scene, from, to} as line numbers
-const cold = (ep.coldOpen || ep.script.coldOpen) && scenes.find((s) => s.id === (ep.coldOpen || ep.script.coldOpen).scene) ? (ep.coldOpen || ep.script.coldOpen) : null;
-const one = PREVIEW.startsWith('scene:') ? scenes.find((s) => s.id === PREVIEW.slice(6)) : null; // PREVIEW=scene:s9c renders one scene for the page
-const needed = one ? [one] : PREVIEW === 'opening' ? [...new Set([scenes[0], ...(cold ? [scenes.find((s) => s.id === cold.scene)] : [])])] : PREVIEW === 'stamp' ? [scenes[stampAt]] : PREVIEW === 'ending' ? [scenes.at(-1)] : scenes;
+const cold = !hook && (ep.coldOpen || ep.script.coldOpen) && scenes.find((s) => s.id === (ep.coldOpen || ep.script.coldOpen).scene) ? (ep.coldOpen || ep.script.coldOpen) : null;
+const one = PREVIEW.startsWith('scene:') ? ep.script.scenes.find((s) => s.id === PREVIEW.slice(6)) : null; // PREVIEW=scene:s9c renders one scene for the page
+const needed = one ? [one] : PREVIEW === 'opening' ? [...new Set([scenes[0], ...(hook ? [hook] : []), ...(cold ? [scenes.find((s) => s.id === cold.scene)] : [])])] : PREVIEW === 'stamp' ? [scenes[stampAt]] : PREVIEW === 'ending' ? [scenes.at(-1)] : [...(hook ? [hook] : []), ...scenes];
 
 // 1. scenes
 const files = {};
@@ -136,7 +138,14 @@ if (theme && needed.includes(scenes[0])) {
     `[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];[2:a]aresample=48000,aformat=channel_layouts=stereo,volume=3,afade=t=in:d=0.8,atrim=0:${LEAD + 0.4}[pad];[1:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(LEAD * 1000)}|${Math.round(LEAD * 1000)}[sa];[pad][sa]amix=inputs=2:duration=longest:normalize=0[a1];[a0][a1]acrossfade=d=${X}:c1=qsin:c2=qsin[a]`,
     '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/intro.mp4']);
   intro = { f: '/tmp/intro.mp4', title: 'Opening', scene: scenes[0], sceneAt: OD - X + LEAD, chapters: [{ off: 0, title: 'Opening' }, { off: OD - X, title: scenes[0].title }] };
-  if (cold) { // the moment, straight in, then a quick dip through paper into the theme
+  if (hook) { // the hook scene whole, its last second (van door, engine) dipping through paper into the theme
+    const HD = await dur(files[hook.id]);
+    await ff(['-i', files[hook.id], '-vf', `fps=${FPS},format=yuv420p,setsar=1,fade=t=out:st=${(HD - 0.35).toFixed(2)}:d=0.35:color=${PAPER}`,
+      '-af', `aresample=48000,aformat=channel_layouts=stereo,afade=t=out:st=${(HD - 0.3).toFixed(2)}:d=0.3`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/hook.mp4']);
+    await ff(['-i', '/tmp/hook.mp4', '-i', '/tmp/intro.mp4', '-filter_complex', `[0:v]setsar=1[c];[1:v]fps=${FPS},format=yuv420p,setsar=1[i];[0:a]aresample=48000[ca];[1:a]aresample=48000[ia];[c][ca][i][ia]concat=n=2:v=1:a=1[v][a]`,
+      '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/intro-hook.mp4']);
+    intro = { ...intro, f: '/tmp/intro-hook.mp4', sceneAt: intro.sceneAt + HD, cold: { scene: hook, shift: 0, from: 0, to: hook.lines.length - 1 }, chapters: [{ off: 0, title: 'Opening' }, { off: HD + OD - X, title: scenes[0].title }] };
+  } else if (cold) { // the moment, straight in, then a quick dip through paper into the theme
     const tm = ep.audio.scenes[cold.scene].timings, a = Math.max(0, tm[cold.from].start - 0.5), b = tm[cold.to].end + 0.8, CD = b - a;
     await ff(['-ss', a.toFixed(2), '-t', CD.toFixed(2), '-i', files[cold.scene], '-vf', `fps=${FPS},format=yuv420p,setsar=1,fade=t=out:st=${(CD - 0.35).toFixed(2)}:d=0.35:color=${PAPER}`,
       '-af', `aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.05,afade=t=out:st=${(CD - 0.35).toFixed(2)}:d=0.35`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/cold.mp4']);
@@ -145,8 +154,8 @@ if (theme && needed.includes(scenes[0])) {
     intro = { ...intro, f: '/tmp/intro-cold.mp4', sceneAt: intro.sceneAt + CD, cold: { scene: scenes.find((s) => s.id === cold.scene), shift: -a, from: cold.from, to: cold.to }, chapters: [{ off: 0, title: 'Opening' }, { off: CD + OD - X, title: scenes[0].title }] };
   }
   if (PREVIEW === 'opening') {
-    const url = await upload('/tmp/intro.mp4', `preview-opening-${Date.now().toString(36)}.mp4`);
-    await api({ action: 'savePreview', name: 'opening', url, note: `The theme in full (${Math.round(OD)}s) over Ruby's notebook, then into scene 1.` });
+    const url = await upload(intro.f, `preview-opening-${Date.now().toString(36)}.mp4`);
+    await api({ action: 'savePreview', name: 'opening', url, note: hook ? `Sam's big question first, then the theme in full (${Math.round(OD)}s) over Ruby's notebook, then into scene 1.` : `The theme in full (${Math.round(OD)}s) over Ruby's notebook, then into scene 1.` });
     console.log('preview', url); process.exit(0);
   }
 }
@@ -223,12 +232,8 @@ if (theme && (needed.includes(scenes.at(-1)) || PREVIEW === 'ending')) {
 
 // order (Jeff, 17 Dec): opening → scenes (the stamp lands over the stamp scene) → map to next week → end card
 const parts = intro ? [intro] : [{ f: title, title: null }];
-// between scenes in different spots, Gran's van rolls across a paper coast (Jeff, 18 Dec): made once, reused
-const hop = scenes.some((s, i) => i && ep.images?.[s.id]?.bg !== ep.images?.[scenes[i - 1].id]?.bg)
-  ? (await sh(process.execPath, [join(here, 'vanhop.mjs'), '/tmp/vanhop.mp4']), '/tmp/vanhop.mp4') : null;
-const moved = (i) => hop && i > 0 && ep.images?.[scenes[i].id]?.bg !== ep.images?.[scenes[i - 1].id]?.bg;
+// no van trips between scenes (Jeff, 18 Dec: "doesn't work at all"); scenes join with the paper dip only
 scenes.forEach((s, i) => {
-  if (moved(i)) parts.push({ f: hop, title: null });
   if (intro && i === 0) return;
   if (outro && i === scenes.length - 1) return;
   parts.push({ f: files[s.id], title: s.title, scene: s });
