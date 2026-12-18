@@ -233,12 +233,13 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
         crouch: w('crouch'), lookup: w('lookup'), lookdown: w('lookdown'), binoculars: p.who === 'sam' ? w('binoculars') : 0, shiver: w('shiver'), nod: w('nod'), write: w('write') };
       // arms: one pose wins, strongest first
       const talk = talking ? Math.min(1, (t - speaking.start) / 0.4) : 0;
-      let arm = 80 + Math.sin(t * 2.1 + p.pos.x) * 3 - talk * (14 + Math.sin(t * 3.3) * 10) - mouth * 8, open = false;
+      // talking: a small, slow lift of the arm, not a flap (Jeff, 18 Dec: Gran's arms were distracting)
+      let arm = 80 + Math.sin(t * 2.1 + p.pos.x) * 2 - talk * (8 + Math.sin(t * 1.4 + p.pos.x) * 3) - mouth * 2, open = false;
       const poses = [
         ['point', () => (target ? aimAt(p, pos, target.x, target.y) : -12)],
         ['binoculars', () => -112],
         ['wave', () => -62 + Math.sin(t * 13) * 16],
-        ['cheer', () => -72 + Math.sin(t * 10) * 9],
+        ['cheer', () => -72 + Math.sin(t * 6) * 4],
         ['shrug', () => 38],
         ['shiver', () => 100 + Math.sin(t * 40) * 2],
         ['open', () => (target ? aimAt(p, pos, target.x, target.y) + 25 : 10)],

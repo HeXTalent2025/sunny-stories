@@ -3,7 +3,7 @@
 //   SITE=https://sunnystories.co ADMIN_KEY=… N=1 SCENE=s3 FFMPEG=… node scripts/puppet-scene.mjs out.mp4
 import { Resvg } from '@resvg/resvg-js';
 import { spawn, execFileSync } from 'node:child_process';
-import { writeFileSync, readFileSync } from 'node:fs';
+import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import * as P from './puppets.mjs';
@@ -12,25 +12,27 @@ import { planScene, FPS, W, H } from './scene-core.mjs';
 
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, N = '1', SCENE = 's3', FFMPEG = 'ffmpeg' } = process.env;
 const out = process.argv[2] || `scene-${SCENE}.mp4`;
+// every scene works in its own folder (18 Dec: two renders sharing /tmp swapped one scene's voice track into another)
+const T = process.env.PS_TMP || `/tmp/ps-${SCENE}`; mkdirSync(T, { recursive: true });
 const api = async (path, body) => (await fetch(`${SITE}/api/episode${path}`, body ? { method: 'POST', headers: { 'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { headers: { 'x-admin-key': ADMIN_KEY } })).json();
 // LOCAL=ep.json uses a saved episode (with local bg/voice paths in images[id].bg / audio.scenes[id].url) — for previews
 const ep = process.env.LOCAL ? JSON.parse(readFileSync(process.env.LOCAL, 'utf8')) : await api(`?n=${N}`);
 const img = ep.images[SCENE], voice = ep.audio.scenes[SCENE];
 const dl = async (url, f) => writeFileSync(f, Buffer.from(await (await fetch(url)).arrayBuffer()));
 if (process.env.PART === undefined) { // render parts reuse the parent's downloads
-  if (process.env.LOCAL) { execFileSync('cp', [img.bg, '/tmp/bg.jpg']); execFileSync('cp', [voice.url, '/tmp/voice.mp3']); }
-  else { await dl(img.bg, '/tmp/bg.jpg'); await dl(voice.url, '/tmp/voice.mp3'); }
+  if (process.env.LOCAL) { execFileSync('cp', [img.bg, `${T}/bg.jpg`]); execFileSync('cp', [voice.url, `${T}/voice.mp3`]); }
+  else { await dl(img.bg, `${T}/bg.jpg`); await dl(voice.url, `${T}/voice.mp3`); }
 }
-const { shots, camAt, compose, sounds, DUR } = planScene({ ep, sceneId: SCENE, ffmpeg: FFMPEG, voiceFile: '/tmp/voice.mp3', durOverride: Number(process.env.MAXDUR) || 0, log: process.env.PART === undefined });
+const { shots, camAt, compose, sounds, DUR } = planScene({ ep, sceneId: SCENE, ffmpeg: FFMPEG, voiceFile: `${T}/voice.mp3`, durOverride: Number(process.env.MAXDUR) || 0, log: process.env.PART === undefined });
 
 // the place: sharp, and a softened copy that shows through on close shots (like a real lens)
 if (process.env.PART === undefined) {
-  execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', '/tmp/bg.jpg', '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`, '-q:v', '3', '/tmp/bg_s.jpg']);
+  execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', `${T}/bg.jpg`, '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`, '-q:v', '3', `${T}/bg_s.jpg`]);
   // flat cut-paper places (Jeff, 18 Dec) stay crisp on close shots, like the cast: a cartoon, not a lens
-  execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', '/tmp/bg_s.jpg', '-vf', `gblur=sigma=${img.look === 'paper' ? 1.2 : 7}`, '-q:v', '4', '/tmp/bg_b.jpg']);
+  execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', `${T}/bg_s.jpg`, '-vf', `gblur=sigma=${img.look === 'paper' ? 1.2 : 7}`, '-q:v', '4', `${T}/bg_b.jpg`]);
 }
-const BG_S = `data:image/jpeg;base64,${readFileSync('/tmp/bg_s.jpg').toString('base64')}`;
-const BG_B = `data:image/jpeg;base64,${readFileSync('/tmp/bg_b.jpg').toString('base64')}`;
+const BG_S = `data:image/jpeg;base64,${readFileSync(`${T}/bg_s.jpg`).toString('base64')}`;
+const BG_B = `data:image/jpeg;base64,${readFileSync(`${T}/bg_b.jpg`).toString('base64')}`;
 const BG = { sharp: BG_S, soft: BG_B };
 
 if (process.env.BOARD) { // storyboard: one still per camera shot, a little way into it (walk-ons and gestures under way)
@@ -56,7 +58,7 @@ function svgAt(f) {
 }
 if (PART !== undefined) {
   const k = Number(PART), a = Math.floor((total * k) / PARTS), b = Math.floor((total * (k + 1)) / PARTS);
-  const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-vf', 'format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', `/tmp/part-${k}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
+  const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-vf', 'format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', `${T}/part-${k}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
   const write = (buf) => new Promise((r) => (ff.stdin.write(buf) ? r() : ff.stdin.once('drain', r)));
   for (let f = a; f < b; f++) await write(new Resvg(svgAt(f)).render().asPng());
   ff.stdin.end(); await new Promise((r) => ff.on('close', r));
@@ -68,14 +70,14 @@ await Promise.all(Array.from({ length: PARTS }, (_, k) => new Promise((res, rej)
   ch.on('close', (code) => (code === 0 ? res() : rej(new Error(`part ${k} failed`))));
 })));
 console.log('frames rendered in', Math.round((Date.now() - t0) / 1000), 's');
-writeFileSync('/tmp/parts.txt', Array.from({ length: PARTS }, (_, k) => `file '/tmp/part-${k}.mp4'`).join('\n'));
+writeFileSync(`${T}/parts.txt`, Array.from({ length: PARTS }, (_, k) => `file '${T}/part-${k}.mp4'`).join('\n'));
 // the place's own sound (made in code, scripts/sound.mjs) and footsteps, well under the voices
 const { ambienceWav } = await import('./sound.mjs');
-writeFileSync('/tmp/amb.wav', ambienceWav(sounds.env, DUR + 0.5, sounds.steps));
-const lufs = Number(/I:\s+(-?[\d.]+) LUFS/.exec(execFileSync('bash', ['-c', `"${FFMPEG}" -hide_banner -i /tmp/amb.wav -af ebur128 -f null - 2>&1 | tail -12`], { encoding: 'utf8' }))?.[1]);
+writeFileSync(`${T}/amb.wav`, ambienceWav(sounds.env, DUR + 0.5, sounds.steps));
+const lufs = Number(/I:\s+(-?[\d.]+) LUFS/.exec(execFileSync('bash', ['-c', `"${FFMPEG}" -hide_banner -i ${T}/amb.wav -af ebur128 -f null - 2>&1 | tail -12`], { encoding: 'utf8' }))?.[1]);
 const bedGain = Number.isFinite(lufs) && lufs > -90 ? Math.pow(10, (Number(process.env.BED_LUFS || -40) - lufs) / 20) : 1; // the bed at -40 LUFS, as Jeff set it
 const { fxWav } = await import('./sound.mjs');
-writeFileSync('/tmp/fx.wav', fxWav(sounds.fx || [], DUR + 0.5)); // action sounds and stings, at their own level under the voices
-execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', '/tmp/parts.txt', '-i', '/tmp/voice.mp3', '-i', '/tmp/amb.wav', '-i', '/tmp/fx.wav',
+writeFileSync(`${T}/fx.wav`, fxWav(sounds.fx || [], DUR + 0.5)); // action sounds and stings, at their own level under the voices
+execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', `${T}/parts.txt`, '-i', `${T}/voice.mp3`, '-i', `${T}/amb.wav`, '-i', `${T}/fx.wav`,
   '-filter_complex', `[2:a]volume=${bedGain.toFixed(3)}[b];[3:a]volume=${Number(process.env.FX_GAIN || 0.7)}[fx];[1:a][b][fx]amix=inputs=3:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo[a]`, '-map', '0:v', '-map', '[a]', '-t', String(DUR), '-vf', img.look === 'paper' ? 'format=yuv420p' : 'noise=alls=3:allf=t,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
 console.log('done', out, DUR);
