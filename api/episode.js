@@ -792,7 +792,9 @@ export default async function handler(req, res) {
       if (lookKey && !PLACE_LOOKS[lookKey]) return res.status(400).json({ error: `look: ${Object.keys(PLACE_LOOKS).join(', ')}` });
       const todo = ep.script.scenes.filter((s) => !only || only.includes(s.id));
       await Promise.all(todo.map(async (s) => {
-        const { bytes, check } = await drawScene({ ...s, in: [] }, {}, ep.truth, 3, b.trees, ep.photos?.[s.id]?.url, lookKey);
+        // src {sceneId: url}: restyle from that picture instead of the scene photo (e.g. the approved painting, whose layout is already right)
+        const src = req.body.src?.[s.id] && /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(req.body.src[s.id]) ? req.body.src[s.id] : ep.photos?.[s.id]?.url;
+        const { bytes, check } = await drawScene({ ...s, in: [] }, {}, ep.truth, 3, b.trees, src, lookKey);
         const bg = (await put(`episodes/${n}/bg-${s.id}-${lookKey || 'paint'}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
         const cur = images[s.id] || {};
         images[s.id] = trial ? { ...cur, alt: { ...(cur.alt || {}), [lookKey || 'paint']: { bg, pass: check?.pass, problems: check?.problems, at: Date.now() } } }
