@@ -226,7 +226,9 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       let pos = where[p.who];
       const talking = speaking?.who === p.who;
       // mouths open only inside the speaker's own words (word times from speech-to-text), a frame ahead of the sound as animators do
-      const inWord = !talking || !speaking.words?.length || speaking.words.some(([a, b]) => t >= a - 0.05 && t <= b + 0.02);
+      // a short gap between heard words is usually a word speech-to-text split or missed ("Moo... loolaba"): keep talking through it
+      const inWord = !talking || !speaking.words?.length || speaking.words.some(([a, b]) => t >= a - 0.05 && t <= b + 0.02)
+        || speaking.words.some(([, b], i) => speaking.words[i + 1] && t > b && t < speaking.words[i + 1][0] && speaking.words[i + 1][0] - b < 0.8);
       let mouth = talking && inWord ? env[f + 1] ?? env[f] ?? 0 : 0;
       const vis = talking && inWord ? visAt(speaking, t) : '';
       const W_ = { point: w('point'), open: w('open'), wave: w('wave'), cheer: w('cheer'), jump: w('jump'), shrug: w('shrug'), think: w('think'), wow: w('wow'), laugh: w('laugh'),
