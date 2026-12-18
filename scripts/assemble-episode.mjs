@@ -142,7 +142,7 @@ if (theme && needed.includes(scenes[0])) {
       '-af', `aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.05,afade=t=out:st=${(CD - 0.35).toFixed(2)}:d=0.35`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/cold.mp4']);
     await ff(['-i', '/tmp/cold.mp4', '-i', '/tmp/intro.mp4', '-filter_complex', `[0:v]setsar=1[c];[1:v]fps=${FPS},format=yuv420p,setsar=1[i];[0:a]aresample=48000[ca];[1:a]aresample=48000[ia];[c][ca][i][ia]concat=n=2:v=1:a=1[v][a]`,
       '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/intro-cold.mp4']);
-    intro = { ...intro, f: '/tmp/intro-cold.mp4', sceneAt: intro.sceneAt + CD, chapters: [{ off: 0, title: 'Opening' }, { off: CD + OD - X, title: scenes[0].title }] };
+    intro = { ...intro, f: '/tmp/intro-cold.mp4', sceneAt: intro.sceneAt + CD, cold: { scene: scenes.find((s) => s.id === cold.scene), shift: -a, from: cold.from, to: cold.to }, chapters: [{ off: 0, title: 'Opening' }, { off: CD + OD - X, title: scenes[0].title }] };
   }
   if (PREVIEW === 'opening') {
     const url = await upload('/tmp/intro.mp4', `preview-opening-${Date.now().toString(36)}.mp4`);
@@ -271,20 +271,24 @@ const merged = chapters.filter((c, i) => i === 0 || c.at - chapters[i - 1].at >=
 // captions (.srt) from the word times: short chunks of at most ~38 characters, timed to the words themselves
 const ts = (x) => { const ms = Math.max(0, Math.round(x * 1000)); return `${String(Math.floor(ms / 3600000)).padStart(2, '0')}:${String(Math.floor(ms / 60000) % 60).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`; };
 const cues = []; let t0c = 0;
+const linesOf = (p) => [...(p.cold ? [{ scene: p.cold.scene, at: p.cold.shift, keep: (li) => li >= p.cold.from && li <= p.cold.to }] : []),
+  ...(p.scene ? [{ scene: p.scene, at: p.sceneAt || 0, keep: () => true }] : [])]; // the cold open's lines get captions too
 for (const p of norm) {
-  const tm = p.scene && ep.audio?.scenes?.[p.scene.id]?.timings;
-  if (tm) p.scene.lines.forEach((l, li) => {
-    const t = tm[li]; if (!t) return;
+  for (const seg of linesOf(p)) {
+  const tm = ep.audio?.scenes?.[seg.scene.id]?.timings;
+  if (tm) seg.scene.lines.forEach((l, li) => {
+    const t = tm[li]; if (!t || !seg.keep(li)) return;
     const words = l.text.split(/\s+/).filter(Boolean), wt = t.words?.length === words.length ? t.words : null;
     const chunks = []; let cur = [];
     words.forEach((w, wi) => { if (cur.length && (cur.map((x) => words[x]).join(' ') + ' ' + w).length > 38) { chunks.push(cur); cur = []; } cur.push(wi); });
     if (cur.length) chunks.push(cur);
     chunks.forEach((c) => {
       const a = wt ? wt[c[0]][0] : t.start + (t.end - t.start) * (c[0] / words.length), b = wt ? wt[c.at(-1)][1] : t.start + (t.end - t.start) * ((c.at(-1) + 1) / words.length);
-      const o = t0c + (p.sceneAt || 0);
+      const o = t0c + seg.at;
       cues.push([o + a, o + Math.max(b, a + 0.8), c.map((x) => words[x]).join(' ')]);
     });
   });
+  }
   t0c += p.d;
 }
 writeFileSync('/tmp/episode.srt', cues.map(([a, b, x], i) => `${i + 1}\n${ts(a)} --> ${ts(Math.min(b, cues[i + 1]?.[0] ?? b))}\n${x}\n`).join('\n'));
