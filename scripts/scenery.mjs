@@ -86,6 +86,16 @@ const P = {
     <rect x="-120" y="-280" width="240" height="500" rx="120" fill="#e7a23a" stroke="#a8691c" stroke-width="8"/>
     ${Array.from({ length: 60 }, (_, i) => { const y = -240 + (i % 15) * 31, x = -95 + Math.floor(i / 15) * 63 + (i % 2) * 14; return `<path d="M${x} ${y} l18 -14" stroke="#b5741f" stroke-width="7" stroke-linecap="round"/>`; }).join('')}
     ${[-1, 1].map((d) => `<path d="M${d * 20} 240 Q${d * 200} 220 ${d * 260} 120 Q${d * 150} 160 ${d * 20} 240Z" fill="#6f8a45" stroke="#4d6d38" stroke-width="6"/>`).join('')}</g>`,
+  // an Australian pelican: white, black wing feathers, the long pale-pink bill with its pouch (Jeff, 18 Dec: "it would be great to see one")
+  pelican: (t) => `<g transform="rotate(${Math.sin(t * 0.8) * 3})">
+    <path d="M70 40 Q60 -110 120 -190" stroke="#a9a293" stroke-width="58" fill="none" stroke-linecap="round"/><path d="M70 40 Q60 -110 120 -190" stroke="#f6f3ec" stroke-width="46" fill="none" stroke-linecap="round"/>
+    <path d="M-250 60 Q-150 -70 20 -40 Q120 -20 140 60 Q120 150 -40 160 Q-200 160 -250 60Z" fill="#f6f3ec" stroke="#a9a293" stroke-width="7"/>
+    <path d="M-270 40 Q-160 -40 0 0 Q-60 60 -180 80 Q-240 80 -270 40Z" fill="#2b2523" stroke="#1a1614" stroke-width="5"/>
+    <path d="M-230 30 Q-140 -20 -20 10" stroke="#e8e2d6" stroke-width="10" fill="none" stroke-linecap="round"/>
+    <circle cx="125" cy="-205" r="52" fill="#f6f3ec" stroke="#a9a293" stroke-width="7"/>
+    <path d="M150 -190 Q240 -120 330 -140 Q380 -150 395 -170 Q300 -165 165 -215Z" fill="#f2b8a6" stroke="#b9786a" stroke-width="6" transform="rotate(${Math.sin(t * 1.7) * 2} 150 -200)"/>
+    <path d="M160 -222 L400 -178 Q405 -168 395 -166 L158 -200Z" fill="#f3d27e" stroke="#b98d3a" stroke-width="6"/>
+    <circle cx="138" cy="-222" r="15" fill="#f6dc8a"/><circle cx="138" cy="-222" r="8" fill="${INK}"/><circle cx="141" cy="-225" r="2.6" fill="#fff"/></g>`,
   rock: () => `<path d="M-280 160 Q-300 -40 -150 -170 Q20 -260 170 -150 Q300 -50 270 160 Z" fill="#a08a72" stroke="#6e5c49" stroke-width="9"/>
     <path d="M-180 60 Q-60 0 60 40 Q160 70 230 20" stroke="#c7b39a" stroke-width="18" fill="none" opacity="0.7"/><path d="M-120 -80 Q0 -120 120 -90" stroke="#c7b39a" stroke-width="14" fill="none" opacity="0.6"/>`,
 };

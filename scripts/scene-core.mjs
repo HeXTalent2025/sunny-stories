@@ -106,6 +106,11 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       const x = g.dir > 0 ? -60 + k * (W + 120) : W + 60 - k * (W + 120), y = g.y * H + Math.sin(k * 9) * 10, flap = Math.sin(t * 9 + g.at) * 9;
       if (!inView(x, y)) return '';
       return `<path d="M${x - 22} ${y} Q${x - 11} ${y - 8 - flap} ${x} ${y} Q${x + 11} ${y - 8 - flap} ${x + 22} ${y}" fill="none" stroke="#3f4a55" stroke-width="3.2" stroke-linecap="round" opacity="0.8"/>`; }).join('');
+    // things living in the place (stage.extras): e.g. two pelicans floating off the harbour, bobbing and turning their heads
+    out += (stage.extras || []).filter((e) => PROPS.includes(e.what)).map((e, i) => {
+      const x = e.x * W, y = e.y * H + Math.sin(t * 1.3 + i * 2.1) * 4 * (e.s || 0.2) / 0.2, s = e.s || 0.2;
+      if (!inView(x, y, 120 * s / 0.2)) return '';
+      return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${(s * (e.facing || 1)).toFixed(3)} ${s.toFixed(3)})" filter="url(#lift)">${drawProp(e.what, t + i * 3)}</g>`; }).join('');
     if (ENV === 'bush' || ENV === 'rainforest') { // leaves drifting down, turning; two butterflies
       out += LEAVES.map((g, i) => { const x = wrap(g.x + t * 30 * (g.s - 0.3) + Math.sin(t * g.sp + g.ph) * 40, W), y = wrap(g.y + t * (40 + 40 * g.s), H); if (!inView(x, y)) return '';
         return `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(8 + 6 * g.s).toFixed(1)}" ry="${(4 + 2 * g.s).toFixed(1)}" fill="${['#7a9a3a', '#a8862e', '#5f7d2c', '#b5652e'][i % 4]}" opacity="0.85" transform="rotate(${((t * 90 * g.sp + g.ph * 57) % 360).toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})"/>`; }).join('');
