@@ -156,7 +156,7 @@ def page(path, title, desc, body, active=''):
   <div class="wrap">
     <p class="foot-mark">Sunny Stories</p>
     <p>Made on the Sunshine Coast, on Kabi Kabi and Jinibara Country.</p>
-    <p><a href="/next/season">Season 1</a> <a href="/next/homeschool">Homeschool</a> <a href="/legal">Privacy and terms</a></p>
+    <p><a href="/next/season">Season 1</a> <a href="/next/homeschool">Homeschool</a> <a href="https://www.youtube.com/@GransVan" rel="noopener">Gran's Van on YouTube</a> <a href="/legal">Privacy and terms</a></p>
   </div>
 </footer>
 <script src="/next/site.js" defer></script>
@@ -258,7 +258,7 @@ def home():
       <h1>Learn Australia, one place at a time.</h1>
       <p class="lede">Every Monday in 2027, a new place. A story your child steps into, then the facts that make it matter.</p>
       <div class="hero-cta"><a class="btn" href="#join">Get Monday's place</a><a class="link" href="/next/season">See all 52 places</a></div>
-      <p class="starts">Gran's Van, Season 1, starts {when(first['date'], True)}, at {E(first['name'])}.</p>
+      <p class="starts"><a href="https://www.youtube.com/@GransVan" rel="noopener">Gran's Van</a>, Season 1, starts {when(first['date'], True)}, at {E(first['name'])}.</p>
     </div>
     <div class="hero-map">{map_svg()}</div>
   </div>
