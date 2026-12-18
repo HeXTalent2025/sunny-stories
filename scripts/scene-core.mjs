@@ -377,7 +377,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   function camAt(t) {
     const s = shots.findLast((q) => t >= q.from) || shots[0];
     const k = (t - s.from) / Math.max(1, s.to - s.from);           // a slow push in across each shot
-    return clampCam({ z: s.cam.z * (1 + 0.035 * k), cx: s.cam.cx, cy: s.cam.cy });
+    const push = stage.openClose && s === shots[0] ? 0.3 : 0.035;     // the hook's question: a real push in on the asker
+    return clampCam({ z: s.cam.z * (1 + push * k), cx: s.cam.cx, cy: s.cam.cy - (push > 0.1 ? 60 * k : 0) });
   }
 
   // resvg panics on a perfectly flat or upright two-point line (a zero-size box) lying outside a zoomed view: nudge them
