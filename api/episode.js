@@ -629,24 +629,32 @@ async function lineTakes(ep, n, sceneId, i, text) {
   trackEleven('content', say.length * 3).catch(() => {});
   return takes;
 }
-async function spliceTake(ep, n, sceneId, i, takeUrl) {
-  const a = ep.audio.scenes[sceneId], t = a.timings?.[i];
+async function spliceTake(ep, n, sceneId, i, takeUrl, redo) {
+  const cur = ep.audio.scenes[sceneId], sc = ep.script.scenes.find((x) => x.id === sceneId);
+  // redo: start again from the recording before any splice, so an earlier splice's edges never stay in
+  const baseUrl = redo && cur.prev ? cur.prev : cur.url;
+  const timings = redo && cur.prev ? (await alignScene(baseUrl, sc.lines)).map(({ who, start, end, words }) => ({ who, start, end, words })) : cur.timings;
+  const t = timings?.[i];
   if (!t) throw new Error('Time the scene first (action align)');
   const tag = `/tmp/sp-${Date.now().toString(36)}`;
-  await writeFileP(`${tag}-o.mp3`, Buffer.from(await (await fetch(a.url)).arrayBuffer()));
+  await writeFileP(`${tag}-o.mp3`, Buffer.from(await (await fetch(baseUrl)).arrayBuffer()));
   await writeFileP(`${tag}-t.mp3`, Buffer.from(await (await fetch(takeUrl)).arrayBuffer()));
-  const next = a.timings[i + 1], from = Math.max(0, t.start - 0.03), to = Math.min(next ? next.start - 0.06 : durOf(`${tag}-o.mp3`), t.end + 0.06);
-  // the take, trimmed to its speech and matched to the loudness of the line it replaces
-  ffx(['-i', `${tag}-t.mp3`, '-af', 'silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02,areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,areverse,aresample=44100', '-ac', '2', `${tag}-t.wav`]);
-  const want = loud(`${tag}-o.mp3`, from, to), have = loud(`${tag}-t.wav`);
+  // cut the whole gap around the old line, not just its timed words: word timings start late on soft
+  // sounds (an "s", an "f"), and a leftover start of the old line before the new take sounds like a stutter
+  const prevT = timings[i - 1], next = timings[i + 1];
+  const from = Math.max(0, prevT ? Math.max(prevT.end + 0.08, t.start - 0.35) : t.start - 0.35);
+  const to = Math.min(next ? next.start - 0.08 : durOf(`${tag}-o.mp3`), t.end + 0.25);
+  const gapBefore = Math.max(0.12, t.start - from), gapAfter = Math.max(0.12, to - t.end);
+  // the take, trimmed to its speech, faded at its edges, padded to keep the old pauses, matched in loudness
+  ffx(['-i', `${tag}-t.mp3`, '-af', `silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.02,areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.05,areverse,aresample=44100,afade=t=in:d=0.012,areverse,afade=t=in:d=0.02,areverse,adelay=${Math.round(gapBefore * 1000)}:all=1,apad=pad_dur=${gapAfter.toFixed(3)}`, '-ac', '2', `${tag}-t.wav`]);
+  const want = loud(`${tag}-o.mp3`, t.start, t.end), have = loud(`${tag}-t.wav`);
   const gain = Number.isFinite(want) && Number.isFinite(have) ? Math.max(-12, Math.min(12, want - have)) : 0;
   ffx(['-i', `${tag}-o.mp3`, '-i', `${tag}-t.wav`, '-filter_complex',
-    `[0:a]aresample=44100,aformat=channel_layouts=stereo,asplit[a][b];[a]atrim=0:${from},asetpts=N/SR/TB[pre];[b]atrim=${to},asetpts=N/SR/TB[post];[1:a]volume=${gain.toFixed(2)}dB,aformat=channel_layouts=stereo[mid];[pre][mid][post]concat=n=3:v=0:a=1[o]`,
+    `[0:a]aresample=44100,aformat=channel_layouts=stereo,asplit[a][b];[a]atrim=0:${from},asetpts=N/SR/TB,areverse,afade=t=in:d=0.012,areverse[pre];[b]atrim=${to},asetpts=N/SR/TB,afade=t=in:d=0.012[post];[1:a]volume=${gain.toFixed(2)}dB,aformat=channel_layouts=stereo[mid];[pre][mid][post]concat=n=3:v=0:a=1[o]`,
     '-map', '[o]', '-c:a', 'libmp3lame', '-b:a', '192k', `${tag}-n.mp3`]);
   const url = (await put(`episodes/${n}/audio-${sceneId}-${Date.now().toString(36)}.mp3`, await readFile(`${tag}-n.mp3`), { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false })).url;
-  const sc = ep.script.scenes.find((x) => x.id === sceneId);
   const heard = await alignScene(url, sc.lines);
-  return { ...a, url, seconds: +durOf(`${tag}-n.mp3`).toFixed(1), prev: a.url, timings: heard.map(({ who, start, end, words }) => ({ who, start, end, words })), aligned: Date.now() };
+  return { ...cur, url, seconds: +durOf(`${tag}-n.mp3`).toFixed(1), prev: baseUrl, take: { ...(cur.take || {}), [i]: takeUrl }, timings: heard.map(({ who, start, end, words }) => ({ who, start, end, words })), aligned: Date.now() };
 }
 
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
@@ -817,9 +825,9 @@ export default async function handler(req, res) {
       return res.json({ takes });
     }
     if (action === 'useTake') { // splice a take into the scene; the rest of the scene's voices stay exactly as approved
-      const { sceneId, line, url } = req.body;
+      const { sceneId, line, url, redo } = req.body;
       if (!(ep.takes?.[`${sceneId}:${line}`] || []).some((x) => x.url === url)) return res.status(400).json({ error: 'Unknown take' });
-      const scene = await spliceTake(ep, n, sceneId, Number(line), url);
+      const scene = await spliceTake(ep, n, sceneId, Number(line), url, !!redo);
       await save({ audio: { ...ep.audio, scenes: { ...ep.audio.scenes, [sceneId]: scene } } });
       return res.json({ scene });
     }
