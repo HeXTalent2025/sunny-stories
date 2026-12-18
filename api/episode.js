@@ -178,9 +178,13 @@ async function castSheet(urls) {
   } finally { await rm(dir, { recursive: true, force: true }); }
 }
 const WHO_SAYS = { ruby: 'Ruby (the girl in the teal shirt)', sam: 'Sam (the small boy in the khaki hat)', gran: 'Gran (the grandmother)', sunny: "Gran's yellow campervan" };
-async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null) {
+// the places in the cast's own look (Jeff, 18 Dec: painted grainy places didn't belong with the flat paper cast)
+const PLACE_LOOKS = {
+  paper: 'Flat cut-paper collage, made of layered sheets of smooth coloured card. Every area is one solid flat colour: no texture, no grain, no gradients, no brush marks, no outlines. Shapes are simplified into clean cut edges, and each layer (sky, sea, sand, headland, trees, buildings) casts a small soft shadow onto the layer behind it, like paper stacked a few millimetres apart. Bright, warm, clear colours: deep sky blue, teal sea, pale warm sand, leafy greens, crisp white foam. The style of a modern cut-paper animated TV show for kids.',
+};
+async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null, lookKey = null) {
   const refs = (scene.in || []).filter((w) => DRAWN.includes(w) && cast[w]?.chosen);
-  const look = cast.look?.look || 'Soft watercolour with coloured-pencil texture and light pencil outlines, on textured paper.';
+  const look = PLACE_LOOKS[lookKey] || cast.look?.look || 'Soft watercolour with coloured-pencil texture and light pencil outlines, on textured paper.';
   const place = `${truth.place}, Australia. ${String(truth.landform || '').split('. ')[0]}. Colours: ${String(truth.colours || '').slice(0, 120)}.${trees ? ` The only trees: ${trees}.` : ''}`;
   // 1. the place on its own. From a real photo of this exact view when there is one (the model has never seen most
   // places, so text alone gives a generic beach); each retry stays closer to the photo.
@@ -782,11 +786,17 @@ export default async function handler(req, res) {
     if (action === 'backgrounds') { // the place alone (painted from its photo), for the puppet renderer
       if (!ep.script || !ep.truth) return res.status(409).json({ error: 'Script and truth sheet first' });
       const images = ep.images || {};
+      // look: a place style from PLACE_LOOKS (else the season's painted look); trial: keep it beside the current
+      // background (images[id].alt[look]) to compare, without changing what renders
+      const { look: lookKey, trial } = req.body;
+      if (lookKey && !PLACE_LOOKS[lookKey]) return res.status(400).json({ error: `look: ${Object.keys(PLACE_LOOKS).join(', ')}` });
       const todo = ep.script.scenes.filter((s) => !only || only.includes(s.id));
       await Promise.all(todo.map(async (s) => {
-        const { bytes, check } = await drawScene({ ...s, in: [] }, {}, ep.truth, 3, b.trees, ep.photos?.[s.id]?.url);
-        const bg = (await put(`episodes/${n}/bg-${s.id}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
-        images[s.id] = { ...(images[s.id] || {}), bg, bgPass: check?.pass, bgProblems: check?.problems };
+        const { bytes, check } = await drawScene({ ...s, in: [] }, {}, ep.truth, 3, b.trees, ep.photos?.[s.id]?.url, lookKey);
+        const bg = (await put(`episodes/${n}/bg-${s.id}-${lookKey || 'paint'}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
+        const cur = images[s.id] || {};
+        images[s.id] = trial ? { ...cur, alt: { ...(cur.alt || {}), [lookKey || 'paint']: { bg, pass: check?.pass, problems: check?.problems, at: Date.now() } } }
+          : { ...cur, bg, bgPass: check?.pass, bgProblems: check?.problems, look: lookKey || null };
       }));
       await save({ images });
       return res.json({ images });
