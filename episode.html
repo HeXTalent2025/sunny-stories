@@ -197,7 +197,7 @@ function stages(e) {
   S.voices = S.script.state !== 'done' ? st('wait', 'Not yet') : !audioDone ? st('claude', 'Recording') : ap.voices?.ok || legacy('voices', boards > 0) ? st('done', 'Approved') : ap.voices?.note ? st('claude', 'Redoing lines') : st('you', 'Your turn');
   S.storyboard = S.voices.state !== 'done' ? st('wait', 'Not yet') : boards < ids.length ? st('claude', `Drawing (${boards} of ${ids.length})`)
     : okd === ids.length ? st('done', 'All approved') : notes ? st('claude', `Fixing ${notes} scene${notes > 1 ? 's' : ''}`) : st('you', `${okd} of ${ids.length} approved`);
-  S.cut = S.storyboard.state !== 'done' ? st('wait', 'Not yet') : !v ? st('claude', 'Rendering') : ap.cut?.ok ? st('done', 'Approved') : ap.cut?.note ? st('claude', 'Fixing') : st('you', 'Your turn');
+  S.cut = !v ? (S.storyboard.state !== 'done' ? st('wait', 'Not yet') : st('claude', 'Rendering')) : ap.cut?.ok ? st('done', 'Approved') : ap.cut?.note ? st('claude', 'Fixing') : st('you', 'Your turn');
   S.muse = S.cut.state !== 'done' ? st('wait', 'Not yet') : m.liveAt ? st('done', 'Live') : m.scheduledAt ? st('claude', 'Scheduled by Muse') : m.handedAt ? st('claude', 'With Muse') : st('you', 'Your turn');
   return S;
 }
@@ -206,7 +206,8 @@ function tracker(e) {
   const S = stages(e), c = e.costs || {};
   const total = Object.values(c).reduce((a, x) => a + Number(x || 0), 0);
   const mins = Math.round((e.renders || []).reduce((a, r) => a + (r.seconds || 0), 0) / 60);
-  const cur = STAGES.find(([k]) => S[k].state === 'you') || STAGES.find(([k]) => S[k].state === 'claude');
+  // a finished cut waiting on Jeff comes first, even if a scene was restaged after its approval
+  const cur = (S.cut.state === 'you' && STAGES.find(([k]) => k === 'cut')) || STAGES.find(([k]) => S[k].state === 'you') || STAGES.find(([k]) => S[k].state === 'claude');
   return `<section class="track" aria-labelledby="tk"><div class="track-head"><h2 id="tk">Where this episode is</h2>
       <p>${total ? `Spent so far ${usd(total)}` : ''}${mins ? ` · rendering ${mins} min` : ''}</p></div>
     <ol class="steps">${STAGES.map(([k, nm]) => `<li class="${S[k].state}"${cur?.[0] === k ? ' aria-current="step"' : ''}><span class="nm">${nm}</span><span class="who">${esc(S[k].who)}</span><span class="cost">${usd(Number(c[k] || 0))}</span></li>`).join('')}</ol>
