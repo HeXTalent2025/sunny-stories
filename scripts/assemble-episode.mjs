@@ -51,7 +51,8 @@ const stampAt = (() => { const t = scenes.findIndex((s) => /stamp/i.test(s.title
   const l = scenes.map((s, i) => (s.lines.some((x) => /stamp/i.test(x.text)) ? i : -1)).filter((i) => i >= 0); return l.length ? l.at(-1) : scenes.length - 1; })();
 // the cold open (Jeff, 18 Dec): a few seconds of the best moment before the theme, {scene, from, to} as line numbers
 const cold = (ep.coldOpen || ep.script.coldOpen) && scenes.find((s) => s.id === (ep.coldOpen || ep.script.coldOpen).scene) ? (ep.coldOpen || ep.script.coldOpen) : null;
-const needed = PREVIEW === 'opening' ? [...new Set([scenes[0], ...(cold ? [scenes.find((s) => s.id === cold.scene)] : [])])] : PREVIEW === 'stamp' ? [scenes[stampAt]] : PREVIEW === 'ending' ? [scenes.at(-1)] : scenes;
+const one = PREVIEW.startsWith('scene:') ? scenes.find((s) => s.id === PREVIEW.slice(6)) : null; // PREVIEW=scene:s9c renders one scene for the page
+const needed = one ? [one] : PREVIEW === 'opening' ? [...new Set([scenes[0], ...(cold ? [scenes.find((s) => s.id === cold.scene)] : [])])] : PREVIEW === 'stamp' ? [scenes[stampAt]] : PREVIEW === 'ending' ? [scenes.at(-1)] : scenes;
 
 // 1. scenes
 const files = {};
@@ -93,6 +94,12 @@ if (PREVIEW === 'sounds') {
   console.log(clips.map((c) => `${c.scene} @${c.at.toFixed(1)}: ${c.sounds.join(', ')}`).join('\n'));
   const url = await upload('/tmp/sounds.mp4', `preview-sounds-${Date.now().toString(36)}.mp4`);
   await api({ action: 'savePreview', name: 'sounds', url, note: `The new sounds in context: ${clips.length} moments from across the episode, a few seconds around each sound.` });
+  console.log('preview', url); process.exit(0);
+}
+
+if (one) {
+  const url = await upload(files[one.id], `preview-${one.id}-${Date.now().toString(36)}.mp4`);
+  await api({ action: 'savePreview', name: `scene-${one.id}`, url, note: `Scene "${one.title}", rendered on its own.` });
   console.log('preview', url); process.exit(0);
 }
 
