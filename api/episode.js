@@ -195,7 +195,11 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null
       // Kontext restyles the photo by instruction, so the layout stays put (plain image-to-image either drifted —
       // lighthouse gone, headland reshaped — or stayed a photo).
       bg = await fal('fal-ai/flux-pro/kontext', { image_url: photo, guidance_scale: 3.5 + t, num_images: 1, output_format: 'jpeg', safety_tolerance: '2', aspect_ratio: '16:9',
-        prompt: `Repaint this photo as a hand-made children's picture-book illustration: ${look} Keep everything exactly where it is: the shoreline, the headland and its shape, the lighthouse, every building, the skyline, the hills on the horizon, every tree and its kind. Change only the medium, not the place. Remove all people.` });
+        prompt: lookKey
+          // naming landmarks in the prompt made Kontext add them (a lighthouse and village on views that have none), so the
+          // flat look traces only what is in the picture
+          ? `Turn this picture into a flat cut-paper illustration, tracing exactly what is in it and nothing more. ${look} Every shape stays in the same place and size: the horizon, the shoreline, the water, the sand and its ripples, any buildings and the skyline exactly as they appear. Do not add anything that is not in the picture: no lighthouse, no village, no houses, no hills, no boats, no plants. Remove all people.`
+          : `Repaint this photo as a hand-made children's picture-book illustration: ${look} Keep everything exactly where it is: the shoreline, the headland and its shape, the lighthouse, every building, the skyline, the hills on the horizon, every tree and its kind. Change only the medium, not the place. Remove all people.` });
       await track('content', 'fal', 0.04, 1);
       bgCheck = await checkImage(bg, truth, scene.setting || scene.picture, photoBytes).catch((e) => ({ pass: false, problems: [`check failed: ${e.message}`] }));
       if (bgCheck.pass) break;
