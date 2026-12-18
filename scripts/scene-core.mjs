@@ -2,7 +2,7 @@
 // (api/episode.js action 'board'): staging, line timings, mouths, gestures, the camera plan, and the SVG of any moment.
 import { execFileSync } from 'node:child_process';
 import * as P from './puppets.mjs';
-import { foreground, prop as drawProp, PROPS } from './scenery.mjs';
+import { foreground, prop as drawProp, PROPS, FEET } from './scenery.mjs';
 
 export const FPS = 25, W = 1920, H = 1080, GROUND = 0.955 * H;
 const HEIGHT = { gran: 0.46, ruby: 0.37, sam: 0.30 }, VAN_SCALE = (0.52 * 1080) / 604; // the van stands a little taller than Gran
@@ -108,9 +108,10 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       return `<path d="M${x - 22} ${y} Q${x - 11} ${y - 8 - flap} ${x} ${y} Q${x + 11} ${y - 8 - flap} ${x + 22} ${y}" fill="none" stroke="#3f4a55" stroke-width="3.2" stroke-linecap="round" opacity="0.8"/>`; }).join('');
     // things living in the place (stage.extras): e.g. two pelicans floating off the harbour, bobbing and turning their heads
     out += (stage.extras || []).filter((e) => PROPS.includes(e.what)).map((e, i) => {
-      const x = e.x * W, y = e.y * H + Math.sin(t * 1.3 + i * 2.1) * 4 * (e.s || 0.2) / 0.2, s = e.s || 0.2;
-      if (!inView(x, y, 120 * s / 0.2)) return '';
-      return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${(s * (e.facing || 1)).toFixed(3)} ${s.toFixed(3)})" filter="url(#lift)">${drawProp(e.what, t + i * 3)}</g>`; }).join('');
+      // e.y is where its feet are (things that stand); a slow head bob, no floating
+      const s = e.s || 0.2, x = e.x * W, y = e.y * H - (FEET[e.what] || 0) * s;
+      if (!inView(x, y, 140 * s / 0.2)) return '';
+      return `<ellipse cx="${x.toFixed(1)}" cy="${(e.y * H).toFixed(1)}" rx="${(130 * s).toFixed(1)}" ry="${(14 * s).toFixed(1)}" fill="#2a1d10" opacity="0.18"/><g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${(s * (e.facing || 1)).toFixed(3)} ${s.toFixed(3)})" filter="url(#lift)">${drawProp(e.what, t + i * 3)}</g>`; }).join('');
     if (ENV === 'bush' || ENV === 'rainforest') { // leaves drifting down, turning; two butterflies
       out += LEAVES.map((g, i) => { const x = wrap(g.x + t * 30 * (g.s - 0.3) + Math.sin(t * g.sp + g.ph) * 40, W), y = wrap(g.y + t * (40 + 40 * g.s), H); if (!inView(x, y)) return '';
         return `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(8 + 6 * g.s).toFixed(1)}" ry="${(4 + 2 * g.s).toFixed(1)}" fill="${['#7a9a3a', '#a8862e', '#5f7d2c', '#b5652e'][i % 4]}" opacity="0.85" transform="rotate(${((t * 90 * g.sp + g.ph * 57) % 360).toFixed(0)} ${x.toFixed(1)} ${y.toFixed(1)})"/>`; }).join('');
@@ -308,9 +309,18 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     for (const w of whos) { const p = people.find((q) => q.who === w); if (!p) continue; const px = posAt(p, at).x; xs.push(px - 120, px + 120); ys.push(GROUND - 1010 * p.pos.scale, GROUND); }
     if (target) { xs.push(target.x - 80, target.x + 80); ys.push(target.y - 80); }
     if (!xs.length) return WIDE;
-    const bw = (Math.max(...xs) - Math.min(...xs)) * 1.2, bh = (Math.max(...ys) - Math.min(...ys)) * 1.15;
-    const z = Math.max(1, Math.min(1.7, W / bw, H / bh));
-    return clampCam({ z, cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2 });
+    // nobody half in frame (Jeff, 18 Dec: Sam cut in half): anyone the frame clips is brought fully in
+    let cam;
+    for (let tries = 0; tries < 4; tries++) {
+      const bw = (Math.max(...xs) - Math.min(...xs)) * 1.2, bh = (Math.max(...ys) - Math.min(...ys)) * 1.15;
+      const z = Math.max(1, Math.min(1.7, W / bw, H / bh));
+      cam = clampCam({ z, cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2 });
+      const vw = W / cam.z, l = cam.cx - vw / 2, r = cam.cx + vw / 2;
+      const clipped = people.filter((q) => { const qx = posAt(q, at).x, half = 160 * q.pos.scale; return (qx - half < l && qx + half > l) || (qx - half < r && qx + half > r); });
+      if (!clipped.length) break;
+      for (const q of clipped) { const qx = posAt(q, at).x; xs.push(qx - 170 * q.pos.scale, qx + 170 * q.pos.scale); ys.push(GROUND - 1010 * q.pos.scale, GROUND); }
+    }
+    return cam;
   }
   const shots = [{ from: 0, cam: WIDE, kind: 'wide' }];
   const openUntil = Math.max(2.6, times[0].start + 1.6);
@@ -400,7 +410,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       const k = Math.min(1, (t - sh.from) / 0.5), e = 1 - (1 - k) * (1 - k);
       return `<image href="${bg.soft}" width="${W}" height="${H}"/><rect width="${W}" height="${H}" fill="#f5efe0" opacity="0.35"/>
         <ellipse cx="${W / 2}" cy="${H * 0.82}" rx="${240 * e}" ry="28" fill="#2a1d10" opacity="0.16"/>
-        <g transform="translate(${W / 2} ${H * 0.47 + Math.sin(t * 1.4) * 10}) scale(${(0.88 + 0.12 * e) * 1.15})" filter="url(#lift)">${drawProp(sh.kind.slice(5), t)}</g>`;
+        <g transform="translate(${W / 2} ${FEET[sh.kind.slice(5)] ? H * 0.82 - FEET[sh.kind.slice(5)] * (0.88 + 0.12 * e) * 1.15 : H * 0.47 + Math.sin(t * 1.4) * 10}) scale(${(0.88 + 0.12 * e) * 1.15})" filter="url(#lift)">${drawProp(sh.kind.slice(5), t)}</g>`;
     }
     const soft = Math.max(0, Math.min(1, (c.z - 1.15) / 0.9));
     const back = blend ? `<image href="${bg.soft}" width="${W}" height="${H}"/><image href="${bg.sharp}" width="${W}" height="${H}" opacity="${(1 - soft).toFixed(2)}"/>`
