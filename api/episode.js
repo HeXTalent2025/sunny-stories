@@ -599,10 +599,10 @@ async function alignScene(audioUrl, lines) {
     for (const w of want[i]) {
       let found = -1;
       for (let j = k; j < Math.min(words.length, k + 6); j++) if (normW(words[j].text) === w) { found = j; break; }
-      if (found >= 0) { hit.push(words[found]); k = found + 1; }
+      if (found >= 0) { hit.push({ ...words[found], said: w }); k = found + 1; }
     }
     // a line nobody matched keeps the gap between its neighbours
-    out.push({ who: lines[i].who, start: hit[0]?.start ?? null, end: hit.at(-1)?.end ?? null, words: hit.map((w) => [+w.start.toFixed(3), +w.end.toFixed(3)]), matched: hit.length / Math.max(1, want[i].length) });
+    out.push({ who: lines[i].who, start: hit[0]?.start ?? null, end: hit.at(-1)?.end ?? null, words: hit.map((w) => [+w.start.toFixed(3), +w.end.toFixed(3), w.said]), matched: hit.length / Math.max(1, want[i].length) });
   }
   out.forEach((t, i) => { if (t.start == null) { t.start = out[i - 1]?.end ?? 0; t.end = out.slice(i + 1).find((x) => x.start != null)?.start ?? secs; } });
   return out;

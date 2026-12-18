@@ -193,6 +193,18 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     // (and its window glints: a stroke-only line wholly outside the view also panics resvg)
     return (s => (whole ? s : s.replace(/ filter="url\(#(lift|paper)\)"/g, '').replace(/<path d="M[^"]*" stroke="#fff" stroke-width="7" opacity="0.7" stroke-linecap="round"\/>/g, '')))(P.van({ x, y: GROUND - 6, scale: VAN_SCALE * SIZE, facing: stage.van.facing, roll: (Math.abs(travel) / (78 * VAN_SCALE)) * (180 / Math.PI), t: k > 0 && k < 1 ? t : 0 }));
   }
+  // mouth shapes from the spoken word: the word's sounds spread across its time, the shape of the sound
+  // a frame ahead (animators lead the sound). Words without text (older timings) keep the plain open mouth.
+  const SOUNDS = [['th', 'E'], ['sh', 'E'], ['ch', 'E'], ['ee', 'E'], ['oo', 'O'], ['ou', 'O'], ['ow', 'O'], ['ph', 'F']];
+  const soundsOf = (w) => { const out = []; for (let i = 0; i < w.length;) { const two = SOUNDS.find(([d]) => w.startsWith(d, i)); if (two) { out.push(two[1]); i += 2; continue; }
+    const c = w[i++]; out.push('mbp'.includes(c) ? 'M' : 'fv'.includes(c) ? 'F' : 'ouw'.includes(c) ? 'O' : 'eiyszcjtdnkgxlr'.includes(c) ? 'E' : c === 'a' ? 'A' : c === 'h' ? '' : 'A'); }
+    return out.filter((x, i, a) => x !== '' && x !== a[i - 1]); };
+  const visAt = (speaking, t) => {
+    const lead = t + 1 / FPS, w = speaking?.words?.find(([a, b]) => lead >= a && lead <= b);
+    if (!w || !w[2]) return '';
+    const s = soundsOf(String(w[2]).toLowerCase().replace(/[^a-z]/g, ''));
+    return s.length ? s[Math.min(s.length - 1, Math.floor(((lead - w[0]) / Math.max(0.01, w[1] - w[0])) * s.length))] : '';
+  };
   const blinkAt = (who) => { const seed = { gran: 0.7, ruby: 1.9, sam: 3.1, mum: 2.4, dad: 0.2 }[who] ?? 1; return (t) => ((t + seed) % 3.7) < 0.13; };
 
   // ---- one moment of the scene. The move bank (by line): point, open, nod, write, wave, cheer, jump, shrug, think,
@@ -210,6 +222,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       // mouths open only inside the speaker's own words (word times from speech-to-text), a frame ahead of the sound as animators do
       const inWord = !talking || !speaking.words?.length || speaking.words.some(([a, b]) => t >= a - 0.05 && t <= b + 0.02);
       let mouth = talking && inWord ? env[f + 1] ?? env[f] ?? 0 : 0;
+      const vis = talking && inWord ? visAt(speaking, t) : '';
       const W_ = { point: w('point'), open: w('open'), wave: w('wave'), cheer: w('cheer'), jump: w('jump'), shrug: w('shrug'), think: w('think'), wow: w('wow'), laugh: w('laugh'),
         crouch: w('crouch'), lookup: w('lookup'), lookdown: w('lookdown'), binoculars: p.who === 'sam' ? w('binoculars') : 0, shiver: w('shiver'), nod: w('nod'), write: w('write') };
       // arms: one pose wins, strongest first
@@ -252,7 +265,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       }
       if (!seen(c, pos.x - 260 * pos.scale, pos.y - 1060 * pos.scale, pos.x + 260 * pos.scale, pos.y + 10)) return '';
       const wholeP = inside(c, pos.x - 260 * pos.scale, pos.y - 1060 * pos.scale, pos.x + 260 * pos.scale, pos.y + 10);
-      return (s => (wholeP ? s : s.replace(/ filter="url\(#(lift|paper)\)"/g, '')))(BUILD[p.who][0]({ ...pos, t, mouth, blink, arm, point: W_.point > 0.4 && !open ? 1 : 0, look, nod: nod + listenNod, write: W_.write, crouch: W_.crouch, face, lookY, binocs: W_.binoculars, phone: phone > 0.5 ? 1 : 0 }));
+      return (s => (wholeP ? s : s.replace(/ filter="url\(#(lift|paper)\)"/g, '')))(BUILD[p.who][0]({ ...pos, t, vis: W_.laugh > 0.4 ? '' : vis, mouth, blink, arm, point: W_.point > 0.4 && !open ? 1 : 0, look, nod: nod + listenNod, write: W_.write, crouch: W_.crouch, face, lookY, binocs: W_.binoculars, phone: phone > 0.5 ? 1 : 0 }));
     }).join('');
   }
 
@@ -368,12 +381,12 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       const k = Math.min(1, (t - sh.from) / 0.35), e = 1 - (1 - k) * (1 - k);
       const who = Object.fromEntries(CALLERS.map((w) => {
         const talking = speaking?.who === w, inWord = !talking || !speaking.words?.length || speaking.words.some(([a, b]) => t >= a - 0.05 && t <= b + 0.02);
-        const mouth = talking && inWord ? env[f + 1] ?? env[f] ?? 0 : 0;
+        const mouth = talking && inWord ? env[f + 1] ?? env[f] ?? 0 : 0, vis = talking && inWord ? visAt(speaking, t) : '';
         const bye = talking && /\b(bye|love you)\b/i.test(scene.lines[times.indexOf(speaking)]?.text || '');
         const arm = bye ? -62 + Math.sin(t * 13) * 16 : 80 - (talking ? Math.min(1, (t - speaking.start) / 0.4) * (16 + Math.sin(t * 3.3) * 10) : 0);
         const other = CALLERS.find((o) => o !== w);
         const look = speaking && !talking && speaking.who === other ? 0.6 : 0;
-        return [w, { mouth, blink: blinkAt(w)(t) ? 1 : 0, arm, look, nod: talking ? mouth * 5 + Math.sin(t * 4.7) * 2 : 0 }];
+        return [w, { mouth, vis, blink: blinkAt(w)(t) ? 1 : 0, arm, look, nod: talking ? mouth * 5 + Math.sin(t * 4.7) * 2 : 0 }];
       }));
       return `<image href="${bg.soft}" width="${W}" height="${H}"/><rect width="${W}" height="${H}" fill="#1a2e3a" opacity="0.25"/>
         <g transform="translate(${W / 2} ${H / 2}) scale(${0.9 + 0.1 * e}) translate(${-W / 2} ${-H / 2})" opacity="${e.toFixed(2)}">${P.callScreen({ W, H, t, who })}</g>`;
