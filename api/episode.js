@@ -696,7 +696,7 @@ export default async function handler(req, res) {
   const ep = (await redis.get(KEY(n))) || { n };
   // Steps can run side by side (audio and pictures), so each save merges only its own fields into the latest copy.
   const save = async (patch) => { Object.assign(ep, patch); const now = (await redis.get(KEY(n))) || { n }; await redis.set(KEY(n), { ...now, ...patch, updatedAt: Date.now() }); };
-  if (req.method === 'GET') return res.json({ ...ep, voices: (await redis.get('season_voices')) || {}, auditions: (await redis.get('season_auditions')) || {}, theme: (await redis.get('season_theme')) || null, costs: (await redis.hgetall(`episode_cost_${n}`).catch(() => null)) || {}, brief: await brief(n).then((x) => ({ place: x.place, state: x.state, area: x.area, segments: x.segments || null, airDate: airDate(n) })).catch(() => null) });
+  if (req.method === 'GET') return res.json({ ...ep, voices: (await redis.get('season_voices')) || {}, auditions: (await redis.get('season_auditions')) || {}, theme: (await redis.get('season_theme')) || null, cues: (await redis.get('season_cues')) || {}, costs: (await redis.hgetall(`episode_cost_${n}`).catch(() => null)) || {}, brief: await brief(n).then((x) => ({ place: x.place, state: x.state, area: x.area, segments: x.segments || null, airDate: airDate(n) })).catch(() => null) });
   const { action, only } = req.body || {};
   // every paid call made while this runs also counts towards this episode's stage (shown on the tracker)
   return costScope.run({ key: `episode_cost_${n}`, stage: STAGE_OF[action] || 'other' }, async () => {
@@ -807,6 +807,18 @@ export default async function handler(req, res) {
       await redis.set('season_theme', all);
       return res.json({ made });
     }
+    if (action === 'cueTry') { // music under the scenes (Jeff, 18 Dec): one quiet looping cue per mood, kept for the season (Redis season_cues)
+      const { mood, prompt, seconds = 45 } = req.body;
+      if (!/^[a-z]{3,20}$/.test(mood || '') || !prompt) return res.status(400).json({ error: 'mood and prompt' });
+      const r = await fetch('https://api.elevenlabs.io/v1/music?output_format=mp3_44100_192', { method: 'POST', headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: String(prompt).slice(0, 1500), music_length_ms: Math.round(Math.min(90, Math.max(15, Number(seconds))) * 1000), force_instrumental: true }) });
+      if (!r.ok) throw new Error(`ElevenLabs music ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      const url = (await put(`season/cue-${mood}-${Date.now().toString(36)}.mp3`, Buffer.from(await r.arrayBuffer()), { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false })).url;
+      const cues = (await redis.get('season_cues')) || {};
+      cues[mood] = { url, prompt: String(prompt).slice(0, 1500), at: Date.now() };
+      await redis.set('season_cues', cues);
+      return res.json({ mood, url });
+    }
     if (action === 'themeAdd') { // a version made outside (e.g. a softened mix of an option), added to the choices
       const { url, note } = req.body;
       if (!/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url || '')) return res.status(400).json({ error: 'A Blob url' });
@@ -855,6 +867,7 @@ export default async function handler(req, res) {
       const { env, notebook, coldOpen } = req.body, patch = {};
       if (env && SETTINGS.includes(env)) patch.env = env;
       // the cold open: a few seconds of one scene (line numbers from..to) before the theme
+      if (req.body.moods && typeof req.body.moods === 'object') patch.moods = Object.fromEntries(Object.entries(req.body.moods).filter(([k, v]) => ep.script?.scenes.some((s) => s.id === k) && /^[a-z]{3,20}$/.test(v)));
       if (coldOpen && ep.script?.scenes.some((s) => s.id === coldOpen.scene) && Number.isInteger(coldOpen.from) && Number.isInteger(coldOpen.to)) patch.coldOpen = { scene: coldOpen.scene, from: coldOpen.from, to: coldOpen.to };
       if (typeof notebook === 'string' && ep.script) patch.script = { ...ep.script, notebook: notebook.slice(0, 120) };
       await save(patch);

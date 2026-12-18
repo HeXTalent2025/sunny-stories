@@ -19,7 +19,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, FFMPEG = 'ffmpeg' } = process.env;
 const N = Number(process.env.N || 1), FORCE = (process.env.FORCE || '').split(',').filter(Boolean);
 const RENDERER = 'puppets-2026-12-18a'; // bump when the renderer changes, so saved scenes are made again
-const W = 1920, H = 1080, FPS = 25, PAPER = '0xf5fbfd', DIP = 0.3;
+const W = 1920, H = 1080, FPS = 25, PAPER = '0xf5fbfd', DIP = 0.3, MUSIC_DB = Number(process.env.MUSIC_DB || -24);
 const api = async (body) => {
   const r = await fetch(`${SITE}/api/episode${body ? '' : `?n=${N}`}`, { method: body ? 'POST' : 'GET', headers: { 'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify({ n: N, ...body }) : undefined });
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
@@ -234,6 +234,22 @@ scenes.forEach((s, i) => {
   parts.push({ f: files[s.id], title: s.title, scene: s });
 });
 if (outro) parts.push(outro); else parts.push({ f: '/tmp/seg-map.mp4', title: 'Where to next?' }, { f: end, title: null });
+
+// music under the scenes (Jeff, 18 Dec): each scene's mood cue (episode moods, default 'explore'; 'none' for silence),
+// looped, faded in and out, well under the voices and ducked further while anyone speaks
+const cueFiles = {};
+for (const p of parts) {
+  if (!p.scene || p === intro || p === outro) continue;
+  const mood = ep.moods?.[p.scene.id] || 'explore', cue = ep.cues?.[mood];
+  if (mood === 'none' || !cue) continue;
+  cueFiles[mood] ||= await get(cue.url, `/tmp/cue-${mood}.mp3`);
+  const d = await dur(p.f), o = p.f.replace(/\.mp4$/, '-music.mp4');
+  await ff(['-i', p.f, '-stream_loop', '-1', '-i', cueFiles[mood], '-filter_complex',
+    `[1:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${d.toFixed(2)},volume=${MUSIC_DB}dB,afade=t=in:d=1.2,afade=t=out:st=${Math.max(0, d - 1.5).toFixed(2)}:d=1.5[m];` +
+    `[0:a]aresample=48000,aformat=channel_layouts=stereo,asplit[v][key];[m][key]sidechaincompress=threshold=0.03:ratio=4:attack=60:release=500[md];[v][md]amix=inputs=2:duration=first:normalize=0[a]`,
+    '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', o]);
+  p.f = o;
+}
 
 // every part the same shape, with a short dip through paper at both ends, then joined
 const norm = [];
