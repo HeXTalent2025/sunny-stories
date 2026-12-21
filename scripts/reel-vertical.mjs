@@ -19,6 +19,8 @@ import { fxWav } from './sound.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const { SITE = 'https://www.sunnystories.co', ADMIN_KEY, FFMPEG = 'ffmpeg', LOCAL, COVER } = process.env;
+// variants for the launch posts: the end card's two lines (LINE1, LINE2) and the cover's headline and tag (COVER_Q, COVER_TAG)
+const { LINE1 = 'A new place every Monday', LINE2 = 'YouTube · @GransVan', COVER_Q, COVER_TAG } = process.env;
 const N = Number(process.env.N || 1), out = process.argv[2] || `/tmp/reel-${N}.mp4`;
 const W = 1080, H = 1920, FPS = 25;
 const T = `/tmp/reel-${N}`; mkdirSync(T, { recursive: true });
@@ -231,10 +233,10 @@ function endCard(t) {
       <text x="0" y="28" text-anchor="middle" font-family="Fraunces" font-size="138" fill="${C.deep}">Gran's Van</text></g>`;
   }
   const l1 = ease(land + 0.3, land + 0.7, t), l2 = ease(land + 0.7, land + 1.1, t);
-  if (l1 > 0) s += `<g opacity="${l1}"><rect x="${W / 2 - 360}" y="660" width="720" height="92" rx="46" fill="${C.paper}" stroke="${C.edge}" stroke-width="3"/>
-    <text x="${W / 2}" y="722" text-anchor="middle" font-family="Patrick Hand" font-size="60" fill="${C.ink}">A new place every Monday</text></g>`;
-  if (l2 > 0) s += `<g opacity="${l2}"><rect x="${W / 2 - 300}" y="776" width="600" height="92" rx="46" fill="${C.deep}"/>
-    <text x="${W / 2}" y="836" text-anchor="middle" font-family="Plus Jakarta Sans SemiBold" font-size="48" fill="#fff">YouTube · @GransVan</text></g>`;
+  if (l1 > 0) s += `<g opacity="${l1}"><rect x="${W / 2 - Math.max(300, LINE1.length * 15 + 60)}" y="660" width="${2 * Math.max(300, LINE1.length * 15 + 60)}" height="92" rx="46" fill="${C.paper}" stroke="${C.edge}" stroke-width="3"/>
+    <text x="${W / 2}" y="722" text-anchor="middle" font-family="Patrick Hand" font-size="60" fill="${C.ink}">${E(LINE1)}</text></g>`;
+  if (l2 > 0) s += `<g opacity="${l2}"><rect x="${W / 2 - Math.max(260, LINE2.length * 14 + 60)}" y="776" width="${2 * Math.max(260, LINE2.length * 14 + 60)}" height="92" rx="46" fill="${C.deep}"/>
+    <text x="${W / 2}" y="836" text-anchor="middle" font-family="Plus Jakarta Sans SemiBold" font-size="48" fill="#fff">${E(LINE2)}</text></g>`;
   // the question comes back, so the loop starts again on Sam
   const q = pop(DUR - 2.6, t, 0.45);
   if (q > 0) s += `<g transform="translate(${W / 2} 1060) rotate(2) scale(${q})"><rect x="-400" y="-74" width="800" height="128" rx="30" fill="${C.terra}"/>
@@ -258,7 +260,7 @@ function cover() {
     s += P[who]({ x, y: H * 0.86, scale: sc * REL[who], facing: x < W * 0.6 ? 1 : -1, t: 0.6, arm, blink: 0, mouth: who === 'sam' ? 0.5 : 0, face: who === 'sam' ? 'wow' : '' });
   });
   // the question, big, in the top of the crop
-  const q = ep.reel?.coverQuestion || ep.script.scenes.find((x) => x.id === hookId).lines[0].text.replace(/^Gran!?\s*/i, '');
+  const q = COVER_Q || ep.reel?.coverQuestion || ep.script.scenes.find((x) => x.id === hookId).lines[0].text.replace(/^Gran!?\s*/i, '');
   const words = q.split(' '), rows = [[]]; let len = 0;
   words.forEach((w) => { if (len && len + w.length + 1 > 14) { rows.push([]); len = 0; } rows.at(-1).push(w); len += w.length + 1; });
   const fs = 118, lh = 132, top = 420;
@@ -267,7 +269,7 @@ function cover() {
     <rect x="${W / 2 - widest / 2}" y="${top - fs - 10}" width="${widest}" height="${rows.length * lh + 70}" rx="40" fill="${C.paper}" stroke="${C.terra}" stroke-width="10"/>
     ${rows.map((r, i) => `<text x="${W / 2}" y="${top + i * lh + 18}" text-anchor="middle" font-family="Fraunces" font-size="${fs}" fill="${C.deep}">${E(r.join(' '))}</text>`).join('')}</g>`;
   // the show and the episode, a small tag under it
-  const tagY = top + rows.length * lh + 120, tag = `Gran's Van · Ep ${N} · ${place}`, tw = tag.length * 25 + 110;
+  const tagY = top + rows.length * lh + 120, tag = COVER_TAG || `Gran's Van · Ep ${N} · ${place}`, tw = tag.length * 25 + 110;
   s += `<rect x="${W / 2 - tw / 2}" y="${tagY - 62}" width="${tw}" height="92" rx="46" fill="${C.deep}"/>
     <text x="${W / 2}" y="${tagY + 2}" text-anchor="middle" font-family="Plus Jakarta Sans SemiBold" font-size="46" fill="#fff">${E(tag)}</text>`;
   return s;
