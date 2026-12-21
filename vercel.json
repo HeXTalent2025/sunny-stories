@@ -61,6 +61,38 @@
   ],
   "rewrites": [
     {
+      "source": "/",
+      "destination": "/next/index.html"
+    },
+    {
+      "source": "/season",
+      "destination": "/next/season.html"
+    },
+    {
+      "source": "/homeschool",
+      "destination": "/next/homeschool.html"
+    },
+    {
+      "source": "/place/:slug/print",
+      "destination": "/next/place/:slug-print.html"
+    },
+    {
+      "source": "/place/:slug",
+      "destination": "/next/place/:slug.html"
+    },
+    {
+      "source": "/sample",
+      "destination": "/next/sample.html"
+    },
+    {
+      "source": "/sample/print",
+      "destination": "/next/sample-print.html"
+    },
+    {
+      "source": "/place/:path*",
+      "destination": "/next/season.html"
+    },
+    {
       "source": "/audio/:path*",
       "destination": "https://tjd5m5ojj6a2txyd.public.blob.vercel-storage.com/narration/:path*"
     },
@@ -221,42 +253,6 @@
       "destination": "/api/notify.js"
     },
     {
-      "source": "/next",
-      "destination": "/next/index.html"
-    },
-    {
-      "source": "/next/season",
-      "destination": "/next/season.html"
-    },
-    {
-      "source": "/next/homeschool",
-      "destination": "/next/homeschool.html"
-    },
-    {
-      "source": "/next/place/:slug/print",
-      "destination": "/next/place/:slug-print.html"
-    },
-    {
-      "source": "/next/place/:slug",
-      "destination": "/next/place/:slug.html"
-    },
-    {
-      "source": "/next/sample",
-      "destination": "/next/sample.html"
-    },
-    {
-      "source": "/next/sample/print",
-      "destination": "/next/sample-print.html"
-    },
-    {
-      "source": "/next/place/:path*",
-      "destination": "/next/season.html"
-    },
-    {
-      "source": "/next/:path*",
-      "destination": "/next/index.html"
-    },
-    {
       "source": "/api/characters",
       "destination": "/api/characters.js"
     },
@@ -274,10 +270,40 @@
     },
     {
       "source": "/(.*)",
-      "destination": "/index.html"
+      "destination": "/next/index.html"
     }
   ],
   "redirects": [
+    {
+      "source": "/next",
+      "destination": "/",
+      "permanent": true
+    },
+    {
+      "source": "/next/season",
+      "destination": "/season",
+      "permanent": true
+    },
+    {
+      "source": "/next/homeschool",
+      "destination": "/homeschool",
+      "permanent": true
+    },
+    {
+      "source": "/next/sample",
+      "destination": "/sample",
+      "permanent": true
+    },
+    {
+      "source": "/next/sample/print",
+      "destination": "/sample/print",
+      "permanent": true
+    },
+    {
+      "source": "/next/place/:path*",
+      "destination": "/place/:path*",
+      "permanent": true
+    },
     {
       "source": "/christmas",
       "destination": "/",

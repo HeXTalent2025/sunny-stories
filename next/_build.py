@@ -1,4 +1,4 @@
-# Builds the new Sunny Stories site (the /next pages) from _season.json.
+# Builds the Sunny Stories site (served at the root since 22 Dec 2026; files live in next/) from _season.json.
 # Places stay locked until their Monday: before then the site shows only the number, the state and the date.
 # Names, ideas and facts of locked places never reach a public file (next/_* is kept off the site by .vercelignore).
 # A GitHub Action rebuilds every Monday morning so the week's place unlocks. SS_TODAY=YYYY-MM-DD overrides the date.
@@ -124,7 +124,7 @@ def when(d, long=False):
 
 # ---------- shared page frame ----------
 def page(path, title, desc, body, active=''):
-    nav = [('/next/season', 'Season 1', 'season'), ('/next/homeschool', 'Homeschool', 'homeschool')]
+    nav = [('/season', 'Season 1', 'season'), ('/homeschool', 'Homeschool', 'homeschool')]
     links = ''.join(f'<a href="{h}"{" aria-current=\"page\"" if k == active else ""}>{t}</a>' for h, t, k in nav)
     return f'''<!doctype html>
 <html lang="en-AU">
@@ -133,7 +133,10 @@ def page(path, title, desc, body, active=''):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{E(title)}</title>
 <meta name="description" content="{E(desc)}">
-<meta name="robots" content="noindex">
+<link rel="canonical" href="https://sunnystories.co{path}">
+<meta property="og:title" content="{E(title)}">
+<meta property="og:description" content="{E(desc)}">
+<meta property="og:image" content="https://sunnystories.co/og-image.png">
 <meta name="theme-color" content="#f5fbfd">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -146,7 +149,7 @@ def page(path, title, desc, body, active=''):
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
-  <a class="mark" href="/next" aria-label="Sunny Stories home"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="13" r="6"/><path d="M3 23c4-3 9-3 13 0s9 3 13 0"/></svg><span>Sunny Stories</span></a>
+  <a class="mark" href="/" aria-label="Sunny Stories home"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="13" r="6"/><path d="M3 23c4-3 9-3 13 0s9 3 13 0"/></svg><span>Sunny Stories</span></a>
   <nav aria-label="Main">{links}<a class="btn small" href="#join">Get Monday's place</a></nav>
 </header>
 <main id="main">
@@ -156,7 +159,7 @@ def page(path, title, desc, body, active=''):
   <div class="wrap">
     <p class="foot-mark">Sunny Stories</p>
     <p>Made on the Sunshine Coast, on Kabi Kabi and Jinibara Country.</p>
-    <p><a href="/next/season">Season 1</a> <a href="/next/homeschool">Homeschool</a> <a href="https://www.youtube.com/@GransVan" rel="noopener">Gran's Van on YouTube</a> <a href="/legal">Privacy and terms</a></p>
+    <p><a href="/season">Season 1</a> <a href="/homeschool">Homeschool</a> <a href="https://www.youtube.com/@GransVan" rel="noopener">Gran's Van on YouTube</a> <a href="/legal">Privacy and terms</a></p>
   </div>
 </footer>
 <script src="/next/site.js" defer></script>
@@ -247,7 +250,7 @@ PLACES = {'great-barrier-reef': REEF, 'mooloolaba': MOOLOOLABA}
 def home():
     first = S[0]
     preview = ''.join(
-        f'''<li><a class="pv" href="/next/place/{s['slug']}">{stamp(s, 112, 'stamp')}<span class="pv-name">{E(s['name'])}</span><span class="pv-date">{when(s['date'])}</span></a></li>''' if known(s)
+        f'''<li><a class="pv" href="/place/{s['slug']}">{stamp(s, 112, 'stamp')}<span class="pv-name">{E(s['name'])}</span><span class="pv-date">{when(s['date'])}</span></a></li>''' if known(s)
         else f'''<li><div class="pv locked">{stamp(s, 112, 'stamp')}<span class="pv-name">Place {s['n']}, {s['state']}</span><span class="pv-date">Unlocks {when(s['date'])}</span></div></li>'''
         for s in S[:9])
     L = REEF
@@ -257,7 +260,7 @@ def home():
     <div class="hero-copy">
       <h1>Learn Australia, one place at a time.</h1>
       <p class="lede">Every Monday in 2027, a new place. A story your child steps into, then the facts that make it matter.</p>
-      <div class="hero-cta"><a class="btn" href="#join">Get Monday's place</a><a class="link" href="/next/season">See all 52 places</a></div>
+      <div class="hero-cta"><a class="btn" href="#join">Get Monday's place</a><a class="link" href="/season">See all 52 places</a></div>
       <p class="starts"><a href="https://www.youtube.com/@GransVan" rel="noopener">Gran's Van</a>, Season 1, starts {when(first['date'], True)}, at {E(first['name'])}.</p>
     </div>
     <div class="hero-map">{map_svg()}</div>
@@ -270,7 +273,7 @@ def home():
       <h2 id="how-h">A story first. Then the place comes alive.</h2>
       <p>Each place starts with a short story to listen to together. Straight after, the learning layer: three facts, one surprise, a question to talk about, the First Peoples of the place, and a stamp for their passport.</p>
       <p>Every fact is checked against an official source and linked, so you can trust what they learn.</p>
-      <a class="link" href="/next/sample">See the full sample place</a>
+      <a class="link" href="/sample">See the full sample place</a>
     </div>
     <div class="how-demo">
       <div class="demo-head">{stamp(dict(S[5], n=6), 72, 'stamp sample')}<div><p class="demo-no">A sample place</p><p class="demo-name">Great Barrier Reef</p></div></div>
@@ -281,7 +284,7 @@ def home():
 
 <section class="season-peek" aria-labelledby="peek-h">
   <div class="wrap">
-    <div class="peek-head"><h2 id="peek-h">The first weeks of the journey</h2><a class="link" href="/next/season">All 52 places</a></div>
+    <div class="peek-head"><h2 id="peek-h">The first weeks of the journey</h2><a class="link" href="/season">All 52 places</a></div>
     <ol class="peek" role="list">{preview}</ol>
   </div>
 </section>
@@ -300,13 +303,13 @@ def home():
   <div class="wrap hs-in">
     <h2 id="hs-h">Ready-made for homeschool weeks</h2>
     <p>A new place each Monday, a printable with the facts and the question, and sources you can check. Plan the week around it, or just press play.</p>
-    <a class="btn ghost" href="/next/homeschool">How families use it</a>
+    <a class="btn ghost" href="/homeschool">How families use it</a>
   </div>
 </section>
 
 {join()}
 '''
-    return page('/next', 'Sunny Stories: learn Australia, one place at a time', 'A new Australian place every Monday in 2027: a story your child steps into, then checked facts, a question to talk about and a passport stamp.', body)
+    return page('/', 'Sunny Stories: learn Australia, one place at a time', 'A new Australian place every Monday in 2027: a story your child steps into, then checked facts, a question to talk about and a passport stamp.', body)
 
 # ---------- SEASON ----------
 def season():
@@ -315,7 +318,7 @@ def season():
         rows = ''
         for s in [x for x in S if x['leg'] == leg]:
             if known(s):
-                t = f'<h3><a href="/next/place/{s["slug"]}">{E(s["name"])}</a></h3><p>{E(s["idea"])}</p>'
+                t = f'<h3><a href="/place/{s["slug"]}">{E(s["name"])}</a></h3><p>{E(s["idea"])}</p>'
             else:
                 t = f'<h3 class="mystery">A mystery place in {STATE_NAME[s["state"]]}</h3><p>Guess it from the clue on Instagram the Friday before</p>'
             rows += f'''<li class="stop{'' if known(s) else ' locked'}" id="p{s['n']}">{stamp(s, 76)}<div class="stop-t">{t}</div><p class="stop-d"><time datetime="{s['date']}">{when(s['date'])}</time><span>{s['state']}</span></p></li>'''
@@ -333,7 +336,7 @@ def season():
 <div class="wrap legs">{''.join(legs)}</div>
 {join(heading='Follow the whole journey')}
 '''
-    return page('/next/season', 'Season 1: 52 places across Australia | Sunny Stories', 'The 52 places of Sunny Stories Season 1, one every Monday in 2027, from Mooloolaba around Australia and home.', body, 'season')
+    return page('/season', 'Season 1: 52 places across Australia | Sunny Stories', 'The 52 places of Sunny Stories Season 1, one every Monday in 2027, from Mooloolaba around Australia and home.', body, 'season')
 
 # ---------- PLACE ----------
 def place(slug, sample=False):
@@ -342,10 +345,10 @@ def place(slug, sample=False):
     def nb(x, lbl, cls):
         if not x: return '<span></span>'
         if not known(x): return f'<div class="{cls} locked"><span>{lbl}</span>Unlocks {when(x["date"])}</div>'
-        return f'<a class="{cls}" href="/next/place/{x["slug"]}"><span>{lbl}</span>{E(x["name"])}</a>'
+        return f'<a class="{cls}" href="/place/{x["slug"]}"><span>{lbl}</span>{E(x["name"])}</a>'
     L = PLACES.get(slug) if (sample or open_(s)) else None
     if L:
-        main = layer(L, s) + f'<p class="print-link"><a class="btn ghost" href="{'/next/sample' if sample else '/next/place/' + slug}/print">Print the activity page</a></p>'
+        main = layer(L, s) + f'<p class="print-link"><a class="btn ghost" href="{'/sample' if sample else '/place/' + slug}/print">Print the activity page</a></p>'
     else:
         main = f'''<section class="coming" aria-labelledby="coming-h">
       <h2 id="coming-h">What arrives on {when(s['date'], True).rsplit(' ', 1)[0]}</h2>
@@ -376,11 +379,11 @@ def place(slug, sample=False):
 </article>
 {join()}
 '''
-    return page('/next/sample' if sample else f'/next/place/{slug}', f'{s["name"]}{" (sample)" if sample else ""} | Sunny Stories Season 1', f'{s["idea"]}. Place {s["n"]} of 52 in Sunny Stories Season 1.', body, 'season')
+    return page('/sample' if sample else f'/place/{slug}', f'{s["name"]}{" (sample)" if sample else ""} | Sunny Stories Season 1', f'{s["idea"]}. Place {s["n"]} of 52 in Sunny Stories Season 1.', body, 'season')
 
 # ---------- PRINTABLE (A4, one page) ----------
 def printable(slug, back=None):
-    s = next(x for x in S if x['slug'] == slug); L = PLACES[slug]; back = back or f'/next/place/{slug}'
+    s = next(x for x in S if x['slug'] == slug); L = PLACES[slug]; back = back or f'/place/{slug}'
     y, o = L['young'], L['older']
     lines = '<span></span>' * 4
     hosts = list(dict.fromkeys(u.split('/')[2] for t, u in L['sources']))
@@ -443,7 +446,7 @@ def homeschool():
 </section>
 {join(heading='Join the homeschool list', note='One email each Monday with the place and the printable.', homeschool=True)}
 '''
-    return page('/next/homeschool', 'Sunny Stories for homeschool families', 'One Australian place every Monday for homeschool families: a story, checked facts at two levels, a question to talk about and a printable.', body, 'homeschool')
+    return page('/homeschool', 'Sunny Stories for homeschool families', 'One Australian place every Monday for homeschool families: a story, checked facts at two levels, a question to talk about and a printable.', body, 'homeschool')
 
 def write(p, s):
     full = os.path.join(HERE, p); os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -459,5 +462,5 @@ for x in live: write(f'place/{x["slug"]}.html', place(x['slug']))
 for x in live:
     if x['slug'] in PLACES and open_(x): write(f'place/{x["slug"]}-print.html', printable(x['slug']))
 write('sample.html', place('great-barrier-reef', sample=True))
-write('sample-print.html', printable('great-barrier-reef', back='/next/sample'))
+write('sample-print.html', printable('great-barrier-reef', back='/sample'))
 print('built for', TODAY, ':', len(live), 'of 52 places named,', sum(open_(x) for x in S), 'unlocked')
