@@ -182,7 +182,7 @@ const WHO_SAYS = { ruby: 'Ruby (the girl in the teal shirt)', sam: 'Sam (the sma
 const PLACE_LOOKS = {
   paper: 'Flat cut-paper collage, made of layered sheets of smooth coloured card. Every area is one solid flat colour: no texture, no grain, no gradients, no brush marks, no outlines. Shapes are simplified into clean cut edges, and each layer (sky, sea, sand, headland, trees, buildings) casts a small soft shadow onto the layer behind it, like paper stacked a few millimetres apart. Bright, warm, clear colours: deep sky blue, teal sea, pale warm sand, leafy greens, crisp white foam. The style of a modern cut-paper animated TV show for kids.',
 };
-async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null, lookKey = null) {
+async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null, lookKey = null, aspect = '16:9') {
   const refs = (scene.in || []).filter((w) => DRAWN.includes(w) && cast[w]?.chosen);
   const look = PLACE_LOOKS[lookKey] || cast.look?.look || 'Soft watercolour with coloured-pencil texture and light pencil outlines, on textured paper.';
   const place = `${truth.place}, Australia. ${String(truth.landform || '').split('. ')[0]}. Colours: ${String(truth.colours || '').slice(0, 120)}.${trees ? ` The only trees: ${trees}.` : ''}`;
@@ -194,8 +194,12 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null
     for (let t = 0; t < tries; t++) {
       // Kontext restyles the photo by instruction, so the layout stays put (plain image-to-image either drifted —
       // lighthouse gone, headland reshaped — or stayed a photo).
-      bg = await fal('fal-ai/flux-pro/kontext', { image_url: photo, guidance_scale: 3.5 + t, num_images: 1, output_format: 'jpeg', safety_tolerance: '2', aspect_ratio: '16:9',
-        prompt: lookKey
+      bg = await fal('fal-ai/flux-pro/kontext', { image_url: photo, guidance_scale: 3.5 + t, num_images: 1, output_format: 'jpeg', safety_tolerance: '2', aspect_ratio: aspect,
+        prompt: aspect === '9:16'
+          // the tall version for reels (Jeff, 21 Dec: reels made for the phone, not cut down from the episode): the same
+          // flat paper picture, recomposed upright, nothing new in it
+          ? `Make a tall upright version of this flat cut-paper picture. Keep exactly the same style, colours and shapes, and the same view: the horizon, the shoreline, the water and any buildings stay as they are, centred. Fill the extra height with more of the same plain sky above and more of the same ground below. Do not add anything that is not in the picture: no lighthouse, no village, no houses, no hills, no boats, no plants, no people, no text.`
+          : lookKey
           // naming landmarks in the prompt made Kontext add them (a lighthouse and village on views that have none), so the
           // flat look traces only what is in the picture
           ? `Turn this picture into a flat cut-paper illustration, tracing exactly what is in it and nothing more. ${look} Every shape stays in the same place and size: the horizon, the shoreline, the water, the sand and its ripples, any buildings and the skyline exactly as they appear. Do not add anything that is not in the picture: no lighthouse, no village, no houses, no hills, no boats, no plants. Remove all people.`
@@ -798,10 +802,11 @@ export default async function handler(req, res) {
       await Promise.all(todo.map(async (s) => {
         // src {sceneId: url}: restyle from that picture instead of the scene photo (e.g. the approved painting, whose layout is already right)
         const src = req.body.src?.[s.id] && /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(req.body.src[s.id]) ? req.body.src[s.id] : ep.photos?.[s.id]?.url;
-        const { bytes, check } = await drawScene({ ...s, in: [] }, {}, ep.truth, 3, b.trees, src, lookKey);
-        const bg = (await put(`episodes/${n}/bg-${s.id}-${lookKey || 'paint'}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
+        const tall = req.body.aspect === '9:16'; // images[id].tall: the upright place for reels, made from the approved flat picture
+        const { bytes, check } = await drawScene({ ...s, in: [] }, {}, ep.truth, 3, b.trees, tall ? (req.body.src?.[s.id] ? src : images[s.id]?.bg) : src, lookKey, tall ? '9:16' : '16:9');
+        const bg = (await put(`episodes/${n}/bg-${s.id}-${tall ? 'tall' : lookKey || 'paint'}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
         const cur = images[s.id] || {};
-        images[s.id] = trial ? { ...cur, alt: { ...(cur.alt || {}), [lookKey || 'paint']: { bg, pass: check?.pass, problems: check?.problems, at: Date.now() } } }
+        images[s.id] = tall ? { ...cur, tall: { bg, pass: check?.pass, problems: check?.problems, at: Date.now() } } : trial ? { ...cur, alt: { ...(cur.alt || {}), [lookKey || 'paint']: { bg, pass: check?.pass, problems: check?.problems, at: Date.now() } } }
           : { ...cur, bg, bgPass: check?.pass, bgProblems: check?.problems, look: lookKey || null };
       }));
       await save({ images });
