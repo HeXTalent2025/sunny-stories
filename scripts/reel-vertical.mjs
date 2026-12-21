@@ -28,6 +28,8 @@ const E = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const ease = (a, b, t) => { const k = clamp((t - a) / (b - a)); return k * k * (3 - 2 * k); };
 const pop = (a, t, d = 0.4) => { const k = clamp((t - a) / d); return k === 0 ? 0 : 1 + Math.sin(k * Math.PI * 1.5) * 0.16 * (1 - k) - (1 - k) * (1 - k) * 0.9; };
+// the cast's true heights, as in the episode (scene-core HEIGHT): Gran 0.46, Ruby 0.37, Sam 0.30 of the frame
+const REL = { gran: 1, ruby: 0.37 / 0.46, sam: 0.30 / 0.46 };
 const C = { deep: '#306ca4', ocean: '#38a2c2', terra: '#d86e59', ink: '#1a2e3a', paper: '#fffdf6', edge: '#ddd3bd', sand: '#eadfc8' };
 
 const ep = LOCAL ? JSON.parse(readFileSync(LOCAL, 'utf8'))
@@ -192,7 +194,7 @@ function beat(b, i, t) {
   } else if (b.shot === 'notebook') {
     // Ruby writes it down while Gran points across the water
     const pt = ease(a + 0.3, a + 0.9, t);
-    s += P.ruby({ x: W * 0.3, y: ground + 70, scale: 1.0, facing: 1, t, write: ease(a + 0.6, a + 1.0, t), blink: blink(1.9, t), nod: Math.sin(t * 3) * 2 });
+    s += P.ruby({ x: W * 0.32, y: ground + 70, scale: 1.0 * REL.ruby, facing: 1, t, write: ease(a + 0.6, a + 1.0, t), blink: blink(1.9, t), nod: Math.sin(t * 3) * 2 });
     s += P.gran({ x: W * 0.6, y: ground + 70, scale: 1.0, facing: 1, t, arm: 80 * (1 - pt) - 20 * pt, point: pt > 0.5 ? 1 : 0, look: 0.5 * pt, blink: blink(0.7, t) });
   } else if (b.shot === 'stamp') {
     // the passport card; the stamp drops, lands with a thud, the three of them jump
@@ -204,8 +206,8 @@ function beat(b, i, t) {
       <text x="0" y="-236" text-anchor="middle" font-family="Fraunces" font-size="38" fill="${C.deep}" opacity="0.8" letter-spacing="2" transform="rotate(2)">Gran's Van passport</text>
       ${drop > 0 ? `<g opacity="${Math.min(1, drop * 1.6)}" transform="rotate(${-14 + 10 * drop}) scale(${ss}) translate(-60 -50)">${stampMark()}</g>` : ''}</g>`;
     const jump = hit ? Math.abs(Math.sin((t - land) * 7)) * 60 * (1 - ease(land + 0.9, land + 1.4, t)) : 0;
-    [['gran', W * 0.22, 0.5, 0.7], ['ruby', W * 0.5, 0.5, 1.9], ['sam', W * 0.76, 0.5, 3.1]].forEach(([who, x, sc, seed], j) => {
-      s += P[who]({ x, y: H * 0.93 - jump * (j === 1 ? 0.8 : 1), scale: sc, facing: x < W / 2 ? 1 : -1, t, arm: hit ? (who === 'ruby' ? 80 : 12 + Math.sin(t * 6 + j) * 5) : 80, blink: blink(seed, t), mouth: hit ? 0.5 : 0 });
+    [['gran', W * 0.24, 0.56, 0.7], ['ruby', W * 0.5, 0.56, 1.9], ['sam', W * 0.74, 0.56, 3.1]].forEach(([who, x, sc, seed], j) => {
+      s += P[who]({ x, y: H * 0.93 - jump * (j === 1 ? 0.8 : 1), scale: sc * REL[who], facing: x < W / 2 ? 1 : -1, t, arm: who === 'sam' && hit ? 12 + Math.sin(t * 6 + j) * 5 : 80, blink: blink(seed, t), mouth: hit ? 0.5 : 0 });
     });
   }
   s += label(b.label, b.sub, t, a + 0.25, b.shot === 'stamp' ? 300 : 380);
@@ -252,8 +254,8 @@ function cover() {
   let s = bg(R.end, 0, 0, 1, 0);
   s += `<rect width="${W}" height="${H}" fill="#fffdf6" opacity="0.06"/>`;
   s += P.van({ x: W * 0.74, y: H * 0.83, scale: 0.5, facing: -1, t: 0 });
-  [['gran', W * 0.25, 0.64, 80], ['ruby', W * 0.5, 0.64, 80], ['sam', W * 0.74, 0.64, 80]].forEach(([who, x, sc, arm]) => {
-    s += P[who]({ x, y: H * 0.86, scale: sc, facing: x < W * 0.6 ? 1 : -1, t: 0.6, arm, blink: 0, mouth: who === 'sam' ? 0.5 : 0, face: who === 'sam' ? 'wow' : '' });
+  [['gran', W * 0.26, 0.68, 80], ['ruby', W * 0.5, 0.68, 80], ['sam', W * 0.72, 0.68, 80]].forEach(([who, x, sc, arm]) => {
+    s += P[who]({ x, y: H * 0.86, scale: sc * REL[who], facing: x < W * 0.6 ? 1 : -1, t: 0.6, arm, blink: 0, mouth: who === 'sam' ? 0.5 : 0, face: who === 'sam' ? 'wow' : '' });
   });
   // the question, big, in the top of the crop
   const q = ep.reel?.coverQuestion || ep.script.scenes.find((x) => x.id === hookId).lines[0].text.replace(/^Gran!?\s*/i, '');
