@@ -20,7 +20,7 @@ import { fxWav } from './sound.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const { SITE = 'https://www.sunnystories.co', ADMIN_KEY, FFMPEG = 'ffmpeg', LOCAL, COVER } = process.env;
 // variants for the launch posts: the end card's two lines (LINE1, LINE2) and the cover's headline and tag (COVER_Q, COVER_TAG)
-const { LINE1 = 'A new place every Monday', LINE2 = 'YouTube · @GransVan', COVER_Q, COVER_TAG } = process.env;
+const { LINE1 = 'A new place every Monday', LINE2 = 'youtube.com/@GransVan', COVER_Q, COVER_TAG } = process.env;
 const N = Number(process.env.N || 1), out = process.argv[2] || `/tmp/reel-${N}.mp4`;
 const W = 1080, H = 1920, FPS = 25;
 const T = `/tmp/reel-${N}`; mkdirSync(T, { recursive: true });

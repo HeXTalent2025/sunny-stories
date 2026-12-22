@@ -5,7 +5,7 @@ Single story $2.99 · 10 stories $25 · Story Passport subscription $9.99/mo (a 
 Not bedtime-only — read anywhere, any time.
 
 ## The show: Gran's Van
-The YouTube series is called **Gran's Van** (Jeff, 18 Dec 2026): a Sunny Stories show. Sunny Stories stays the brand, channel and site; Gran's Van is the show's name on the opening stamp, end cards, YouTube titles ("<episode title> | Gran's Van, Episode N | Sunny Stories"), thumbnails, playlist and banner line. The van itself is still "Gran's van" in lines. YouTube channel: **Gran's Van, youtube.com/@GransVan** (renamed from Sunny Stories @sunnystoriesco on 18 Dec 2026: 16+ channels share that name). Instagram and Facebook stay @sunnystoriesco. In captions, point to YouTube as "@GransVan".
+The YouTube series is called **Gran's Van** (Jeff, 18 Dec 2026): a Sunny Stories show. Sunny Stories stays the brand, channel and site; Gran's Van is the show's name on the opening stamp, end cards, YouTube titles ("<episode title> | Gran's Van, Episode N | Sunny Stories"), thumbnails, playlist and banner line. The van itself is still "Gran's van" in lines. YouTube channel: **Gran's Van, youtube.com/@GransVan** (renamed from Sunny Stories @sunnystoriesco on 18 Dec 2026: 16+ channels share that name). Instagram and Facebook stay @sunnystoriesco. In captions, point to YouTube as "youtube.com/@GransVan", never a bare @GransVan (Muse, 22 Dec 2026: on Instagram a bare @ tags an account that isn't ours). PAID: "Sunny Stories Followers Dec 2026" (Meta campaign 52687768564738), followers only, $15/day 22 Dec–3 Jan, run by Muse; no traffic ads to the site until email sending is live.
 
 ## Design standard (applies to everything on Sunny Stories)
 
