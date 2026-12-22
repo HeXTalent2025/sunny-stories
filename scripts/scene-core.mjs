@@ -164,18 +164,40 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     }).sort((a, b) => a.at - b.at);
   }
   const WALKS = Object.fromEntries(people.map((p) => [p.who, walksOf(p.who)]));
-  function posAt(p, t) {
-    let x = p.pos.x, facing = p.pos.facing, step = 0, lift = 0;
+  // THE WALK (23 Dec 2026): the stride is tied to the distance walked, so feet stay planted (P.strideOf per character);
+  // the walk fades in and out, leans back a touch before the first step and settles after the last, and turns are a
+  // paper puppet turning round (squashes thin over a fifth of a second) instead of a flip.
+  function rawAt(p, t) {
+    let x = p.pos.x, facing = p.pos.facing, walk = null;
+    const g = P.GAIT[p.who], stride = P.strideOf(p.who) * p.pos.scale;
     for (const w of WALKS[p.who]) {
-      const from = w.kind === 'walkin' ? w.fromX * W : x, to = w.kind === 'walkin' ? p.pos.x : w.to * W;
-      if (t < w.at) { if (w.kind === 'walkin') x = from; break; }
+      const from = w.kind === 'walkin' ? w.fromX * W : x, to = w.kind === 'walkin' ? p.pos.x : w.to * W, end = w.at + w.dur;
+      if (t < w.at) {
+        if (w.kind === 'walkin') x = from;
+        if (t > w.at - 0.25) walk = { p: 0, w: 0.002, lean: -1.6 * g.lean * Math.sin(Math.PI * (t - (w.at - 0.25)) / 0.25) };
+        break;
+      }
       const k = Math.min(1, (t - w.at) / w.dur), e = w.kind === 'walkin' ? 1 - (1 - k) * (1 - k) : ease(0, 1, k);
       x = from + (to - from) * e;
-      if (k < 1) { const ph = Math.sin(t * Math.PI * 2 * 1.7); step = ph; lift = Math.abs(ph) * 18 * p.pos.scale; facing = Math.sign(to - from) || facing; }
-      else if (w.kind !== 'walkin') facing = w.face ?? facing;
+      if (k < 1) {
+        facing = Math.sign(to - from) || facing;
+        walk = { p: Math.abs(x - from) / stride, w: Math.max(0.002, Math.min(1, (t - w.at) / 0.25, (end - t) / 0.3)) };
+      } else {
+        if (w.kind !== 'walkin') facing = w.face ?? facing;
+        const kk = (t - end) / 0.5;
+        if (kk < 1) walk = { p: Math.abs(to - from) / stride, w: 0.002, lean: -1.4 * g.lean * Math.sin(Math.PI * kk) * (1 - kk) };
+        else walk = null;
+      }
     }
-    for (const m of stage.moves.filter((q) => q.who === p.who && q.kind === 'turn')) if (t >= lineAt(m.from).start - 0.2 && !step) facing = m.facing < 0 ? -1 : 1;
-    return { ...p.pos, x, y: p.pos.y - lift, facing, step };
+    for (const m of stage.moves.filter((q) => q.who === p.who && q.kind === 'turn')) if (t >= lineAt(m.from).start - 0.2 && !(walk && walk.w > 0.01)) facing = m.facing < 0 ? -1 : 1;
+    return { x, facing, walk };
+  }
+  function posAt(p, t) {
+    const r = rawAt(p, t);
+    // turning round: average which way they face over ±0.12 s; the sign is the way they face, the size is how thin they look
+    let sum = 0; for (let i = -4; i <= 4; i++) sum += rawAt(p, t + i * 0.03).facing;
+    const avg = sum / 9, facing = Math.sign(avg) || r.facing, sx = Math.max(0.12, Math.abs(avg));
+    return { ...p.pos, x: r.x, y: p.pos.y, facing, step: 0, walk: r.walk, sx: sx < 0.999 ? sx : 1 };
   }
   // far-off things are pointed at almost level: aim sideways towards them, raised 8–30 degrees, never straight up
   function aimAt(p, pos, wx, wy) {
@@ -266,7 +288,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
         - W_.lookup * 8 + W_.lookdown * 8 + W_.shrug * 5 - W_.think * 5;
       // small life: breathing, a slow weight shift, and listeners nodding now and then while someone else talks
       const seed = { gran: 0.3, ruby: 1.7, sam: 2.9 }[p.who];
-      if (!pos.step) pos = { ...pos, y: pos.y - (Math.sin(t * 1.7 + seed) * 0.5 + 0.5) * 5 * pos.scale, x: pos.x + Math.sin(t * 0.37 + seed * 2) * 3 };
+      if (!pos.walk) pos = { ...pos, y: pos.y - (Math.sin(t * 1.7 + seed) * 0.5 + 0.5) * 5 * pos.scale, x: pos.x + Math.sin(t * 0.37 + seed * 2) * 3 };
       let listenNod = 0;
       if (speaking && !talking && speaking.end - speaking.start > 2.5) {
         const li = times.indexOf(speaking), mid = (speaking.start + speaking.end) / 2;
@@ -376,6 +398,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const mid = { kind: `mid:${who}`, from: s.from + (s.to - s.from) / 2, to: s.to, cam: clampCam({ z, cx: (xs[0] + xs[1]) / 2, cy: top + (H / z) / 2 - 40 }) };
     s.to = mid.from; shots.splice(i + 1, 0, mid); i++;
   }
+  if (stage.wide) { shots.length = 0; shots.push({ from: 0, to: DUR, cam: WIDE, kind: 'wide' }); } // a locked wide shot (walk tests, or a place that should just be seen)
   if (log) console.log('shots', shots.map((s) => `${s.from.toFixed(1)} ${s.kind}`).join(' | '));
   function camAt(t) {
     const s = shots.findLast((q) => t >= q.from) || shots[0];
@@ -428,7 +451,10 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   }
   // footfalls for the sound: two steps per stride while anyone walks
   const steps = [];
-  for (const p of people) for (const w of WALKS[p.who]) for (let tt = w.at + 0.15; tt < w.at + w.dur; tt += 1 / 3.4) steps.push({ t: +tt.toFixed(3), who: p.who });
+  for (const p of people) for (const w of WALKS[p.who]) {
+    let last = null;
+    for (let tt = w.at; tt <= w.at + w.dur; tt += 1 / 120) { const wk = rawAt(p, tt).walk; if (!wk || wk.w < 0.5) continue; const n = Math.floor(wk.p * 2); if (last != null && n !== last) steps.push({ t: +tt.toFixed(3), who: p.who }); last = n; }
+  }
   // action sounds and stings (Jeff, 17 Dec): each move carries its own sound, so every episode gets them for free.
   // A move can also ask for one ({kind:'fx', sound, at|from}); prop close-ups sparkle; Sam's big question gets its note.
   const FX = { jump: 'hop', wave: 'whoosh', cheer: 'cheer', shrug: 'rustle', crouch: 'rustle', write: 'scratch', binoculars: 'click', wow: 'wow', laugh: 'giggle', think: 'hmm' };
