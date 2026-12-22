@@ -18,7 +18,7 @@ import { put } from '@vercel/blob/client';
 const here = dirname(fileURLToPath(import.meta.url));
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, FFMPEG = 'ffmpeg' } = process.env;
 const N = Number(process.env.N || 1), FORCE = (process.env.FORCE || '').split(',').filter(Boolean);
-const RENDERER = 'puppets-2026-12-18c'; // bump when the renderer changes, so saved scenes are made again
+const RENDERER = 'puppets-2026-12-23-walk'; // bump when the renderer changes, so saved scenes are made again
 const W = 1920, H = 1080, FPS = 25, PAPER = '0xf5fbfd', DIP = 0.3, MUSIC_DB = Number(process.env.MUSIC_DB || -18);
 const api = async (body) => {
   const r = await fetch(`${SITE}/api/episode${body ? '' : `?n=${N}`}`, { method: body ? 'POST' : 'GET', headers: { 'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify({ n: N, ...body }) : undefined });
