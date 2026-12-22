@@ -144,3 +144,20 @@ const head = (y, t, fill = C.deep, size = 112) => `<text x="90" y="${y}" font-fa
     ${list}
     ${torn(1080, 1150, C.sand, 12, 17)}
     ${P.van({ x: 880, y: 1225, scale: 0.15, facing: -1 })}`); }
+
+// ---- 7. Wed 23 Dec, 3:30 pm: the trust tile for parents. A fact card with a "checked" seal; nothing readable, no place named.
+{ const cx = 540, cy = 760;
+  const card = `<g transform="rotate(3 ${cx} ${cy})"><g filter="url(#lift)"><rect x="${cx - 250}" y="${cy - 190}" width="500" height="380" rx="18" fill="#ffffff" stroke="#e3d6b6" stroke-width="3"/></g>
+    <rect x="${cx - 200}" y="${cy - 140}" width="180" height="22" rx="11" fill="${C.sun}"/>
+    ${[380, 340, 300, 360, 250].map((w, i) => `<rect x="${cx - 200}" y="${cy - 84 + i * 44}" width="${w}" height="16" rx="8" fill="#d9d1bf"/>`).join('')}
+    <g transform="translate(${cx + 170} ${cy + 130}) rotate(-12)" filter="url(#lift)">
+      <circle r="92" fill="${C.green}"/><circle r="76" fill="none" stroke="#ffffff" stroke-width="4" stroke-dasharray="8 7"/>
+      <path d="M-34 0 L-10 26 L38 -28" stroke="#ffffff" stroke-width="16" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g></g>`;
+  tile('post-wed23dec-real-places-true-things.png', `
+    ${head(190, 'Real places.', C.deep, 112)}
+    ${head(300, 'True things.', C.ink, 112)}
+    ${lines(94, 384, 34, 50, ['Every fact is checked against an official', 'source before it goes in. Made for kids 5 to 11.'], C.ink)}
+    ${torn(1080, 1080, C.sand, 16, 19)}
+    ${card}
+    ${P.ruby({ x: 165, y: 1210, scale: 0.42, t: 1.3, facing: 1, write: 1, arm: 70 })}
+    ${P.sam({ x: 935, y: 1210, scale: 0.35, t: 0.6, facing: -1, arm: -60 })}`); }
