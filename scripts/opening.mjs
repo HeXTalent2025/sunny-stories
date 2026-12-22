@@ -127,7 +127,7 @@ if (STILLS) {
   const audio = THEME_FILE && existsSync(THEME_FILE) ? ['-i', THEME_FILE] : ['-f', 'lavfi', '-t', String(DUR), '-i', 'anullsrc=r=48000:cl=stereo'];
   const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', ...audio,
     '-filter_complex', `[0]format=yuv420p,noise=alls=3:allf=t,fade=t=in:d=0.4[v];[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=-3dB[a]`,
-    '-map', '[v]', '-map', '[a]', '-t', String(DUR), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+    '-map', '[v]', '-map', '[a]', '-t', String(DUR), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', out], { stdio: ['pipe', 'inherit', 'inherit'] });
   const w = (b) => new Promise((r) => (ff.stdin.write(b) ? r() : ff.stdin.once('drain', r)));
   for (let f = 0; f < DUR * FPS; f++) await w(render(f / FPS));
   ff.stdin.end();

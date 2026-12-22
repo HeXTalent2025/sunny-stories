@@ -179,7 +179,7 @@ const audio = kind === 'notebook'
   : `anoisesrc=d=2:c=pink:a=0.06:s=44100,bandpass=f=3200:w=1800,afade=t=in:d=0.2,afade=t=out:st=1.7:d=0.3,adelay=3800|3800,apad=whole_dur=${DUR}[n];aevalsrc='0.5*sin(2*PI*660*t)*exp(-18*t)':d=0.4:s=44100,adelay=5650|5650,apad=whole_dur=${DUR}[p];[n][p]amix=inputs=2:normalize=0`;
 const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono',
   '-filter_complex', `[0]format=yuv420p,fade=t=in:d=0.3,fade=t=out:st=${DUR - 0.4}:d=0.4[v];${audio},aformat=channel_layouts=stereo,volume=0.9[a]`,
-  '-map', '[v]', '-map', '[a]', '-t', String(DUR), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+  '-map', '[v]', '-map', '[a]', '-t', String(DUR), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
 const write = (b) => new Promise((r) => (ff.stdin.write(b) ? r() : ff.stdin.once('drain', r)));
 for (let f = 0; f < DUR * FPS; f++) {
   const t = f / FPS;

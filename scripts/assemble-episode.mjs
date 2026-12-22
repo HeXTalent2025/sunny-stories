@@ -87,7 +87,7 @@ if (PREVIEW === 'sounds') {
     for (const [a, b] of wins) { if (budget <= 1) break; const len = Math.min(b - a, budget); budget -= len;
       const out = `/tmp/clip-${clips.length}.mp4`;
       await ff(['-ss', a.toFixed(2), '-t', len.toFixed(2), '-i', f, '-vf', `fps=${FPS},scale=${W}:${H},format=yuv420p,fade=t=in:d=0.2,fade=t=out:st=${(len - 0.25).toFixed(2)}:d=0.25`,
-        '-af', `aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.15,afade=t=out:st=${(len - 0.25).toFixed(2)}:d=0.25`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', out]);
+        '-af', `aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.15,afade=t=out:st=${(len - 0.25).toFixed(2)}:d=0.25`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', out]);
       clips.push({ out, scene: s.title, at: a, sounds: (sounds.fx || []).filter((c) => c.t >= a && c.t <= a + len).map((c) => c.sound) });
     }
   }
@@ -116,7 +116,7 @@ const card = async (url, seconds, out, music) => { await get(url, `${out}.png`);
   const audio = music ? ['-ss', String(music.from), '-t', String(seconds), '-i', theme] : ['-f', 'lavfi', '-t', String(seconds), '-i', 'anullsrc=r=48000:cl=stereo'];
   const af = music ? ['-af', `aresample=48000,aformat=channel_layouts=stereo,volume=-3dB,afade=t=in:d=0.05,afade=t=out:st=${(seconds - (music.tail || 1.2)).toFixed(2)}:d=${music.tail || 1.2}`] : [];
   await ff(['-loop', '1', '-framerate', String(FPS), '-t', String(seconds), '-i', `${out}.png`, ...audio,
-    '-vf', `scale=${W}:${H},format=yuv420p`, ...af, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', out]); return out; };
+    '-vf', `scale=${W}:${H},format=yuv420p`, ...af, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', out]); return out; };
 const outroLen = theme ? Math.min(8, themeLen) : 6;
 const title = theme ? null : await card(ep.cards.title, 4, '/tmp/card-title.mp4');
 const end = PREVIEW || theme ? null : await card(ep.cards.end, outroLen, '/tmp/card-end.mp4', null);
@@ -136,21 +136,21 @@ if (theme && needed.includes(scenes[0])) {
   await ff(['-i', '/tmp/opening.mp4', '-i', files[scenes[0].id], '-i', '/tmp/lead.wav', '-filter_complex',
     `[0:v]format=yuv420p,setpts=PTS-STARTPTS,fps=${FPS},settb=1/${FPS}[v0];[1:v]format=yuv420p,tpad=start_mode=clone:start_duration=${LEAD},setpts=PTS-STARTPTS,fps=${FPS},settb=1/${FPS}[v1];[v0][v1]xfade=transition=fade:duration=${X}:offset=${(OD - X).toFixed(2)}[v];` +
     `[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];[2:a]aresample=48000,aformat=channel_layouts=stereo,volume=3,afade=t=in:d=0.8,atrim=0:${LEAD + 0.4}[pad];[1:a]aresample=48000,aformat=channel_layouts=stereo,adelay=${Math.round(LEAD * 1000)}|${Math.round(LEAD * 1000)}[sa];[pad][sa]amix=inputs=2:duration=longest:normalize=0[a1];[a0][a1]acrossfade=d=${X}:c1=qsin:c2=qsin[a]`,
-    '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/intro.mp4']);
+    '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/intro.mp4']);
   intro = { f: '/tmp/intro.mp4', title: 'Opening', scene: scenes[0], sceneAt: OD - X + LEAD, chapters: [{ off: 0, title: 'Opening' }, { off: OD - X, title: scenes[0].title }] };
   if (hook) { // the hook scene whole, its last second (van door, engine) dipping through paper into the theme
     const HD = await dur(files[hook.id]);
     await ff(['-i', files[hook.id], '-vf', `fps=${FPS},format=yuv420p,setsar=1,fade=t=out:st=${(HD - 0.35).toFixed(2)}:d=0.35:color=${PAPER}`,
-      '-af', `aresample=48000,aformat=channel_layouts=stereo,afade=t=out:st=${(HD - 0.3).toFixed(2)}:d=0.3`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/hook.mp4']);
+      '-af', `aresample=48000,aformat=channel_layouts=stereo,afade=t=out:st=${(HD - 0.3).toFixed(2)}:d=0.3`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/hook.mp4']);
     await ff(['-i', '/tmp/hook.mp4', '-i', '/tmp/intro.mp4', '-filter_complex', `[0:v]setsar=1[c];[1:v]fps=${FPS},format=yuv420p,setsar=1[i];[0:a]aresample=48000[ca];[1:a]aresample=48000[ia];[c][ca][i][ia]concat=n=2:v=1:a=1[v][a]`,
-      '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/intro-hook.mp4']);
+      '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/intro-hook.mp4']);
     intro = { ...intro, f: '/tmp/intro-hook.mp4', sceneAt: intro.sceneAt + HD, cold: { scene: hook, shift: 0, from: 0, to: hook.lines.length - 1 }, chapters: [{ off: 0, title: 'Opening' }, { off: HD + OD - X, title: scenes[0].title }] };
   } else if (cold) { // the moment, straight in, then a quick dip through paper into the theme
     const tm = ep.audio.scenes[cold.scene].timings, a = Math.max(0, tm[cold.from].start - 0.5), b = tm[cold.to].end + 0.8, CD = b - a;
     await ff(['-ss', a.toFixed(2), '-t', CD.toFixed(2), '-i', files[cold.scene], '-vf', `fps=${FPS},format=yuv420p,setsar=1,fade=t=out:st=${(CD - 0.35).toFixed(2)}:d=0.35:color=${PAPER}`,
-      '-af', `aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.05,afade=t=out:st=${(CD - 0.35).toFixed(2)}:d=0.35`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/cold.mp4']);
+      '-af', `aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.05,afade=t=out:st=${(CD - 0.35).toFixed(2)}:d=0.35`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/cold.mp4']);
     await ff(['-i', '/tmp/cold.mp4', '-i', '/tmp/intro.mp4', '-filter_complex', `[0:v]setsar=1[c];[1:v]fps=${FPS},format=yuv420p,setsar=1[i];[0:a]aresample=48000[ca];[1:a]aresample=48000[ia];[c][ca][i][ia]concat=n=2:v=1:a=1[v][a]`,
-      '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/intro-cold.mp4']);
+      '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/intro-cold.mp4']);
     intro = { ...intro, f: '/tmp/intro-cold.mp4', sceneAt: intro.sceneAt + CD, cold: { scene: scenes.find((s) => s.id === cold.scene), shift: -a, from: cold.from, to: cold.to }, chapters: [{ off: 0, title: 'Opening' }, { off: CD + OD - X, title: scenes[0].title }] };
   }
   if (PREVIEW === 'opening') {
@@ -194,7 +194,7 @@ async function stampOver(sc, file, out) {
   await ff(['-i', file, '-i', '/tmp/stamp-ov.mov', '-filter_complex',
     `[1:v]setpts=PTS-STARTPTS+${start.toFixed(3)}/TB[ov];[0:v][ov]overlay=0:0:eof_action=pass,format=yuv420p[v];` +
     `aevalsrc='0.55*sin(2*PI*70*t)*exp(-14*t)+0.3*sin(2*PI*140*t)*exp(-22*t)':d=0.6:s=48000,aformat=channel_layouts=stereo,adelay=${Math.round(land * 1000)}|${Math.round(land * 1000)}[thud];[0:a]aresample=48000,aformat=channel_layouts=stereo[sa];[sa][thud]amix=inputs=2:duration=first:normalize=0[a]`,
-    '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', out]);
+    '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', out]);
   return out;
 }
 if (needed.includes(scenes[stampAt])) {
@@ -221,7 +221,7 @@ if (theme && (needed.includes(scenes.at(-1)) || PREVIEW === 'ending')) {
     `[0:a]aresample=48000,aformat=channel_layouts=stereo[a0];[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.6[a1];[2:a]aresample=48000,aformat=channel_layouts=stereo[a2];` +
     `[v0][a0][v1][a1][v2][a2]concat=n=3:v=1:a=1[v][sa];` +
     `[3:a]aresample=48000,aformat=channel_layouts=stereo,volume=-3dB,volume='${vol}':eval=frame,afade=t=out:st=${(themeLen - 0.6).toFixed(2)}:d=0.6,adelay=${Math.round(start * 1000)}|${Math.round(start * 1000)}[th];[sa][th]amix=inputs=2:duration=first:normalize=0[a]`,
-    '-map', '[v]', '-map', '[a]', '-t', String(total), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/outro.mp4']);
+    '-map', '[v]', '-map', '[a]', '-t', String(total), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '/tmp/outro.mp4']);
   outro = { f: '/tmp/outro.mp4', title: last.title, scene: last, chapters: [{ off: 0, title: last.title }, { off: LD, title: 'Where to next?' }] };
   if (PREVIEW === 'ending') {
     const url = await upload('/tmp/outro.mp4', `preview-ending-${Date.now().toString(36)}.mp4`);
@@ -261,7 +261,7 @@ const norm = [];
 for (let i = 0; i < parts.length; i++) {
   const d = await dur(parts[i].f), o = `/tmp/norm-${i}.mp4`;
   await ff(['-i', parts[i].f, '-vf', `scale=${W}:${H},fps=${FPS},format=yuv420p,fade=t=in:d=${DIP}:color=${PAPER},fade=t=out:st=${(d - DIP).toFixed(2)}:d=${DIP}:color=${PAPER}`,
-    '-af', `aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.15,afade=t=out:st=${(d - 0.2).toFixed(2)}:d=0.2`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', o]);
+    '-af', `aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.15,afade=t=out:st=${(d - 0.2).toFixed(2)}:d=0.2`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', o]);
   norm.push({ ...parts[i], f: o, d: await dur(o) });
 }
 writeFileSync('/tmp/list.txt', norm.map((p) => `file '${p.f}'`).join('\n'));
@@ -310,12 +310,12 @@ if (shortIds.length) {
   for (const id of shortIds) {
     const o = `/tmp/short-${id}.mp4`, d = await dur(files[id]);
     await ff(['-i', files[id], '-filter_complex', `[0:v]split[a][b];[a]scale=-2:1920,crop=1080:1920,gblur=sigma=24,eq=brightness=0.04:saturation=0.8[bg];[b]scale=1080:-2[fg];[bg][fg]overlay=0:(H-h)/2-80,fps=${FPS},format=yuv420p,fade=t=in:d=${DIP}:color=${PAPER},fade=t=out:st=${(d - DIP).toFixed(2)}:d=${DIP}:color=${PAPER}[v]`,
-      '-map', '[v]', '-map', '0:a', '-af', 'aresample=48000,aformat=channel_layouts=stereo', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-c:a', 'aac', '-b:a', '192k', o]);
+      '-map', '[v]', '-map', '0:a', '-af', 'aresample=48000,aformat=channel_layouts=stereo', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '19', '-c:a', 'aac', '-b:a', '192k', o]);
     vparts.push(o);
   }
-  await ff(['-loop', '1', '-framerate', String(FPS), '-t', '3', '-i', endShort, '-f', 'lavfi', '-t', '3', '-i', 'anullsrc=r=48000:cl=stereo', '-vf', 'scale=1080:1920,format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', '/tmp/short-end.mp4']);
+  await ff(['-loop', '1', '-framerate', String(FPS), '-t', '3', '-i', endShort, '-f', 'lavfi', '-t', '3', '-i', 'anullsrc=r=48000:cl=stereo', '-vf', 'scale=1080:1920,format=yuv420p', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', '/tmp/short-end.mp4']);
   writeFileSync('/tmp/slist.txt', [...vparts, '/tmp/short-end.mp4'].map((f) => `file '${f}'`).join('\n'));
-  await ff(['-f', 'concat', '-safe', '0', '-i', '/tmp/slist.txt', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '/tmp/short.mp4']);
+  await ff(['-f', 'concat', '-safe', '0', '-i', '/tmp/slist.txt', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '20', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '/tmp/short.mp4']);
   const s = await dur('/tmp/short.mp4');
   if (s > 60) console.log(`note: the Short is ${s.toFixed(0)}s; Shorts can run to 3 minutes, but under 60s works best`);
   const shortUrl = await upload('/tmp/short.mp4', `short-${N}.mp4`);
