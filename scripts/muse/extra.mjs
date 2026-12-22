@@ -19,7 +19,7 @@ const lines = (x, y, size, lh, arr, fill = C.ink, weight = 500, anchor = 'start'
 const tile = (name, body) => save(name, `<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350"><defs>${P.defs()}${GRAIN}</defs>${paperBg(1080, 1350)}${body}${word(540, 1290, 30)}</svg>`);
 const head = (y, t, fill = C.deep, size = 112) => `<text x="90" y="${y}" font-family="Fraunces" font-size="${size}" fill="${fill}" letter-spacing="-3">${E(t)}</text>`;
 
-// ---- 1. Sat 26 Dec: the van is packed. Gear on the roof rack, laid on as paper (the van itself untouched).
+// ---- 1. Tue 22 Dec (moved from 26 Dec, Jeff): the van is packed. Gear on the roof rack, laid on as paper (the van itself untouched).
 { const vx = 600, vy = 1110, s = 0.62, roof = vy - 604 * s; // roof top in tile space
   const L = (x) => vx + x * s; // van units → tile x
   const rack = `<rect x="${L(-440)}" y="${roof - 16}" width="${(840) * s}" height="14" rx="7" fill="#8d8577" filter="url(#lift)"/>`;
@@ -32,9 +32,9 @@ const head = (y, t, fill = C.deep, size = 112) => `<text x="90" y="${y}" font-fa
     <g filter="url(#lift)"><rect x="${L(190)}" y="${roof - 96}" width="${190 * s}" height="82" rx="12" fill="#f7efd9" stroke="#c9b98f" stroke-width="4"/>
       <rect x="${L(190)}" y="${roof - 96}" width="${190 * s}" height="26" rx="12" fill="${C.deep}"/></g>
   </g>`;
-  tile('post-sat26dec-van-packed.png', `
+  tile('post-tue22dec-van-packed.png', `
     ${head(200, 'The van is packed.', C.deep, 100)}
-    ${lines(94, 284, 38, 54, ['Nine sleeps until the first Monday.'], C.ink)}
+    ${lines(94, 284, 38, 54, ['13 sleeps until the first Monday.'], C.ink)}
     <rect x="0" y="420" width="1080" height="700" fill="${C.sky}"/><circle cx="210" cy="560" r="64" fill="${C.sun}"/>
     ${torn(1080, 1010, C.sand, 16, 11)}
     ${rack}${load}
@@ -80,3 +80,67 @@ const head = (y, t, fill = C.deep, size = 112) => `<text x="90" y="${y}" font-fa
     ${sheet}
     ${P.ruby({ x: 200, y: 1190, scale: 0.42, t: 1.3, facing: 1, write: 1, arm: 70 })}
     ${lines(1000, 1180, 30, 44, ['From Monday 4 January', 'at sunnystories.co'], C.ink, 600, 'end')}`); }
+
+// ---- 4. Tue 22 Dec: the passport. 52 empty stamp spaces on an open passport (not the map of the 29 Dec tile).
+{ const bx = 96, by = 520, pw = 360, ph = 500;
+  const page = (x, from, n) => { let c = ''; for (let i = 0; i < n; i++) { const col = i % 5, row = Math.floor(i / 5), cx = x + 52 + col * 64, cy = by + 70 + row * 72, k = from + i;
+      c += k === 1 ? `<circle cx="${cx}" cy="${cy}" r="25" fill="${C.sun}" stroke="${C.terra}" stroke-width="5" stroke-dasharray="6 6"/><text x="${cx}" y="${cy + 10}" text-anchor="middle" font-family="Fraunces" font-size="28" fill="${C.ink}">1</text>`
+        : `<circle cx="${cx}" cy="${cy}" r="25" fill="none" stroke="#c9b98f" stroke-width="3.5" stroke-dasharray="6 6"/>`; } return c; };
+  const book = `<g filter="url(#lift)"><rect x="${bx - 16}" y="${by - 16}" width="${pw * 2 + 32}" height="${ph + 32}" rx="22" fill="${C.deep}"/></g>
+    <rect x="${bx}" y="${by}" width="${pw}" height="${ph}" rx="10" fill="#ffffff"/><rect x="${bx + pw}" y="${by}" width="${pw}" height="${ph}" rx="10" fill="#fffdf6"/>
+    <path d="M${bx + pw} ${by} L${bx + pw} ${by + ph}" stroke="#e3d6b6" stroke-width="4"/>
+    ${page(bx, 1, 26)}${page(bx + pw, 27, 26)}`;
+  tile('post-tue22dec-passport.png', `
+    ${head(190, '52 stamps', C.deep, 112)}
+    ${head(300, 'to collect.', C.deep, 112)}
+    ${lines(94, 380, 36, 52, ['One for every place. The first goes on', 'Monday 4 January.'], C.ink)}
+    ${book}
+    ${torn(1080, 1110, C.sand, 14, 13)}
+    ${P.ruby({ x: 925, y: 1215, scale: 0.3, t: 1.3, facing: -1, write: 1, arm: 70 })}
+    ${P.sam({ x: 1010, y: 1215, scale: 0.24, t: 0.6, facing: -1, arm: -60 })}`); }
+
+// ---- 5. Sat 26 Dec: Boxing Day. Van in the shade, towels drying, leftover pav. No presents.
+{ const tree = `<g filter="url(#lift)"><path d="M300 1110 C 300 960 290 860 270 760 L330 760 C 330 860 340 960 350 1110 Z" fill="#8a6440"/></g>
+    <g filter="url(#paper)">${[[300, 640, 190, '#6f9a52'], [190, 700, 130, '#5a8a45'], [420, 690, 140, '#7aa860'], [310, 560, 130, '#82b066']].map(([x, y, r, f]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${f}" filter="url(#lift)"/>`).join('')}</g>`;
+  const shade = `<ellipse cx="300" cy="1080" rx="300" ry="40" fill="#2a1d10" opacity="0.12"/>`;
+  const vx = 800, vy = 1060, vs = 0.44;
+    const towel = (x, y, w, h, a, b) => `<g filter="url(#lift)"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6" fill="${a}"/>${[0.25, 0.5, 0.75].map((f) => `<rect x="${x}" y="${y + h * f - 8}" width="${w}" height="16" fill="${b}"/>`).join('')}</g>`;
+  const table = `<g filter="url(#lift)"><rect x="380" y="980" width="200" height="16" rx="6" fill="#d9c79e"/><path d="M400 996 L390 1110 M560 996 L570 1110" stroke="#b5a072" stroke-width="10"/></g>
+    <ellipse cx="480" cy="976" rx="88" ry="14" fill="#ffffff" stroke="#e3d6b6" stroke-width="3"/>
+    <g filter="url(#lift)"><path d="M412 972 Q 416 920 480 914 Q 544 920 548 972 Z" fill="#fffaf0" stroke="#eee2c8" stroke-width="3"/></g>
+    <ellipse cx="480" cy="918" rx="56" ry="12" fill="#ffffff"/>
+    ${[[450, 912, '#d24a4a'], [470, 906, '#d24a4a'], [498, 910, '#7cb342'], [516, 914, '#d24a4a'], [484, 918, '#f2c14e']].map(([x, y, f]) => `<circle cx="${x}" cy="${y}" r="9" fill="${f}"/>`).join('')}`;
+  tile('post-sat26dec-boxing-day.png', `
+    ${head(190, 'Boxing Day.', C.deep, 112)}
+    ${lines(94, 272, 38, 54, ['Leftover pav, salty towels', 'and a patch of shade.'], C.ink)}
+    <rect x="0" y="400" width="1080" height="720" fill="${C.sky}"/><circle cx="930" cy="500" r="60" fill="${C.sun}"/>
+    ${torn(1080, 1000, C.sand, 16, 15)}
+    ${shade}${tree}
+    ${P.van({ x: vx, y: vy, scale: vs, facing: -1 })}
+    ${table}
+    <g transform="translate(330 1150) skewX(-28)">${towel(0, 0, 150, 70, C.terra, '#f7efd9')}</g>
+    <g transform="translate(560 1160) skewX(-28)"><rect width="150" height="66" rx="6" fill="${C.sea}" filter="url(#lift)"/>${[0.3, 0.7].map((f) => `<rect x="${150 * f - 8}" width="16" height="66" fill="#ffffff"/>`).join('')}</g>
+    ${P.gran({ x: 160, y: 1150, scale: 0.36, t: 1, facing: 1, arm: -40 })}
+    ${P.ruby({ x: 880, y: 1200, scale: 0.29, t: 1.3, facing: -1 })}
+    ${P.sam({ x: 975, y: 1200, scale: 0.25, t: 0.6, facing: -1, arm: -60 })}`); }
+
+// ---- 6. Wed 30 Dec: how it works, for parents. Not a sequence, so icons, not numbers.
+{ const ic = {
+    clock: (x, y) => `<circle cx="${x}" cy="${y}" r="30" fill="none" stroke="${C.ink}" stroke-width="6"/><path d="M${x} ${y - 16} L${x} ${y} L${x + 14} ${y + 8}" stroke="${C.ink}" stroke-width="6" fill="none" stroke-linecap="round"/>`,
+    pin: (x, y) => `<path d="M${x} ${y + 34} C ${x - 22} ${y + 8} ${x - 28} ${y - 2} ${x - 28} ${y - 12} A28 28 0 0 1 ${x + 28} ${y - 12} C ${x + 28} ${y - 2} ${x + 22} ${y + 8} ${x} ${y + 34} Z" fill="${C.ink}"/><circle cx="${x}" cy="${y - 12}" r="10" fill="${C.sun}"/>`,
+    lens: (x, y) => `<circle cx="${x - 6}" cy="${y - 6}" r="22" fill="none" stroke="${C.ink}" stroke-width="6"/><path d="M${x + 10} ${y + 10} L${x + 28} ${y + 28}" stroke="${C.ink}" stroke-width="8" stroke-linecap="round"/>`,
+    page: (x, y) => `<rect x="${x - 22}" y="${y - 30}" width="44" height="60" rx="5" fill="none" stroke="${C.ink}" stroke-width="6"/><path d="M${x - 10} ${y - 12} L${x + 10} ${y - 12} M${x - 10} ${y + 2} L${x + 10} ${y + 2}" stroke="${C.ink}" stroke-width="5" stroke-linecap="round"/>`,
+  };
+  const rows = [['clock', C.sun, 'Every Monday, 6 am', 'A new episode on YouTube, about 8 minutes.'],
+    ['pin', '#f3c3b6', 'One real place', '52 across Australia in 2027.'],
+    ['lens', '#b9d9a8', 'One true thing, up close', 'Checked against an official source.'],
+    ['page', '#cfe3f3', 'A page to print', 'Facts for ages 5 to 7 and 8 to 11, at sunnystories.co'],];
+  const list = rows.map(([k, bg, h, sub], i) => { const y = 470 + i * 170;
+    return `<g filter="url(#lift)"><circle cx="160" cy="${y}" r="62" fill="${bg}"/></g>${ic[k](160, y)}
+      <text x="260" y="${y - 6}" font-family="Fraunces" font-size="46" fill="${C.ink}">${E(h)}</text>${lines(262, y + 44, 30, 40, [sub], C.soft)}`; }).join('');
+  tile('post-wed30dec-how-it-works.png', `
+    ${head(190, 'How it works.', C.deep, 112)}
+    ${lines(94, 272, 38, 54, ['Gran\u2019s Van, for grown-ups.'], C.ink)}
+    ${list}
+    ${torn(1080, 1150, C.sand, 12, 17)}
+    ${P.van({ x: 880, y: 1225, scale: 0.15, facing: -1 })}`); }
