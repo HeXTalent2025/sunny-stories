@@ -17,7 +17,7 @@ const ep = {
   script: { scenes: [{ id: 'w1', title: 'Walk test', lines: times.map((t) => ({ who: t.who, text: '…' })) }] },
   images: { w1: { bg: BG, look: 'paper' } },
   audio: { scenes: { w1: { url: `${T}/voice.mp3`, seconds: DUR, timings: times } } },
-  stage: { w1: { wide: true, env: 'beach', cast: { gran: { x: 0.3, facing: 1 }, ruby: { x: 0.62, facing: -1 }, sam: { x: 0.8, facing: -1 } }, moves: [
+  stage: { w1: { wide: true, env: 'beach', groundY: Number(process.env.GROUNDY) || undefined, size: Number(process.env.SIZE) || undefined, cast: { gran: { x: 0.3, facing: 1 }, ruby: { x: 0.62, facing: -1 }, sam: { x: 0.8, facing: -1 } }, moves: [
     { who: 'gran', kind: 'walkin', fromX: -0.12, at: 0.3, dur: 3.2 },
     { who: 'ruby', kind: 'walkin', fromX: 1.12, at: 1.0, dur: 3.0 },
     { who: 'sam', kind: 'walkin', fromX: 1.14, at: 1.6, dur: 2.4 },
