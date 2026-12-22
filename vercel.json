@@ -57,6 +57,10 @@
     {
       "path": "/api/content?action=cron-muse",
       "schedule": "0 23 * * 5"
+    },
+    {
+      "path": "/api/newsletter",
+      "schedule": "0 20 * * 0"
     }
   ],
   "rewrites": [
@@ -251,6 +255,14 @@
     {
       "source": "/api/notify",
       "destination": "/api/notify.js"
+    },
+    {
+      "source": "/api/newsletter",
+      "destination": "/api/newsletter.js"
+    },
+    {
+      "source": "/api/unsubscribe",
+      "destination": "/api/unsubscribe.js"
     },
     {
       "source": "/api/characters",

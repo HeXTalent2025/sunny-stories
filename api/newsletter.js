@@ -1,0 +1,81 @@
+// The Monday email. Vercel cron runs GET at 20:00 UTC Sunday = 6 am Monday Queensland (no daylight saving).
+// Sends this Monday's place to everyone on signup_list who hasn't had it yet (mail_sent:{n}), so a retry never double-sends.
+// Admin (x-admin-key, POST): {action:'preview', week, kind:'weekly'|'welcome', homeschool} → HTML
+//                            {action:'test', week?, kind?, to?} → sends one sample (to CONTENT_EMAIL by default)
+//                            {action:'stats'} → list size, unsubscribes, sent per week
+//                            {action:'send', week, confirm:true} → sends a week by hand (same no-double-send rule)
+//                            {action:'welcomeMissing', confirm:true} → welcomes sign-ups from before the welcome email existed
+import { Redis } from '@upstash/redis';
+import { isAdmin } from './_guard.js';
+import { qldToday, weekOn, weekN, weeklyEmail, welcomeEmail, message, resend } from './_mail.js';
+import { SEASON } from './_season-mail.js';
+
+const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
+
+async function sendWeek(place) {
+  const list = (await redis.smembers('signup_list')) || [];
+  const done = new Set((await redis.smembers(`mail_sent:${place.n}`)) || []);
+  const todo = list.filter(e => !done.has(e));
+  let sent = 0, failed = 0;
+  for (let i = 0; i < todo.length; i += 50) {
+    const chunk = todo.slice(i, i + 50);
+    const prefs = await Promise.all(chunk.map(e => redis.hget(`signup:${e}`, 'homeschool')));
+    const msgs = chunk.map((e, j) => message(e, weeklyEmail(place, e, Number(prefs[j]) === 1)));
+    const { error } = await resend().batch.send(msgs);
+    if (error) { failed += chunk.length; console.error('batch', place.n, error); continue; }
+    await redis.sadd(`mail_sent:${place.n}`, ...chunk);
+    sent += chunk.length;
+  }
+  return { week: place.n, place: place.name, list: list.length, already: done.size, sent, failed };
+}
+
+export default async function handler(req, res) {
+  const cron = process.env.CRON_SECRET;
+  if (req.method === 'GET') {
+    if (!cron || req.headers.authorization !== `Bearer ${cron}`) return res.status(401).json({ error: 'Not allowed' });
+    const place = weekOn(qldToday());
+    if (!place) return res.json({ ok: true, skipped: 'no place today', day: qldToday() });
+    return res.json({ ok: true, ...(await sendWeek(place)) });
+  }
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Use POST' });
+  if (!isAdmin(req)) return res.status(401).json({ error: 'Not allowed' });
+  const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+  const place = weekN(b.week || 1);
+
+  if (b.action === 'preview') {
+    const m = b.kind === 'welcome' ? welcomeEmail('preview@example.com', !!b.homeschool, b.day) : weeklyEmail(place, 'preview@example.com', !!b.homeschool);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.send(m.html);
+  }
+  if (b.action === 'test') {
+    const to = b.to || process.env.CONTENT_EMAIL || 'jeff@hextalent.com.au';
+    const m = b.kind === 'welcome' ? welcomeEmail(to, !!b.homeschool) : weeklyEmail(place, to, !!b.homeschool);
+    const { data, error } = await resend().emails.send({ ...message(to, m), subject: '[Test] ' + m.subject });
+    return error ? res.status(502).json({ error }) : res.json({ ok: true, id: data?.id, to });
+  }
+  if (b.action === 'stats') {
+    const [list, unsub] = await Promise.all([redis.scard('signup_list'), redis.scard('signup_unsub')]);
+    const sent = {};
+    for (const p of SEASON) { const n = await redis.scard(`mail_sent:${p.n}`); if (n) sent[p.n] = n; if (p.date > qldToday()) break; }
+    return res.json({ ok: true, list, unsubscribed: unsub, sent, today: qldToday() });
+  }
+  if (b.action === 'send') {
+    if (!b.confirm) return res.status(400).json({ error: 'Add confirm:true' });
+    if (!place || place.date > qldToday()) return res.status(400).json({ error: 'That week has not unlocked yet' });
+    return res.json({ ok: true, ...(await sendWeek(place)) });
+  }
+  if (b.action === 'welcomeMissing') {
+    if (!b.confirm) return res.status(400).json({ error: 'Add confirm:true' });
+    const list = (await redis.smembers('signup_list')) || [];
+    let sent = 0;
+    for (const e of list) {
+      const h = (await redis.hgetall(`signup:${e}`)) || {};
+      if (h.welcomed) continue;
+      const { error } = await resend().emails.send(message(e, welcomeEmail(e, Number(h.homeschool) === 1)));
+      if (!error) { await redis.hset(`signup:${e}`, { welcomed: Date.now() }); sent++; }
+      await new Promise(r => setTimeout(r, 600)); // Resend allows about 2 a second
+    }
+    return res.json({ ok: true, list: list.length, sent });
+  }
+  return res.status(400).json({ error: 'Unknown action' });
+}
