@@ -136,7 +136,11 @@ def page(path, title, desc, body, active=''):
 <link rel="canonical" href="https://sunnystories.co{path}">
 <meta property="og:title" content="{E(title)}">
 <meta property="og:description" content="{E(desc)}">
-<meta property="og:image" content="https://sunnystories.co/og-image.png">
+<meta property="og:image" content="https://sunnystories.co/og-season.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Gran, Ruby and Sam beside Gran's van on the beach, in cut paper. Learn Australia, one place at a time.">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f5fbfd">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
