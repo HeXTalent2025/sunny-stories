@@ -9,7 +9,7 @@ const { BG, FFMPEG = 'ffmpeg', CORE } = process.env, out = process.argv[2] || 'w
 const here = new URL('.', import.meta.url).pathname;
 const core = await import(pathToFileURL(`${CORE || here}/scene-core.mjs`).href);
 const P = await import(pathToFileURL(`${CORE || here}/puppets.mjs`).href);
-const DUR = 16, T = '/tmp/walktest'; execFileSync('mkdir', ['-p', T]);
+const DUR = 16, T = '/tmp/walktest-' + out.replace(/\W/g, '_'); execFileSync('mkdir', ['-p', T]);
 execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono', '-t', String(DUR), `${T}/voice.mp3`]);
 const line = (who, start) => ({ who, start, end: start + 1, words: [] });
 const times = [line('gran', 5), line('ruby', 7), line('sam', 10), line('gran', 13)];
