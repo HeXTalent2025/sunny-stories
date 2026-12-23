@@ -2,7 +2,7 @@
 //   GET                          → every account with its messages, plus today's pace
 //   POST {action:'import', text} → adds pasted rows (handle, name, segment, region, followers, notes); existing ones keep their progress
 //   POST {action:'mark', handle, followed|back|messaged|replied|link|fu|stopped|skipped: true|false} → ticks
-//   POST {action:'edit', handle, segment?, region?, name?}
+//   POST {action:'edit', handle, segment?, region?, name?, hook?}  (hook = one real detail from their recent posts, put in the hello)
 import { Redis } from '@upstash/redis';
 import { isAdmin } from './_guard.js';
 import { parseRows, firstDm, followUpDm, linkDm, segmentOf, qldToday, launched, SEGMENTS, FOLLOW_UP_DAYS, DAILY_START, DAILY, WARM_DAYS } from './_follow.js';
@@ -44,6 +44,7 @@ export default async function handler(req, res) {
       const prev = have[r.handle] ? (typeof have[r.handle] === 'string' ? JSON.parse(have[r.handle]) : have[r.handle]) : null;
       if (prev) { put[r.handle] = JSON.stringify({ ...prev, name: r.name || prev.name, segment: r.segment || prev.segment, region: r.region || prev.region, followers: r.followers || prev.followers, notes: r.notes || prev.notes }); updated++; }
       else { put[r.handle] = JSON.stringify({ ...r, addedAt: Date.now() }); added++; }
+      if (prev && r.rank != null) put[r.handle] = JSON.stringify({ ...JSON.parse(put[r.handle]), rank: r.rank });
     }
     await redis.hset(KEY, put);
     return res.json({ ok: true, added, updated });
@@ -58,7 +59,7 @@ export default async function handler(req, res) {
     if (b.followed === false) { r.back = false; r.messagedAt = null; }
   } else if (b.action === 'edit') {
     if (b.segment) r.segment = segmentOf(b.segment);
-    for (const k of ['region', 'name', 'notes']) if (typeof b[k] === 'string') r[k] = b[k];
+    for (const k of ['region', 'name', 'notes', 'hook']) if (typeof b[k] === 'string') r[k] = b[k];
   } else return res.status(400).json({ error: 'Unknown action' });
   await redis.hset(KEY, { [r.handle]: JSON.stringify(r) });
   return res.json({ ok: true, row: { ...r, dm: firstDm(r), fu: followUpDm(r), link: linkDm(r) } });

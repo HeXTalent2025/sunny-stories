@@ -10,7 +10,8 @@
 export const LAUNCH = '2027-01-04';
 export const FOLLOW_UP_DAYS = 5;
 // New account: a slow start, then Patch Report's pace (Instagram blocks new accounts far sooner).
-export const DAILY_START = 10, DAILY = 20, WARM_DAYS = 14;
+// Instagram capped @sunnystoriesco at 10 follows a day on 15 Dec 2026 (blocked on the 11th): stay at 10 until Jeff raises it.
+export const DAILY_START = 10, DAILY = 10, WARM_DAYS = 14;
 
 export const qldToday = (now = Date.now()) => new Date(now + 10 * 3600e3).toISOString().slice(0, 10);
 export const launched = (day = qldToday()) => day >= LAUNCH;
@@ -34,7 +35,8 @@ export const handleOf = (s) => {
   return m ? m[1].toLowerCase() : null;
 };
 
-/** Pasted rows (CSV, tab or " | " separated): handle, name, segment, region, followers, notes. A header row is skipped. */
+/** Pasted rows (CSV, tab or " | " separated): handle, name, segment, region, followers, notes[, rank]. A header row is skipped.
+ *  rank (a number in the last column) sets the order they're followed in; "unverified" towns are left blank. */
 export function parseRows(text) {
   const out = [];
   for (const line of String(text || '').split(/\r?\n/)) {
@@ -42,13 +44,18 @@ export function parseRows(text) {
     const cells = (line.includes('\t') ? line.split('\t') : line.includes('|') ? line.split('|') : line.split(',')).map((c) => c.trim().replace(/^"|"$/g, ''));
     const handle = handleOf(cells[0]);
     if (!handle || /^handle$/i.test(cells[0])) continue;
-    out.push({ handle, name: cells[1] || '', segment: segmentOf(cells[2]), region: cells[3] || '', followers: Number(String(cells[4] || '').replace(/[^\d.km]/gi, '').replace(/k$/i, '000').replace(/m$/i, '000000')) || 0, notes: cells.slice(5).join(', ') });
+    const last = cells.length > 6 && /^\d+$/.test(cells[cells.length - 1]) ? Number(cells.pop()) : null;
+    const region = /^(unverified|unknown|n\/a|-)$/i.test(cells[3] || '') ? '' : cells[3] || '';
+    out.push({ handle, name: cells[1] || '', segment: segmentOf(cells[2]), region, followers: Number(String(cells[4] || '').replace(/[^\d.km]/gi, '').replace(/k$/i, '000').replace(/m$/i, '000000')) || 0, notes: cells.slice(5).join(', '), ...(last != null ? { rank: last } : {}) });
   }
   return out;
 }
 
 // ---- the messages (drafts in Jeff's voice: warm, plain, no link, a question at the end) ----
-const hi = () => 'Hi 👋'; // names on Instagram are often a business or page name, so no first names
+// Names on Instagram are often a business or page name, so no first names. The hook is one real detail from their
+// recent posts, typed in before sending (Muse, 23 Dec 2026: it's what stops a hello reading as a mass DM, and Instagram
+// blocks the same message sent ten times in a row).
+const hi = (r) => r.hook ? `Hi 👋 ${r.hook.trim()}` : 'Hi 👋';
 const sign = 'Kindest, Jeff from Sunny Stories';
 const show = 'a little kids\u2019 show called Gran\u2019s Van: Gran and her grandkids Ruby and Sam visit one real Australian place every Monday, and every fact is checked against an official source';
 

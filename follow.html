@@ -42,6 +42,8 @@
   .btn.primary { background:var(--deep); color:#fff; }
   .btn.quiet { background:none; color:var(--ink-soft); padding:8px 6px; font-weight:600; }
   .btn:disabled { opacity:.45; cursor:default; }
+  label.hook { display:grid; gap:4px; font-size:.78rem; font-weight:600; color:var(--ink-soft); }
+  label.hook input { font:inherit; font-size:.9rem; padding:10px 12px; border:1px solid var(--line); border-radius:12px; }
   label.tick { display:inline-flex; align-items:center; gap:6px; font-size:.84rem; font-weight:600; color:var(--ink-soft); padding:6px 4px; }
   label.tick input { width:18px; height:18px; accent-color:var(--ok); }
   details summary { font-size:.8rem; color:var(--ocean); cursor:pointer; font-weight:600; }
@@ -106,7 +108,8 @@ async function mark(handle, body) {
 
 // The best accounts first: places in the show, then local families, then the rest; bigger accounts first within each.
 const ORDER = ['place', 'family', 'homeschool', 'teacher', 'library'];
-const byPriority = (a, b) => ORDER.indexOf(a.segment) - ORDER.indexOf(b.segment) || (b.followers || 0) - (a.followers || 0);
+// Muse's order (a rank on each row) when there is one; otherwise by group, then bigger accounts first.
+const byPriority = (a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) || ORDER.indexOf(a.segment) - ORDER.indexOf(b.segment) || (b.followers || 0) - (a.followers || 0);
 
 function plan() {
   const rows = D.rows.filter((r) => !r.skipped && !r.stopped), now = Date.now();
@@ -140,6 +143,7 @@ function row(r, mode) {
     <div class="who"><b>${esc(r.name || r.handle)}</b><a href="https://www.instagram.com/${esc(r.handle)}/" target="_blank" rel="noreferrer">@${esc(r.handle)}</a><span class="seg ${esc(r.segment)}">${esc(seg)}</span></div>
     ${meta ? `<div class="meta">${esc(meta)}</div>` : ''}${status ? `<div class="meta">${esc(status)}</div>` : ''}
     ${mode === 'follow' && !r.followedAt ? `<div class="hint">Like two or three of their recent posts, then follow.</div>` : ''}
+    ${mode === 'message' && !r.messagedAt ? `<label class="hook"><span>One thing from their recent posts</span><input data-hook value="${esc(r.hook || '')}" placeholder="Love the new playground guide!" maxlength="140"/></label>` : ''}
     ${mode !== 'follow' && mode !== 'all' ? `<details><summary>The message</summary><pre class="dm">${esc(text)}</pre></details><div class="note" hidden>Copied. Paste it in their DM and send.</div>` : ''}
     <div class="acts">${acts}</div></li>`;
 }
@@ -153,11 +157,11 @@ function render() {
     <div class="stat"><b>${pct(back, followed)}</b><span>followed back</span></div><div class="stat"><b>${pct(rep, msg)}</b><span>replied</span></div></div>`;
   if (TAB === 'today') {
     const p = plan();
-    pane.innerHTML = stats + `<div class="pace">Today: follows <i>${D.followsToday}/${D.daily}</i> · messages <i>${D.messagesToday}/${D.daily}</i>${D.daily < 20 ? ' · a slow start while the account is new' : ''}</div>
+    pane.innerHTML = stats + `<div class="pace">Today: follows <i>${D.followsToday}/${D.daily}</i> · messages <i>${D.messagesToday}/${D.daily}</i>${D.daily <= 10 ? ' · 10 a day: Instagram blocked the 11th follow on 15 Dec' : ''}</div>
       ${!rows.length ? `<div class="empty">No accounts yet. Paste the list in <b>Add accounts</b>.</div>` : ''}
       ${p.followUps.length ? `<h2>Follow-ups (${p.followUps.length})</h2><p class="lede">Messaged ${D.followUpDays}+ days ago, no reply. One gentle nudge, then we leave it.</p><ul class="rows">${p.followUps.map((r) => row(r, 'fu')).join('')}</ul>` : ''}
       ${p.yes.length ? `<h2>They said yes (${p.yes.length})</h2>${D.launched ? `<p class="lede">Send the link: it copies the message and opens their DM.</p><ul class="rows">${p.yes.map((r) => row(r, 'link')).join('')}</ul>` : `<p class="lede">Links go out from Monday 4 January, when episode 1 is up. They'll wait here.</p>`}` : ''}
-      ${rows.length ? `<h2>1. Messages (${p.messages.length})</h2><p class="lede">Followed a day or more ago. Tap <b>Copy &amp; message</b>: the message is copied and their DM opens. Paste, send, come back.</p>
+      ${rows.length ? `<h2>1. Messages (${p.messages.length})</h2><p class="lede">Followed a day or more ago. Look at their latest posts and type one real thing about them, then tap <b>Copy &amp; message</b>: the message is copied and their DM opens. Paste, send, come back.</p>
       ${p.messages.length ? `<ul class="rows">${p.messages.map((r) => row(r, 'message')).join('')}</ul>` : `<div class="empty">${p.leftM ? 'None due yet: follow some accounts today and message them tomorrow.' : "That's today's messages done."}</div>`}
       <h2>2. Follow (${p.follow.length})</h2><p class="lede">Places in the show first, then families. Tap <b>Follow</b> to open their profile.</p>
       ${p.follow.length ? `<ul class="rows">${p.follow.map((r) => row(r, 'follow')).join('')}</ul>` : `<div class="empty">${p.leftF ? 'Everyone on the list is followed.' : "That's today's follows done. Back tomorrow."}</div>`}` : ''}`;
@@ -206,7 +210,14 @@ document.getElementById('pane').addEventListener('click', async (e) => {
   else if (act === 'stop') { r.stopped = true; await mark(h, { stopped: true }); }
   render();
 });
-document.getElementById('pane').addEventListener('change', (e) => {
+document.getElementById('pane').addEventListener('change', async (e) => {
+  if (e.target.matches('[data-hook]')) {
+    const li = e.target.closest('.row'), h = li.dataset.h, r = D.rows.find((x) => x.handle === h);
+    r.hook = e.target.value.trim();
+    const res = await api({ method: 'POST', body: JSON.stringify({ action: 'edit', handle: h, hook: r.hook }) }).then((x) => x.json()).catch(() => null);
+    if (res?.row) { Object.assign(r, res.row); const pre = li.querySelector('pre.dm'); if (pre) pre.textContent = r.dm; }
+    return;
+  }
   const a = e.target.closest('input[data-act]'); if (!a) return;
   const h = a.closest('.row').dataset.h, r = D.rows.find((x) => x.handle === h);
   r[a.dataset.act] = a.checked; mark(h, { [a.dataset.act]: a.checked });
