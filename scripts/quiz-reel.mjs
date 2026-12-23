@@ -157,8 +157,7 @@ function road(t) {
   const k = clamp((t - ROAD) / (STAMP - ROAD)), vx = -520 + (W + 1040) * (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
   for (let i = 0; i < 6; i++) { const y = H * 0.7 + i * 46, len = 160 + (i % 3) * 90; s += `<rect x="${vx - 330 - len - i * 30}" y="${y}" width="${len}" height="10" rx="5" fill="#fff" opacity="${0.55 - i * 0.06}"/>`; }
   s += P.van({ x: vx, y: H * 0.86, scale: 0.82, facing: 1, roll: vx * 0.7, t });
-  s += slam('52 Mondays.', 470, t, ROAD + 0.2, { size: 150, fill: C.deep, rot: -3 });
-  s += slam('One place each.', 620, t, ROAD + 0.6, { size: 92, fill: C.ink, rot: -3 });
+  s += label('52 Mondays.', 'One real place each.', t, ROAD + 0.15, 420);
   return s;
 }
 // ---- 5. stamp 1 of 52 slams into the passport page
