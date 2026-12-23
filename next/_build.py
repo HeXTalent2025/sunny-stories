@@ -274,8 +274,8 @@ def home():
 <section class="how" aria-labelledby="how-h">
   <div class="wrap how-in">
     <div class="how-copy">
-      <h2 id="how-h">A story first. Then the place comes alive.</h2>
-      <p>Each place starts with a short story to listen to together. Straight after, the learning layer: three facts, one surprise, a question to talk about, the First Peoples of the place, and a stamp for their passport.</p>
+      <h2 id="how-h">An episode first. Then the place comes alive.</h2>
+      <p>Each place starts with a short Gran's Van episode to watch together on YouTube. Straight after, the learning layer: three facts, one surprise, a question to talk about, the First Peoples of the place, and a stamp for their passport.</p>
       <p>Every fact is checked against an official source and linked, so you can trust what they learn.</p>
       <a class="link" href="/sample">See the full sample place</a>
     </div>
@@ -357,7 +357,7 @@ def place(slug, sample=False):
         main = f'''<section class="coming" aria-labelledby="coming-h">
       <h2 id="coming-h">What arrives on {when(s['date'], True).rsplit(' ', 1)[0]}</h2>
       <ul class="coming-list" role="list">
-        <li><b>The story</b>, set at {E(s['name'].split(' (')[0])}, to listen to together</li>
+        <li><b>The episode</b> of Gran's Van, set at {E(s['name'].split(' (')[0])}, to watch together</li>
         <li><b>Three checked facts</b> for ages 5 to 7, and three deeper ones for 8 to 11</li>
         <li><b>A did-you-know</b> and <b>a question</b> to talk about together</li>
         <li><b>The First Peoples</b> of the place, where there's a story to tell</li>
@@ -373,7 +373,7 @@ def place(slug, sample=False):
         <p class="place-no">{'A sample place, ' + E(s['state']) if sample else f"Place {s['n']} of 52, {E(s['state'])}"}</p>
         <h1>{E(s['name'])}</h1>
         <p class="lede">{E(s['idea'])}.</p>
-        <div class="episode" role="note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8.5v7l6-3.5z"/></svg><p>The story arrives <time datetime="{s['date']}">{when(s['date'], True)}</time>.</p></div>
+        <div class="episode" role="note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8.5v7l6-3.5z"/></svg><p>The episode arrives <time datetime="{s['date']}">{when(s['date'], True)}</time>.</p></div>
       </div>
       <div class="place-map">{locator(s)}</div>
     </div>
@@ -432,12 +432,12 @@ def homeschool():
 <section class="page-hero">
   <div class="wrap narrow">
     <h1>A place a week for your homeschool</h1>
-    <p class="lede">Sunny Stories gives you one Australian place every Monday, ready to use: a story, checked facts at two levels, a question to talk about and a printable.</p>
+    <p class="lede">Sunny Stories gives you one Australian place every Monday, ready to use: a Gran's Van episode, checked facts at two levels, a question to talk about and a printable.</p>
   </div>
 </section>
 <section class="wrap hs-steps" aria-label="How a week can look">
   <ol role="list">
-    <li><h2>Monday: listen</h2><p>The new place goes up. Listen to the story together, in the car or on the couch.</p></li>
+    <li><h2>Monday: watch</h2><p>The new episode of Gran's Van goes up at 6 am. Watch it together on YouTube. It runs about eight minutes.</p></li>
     <li><h2>Midweek: learn</h2><p>Work through the facts for their age, then the "did you know?". Older kids can chase a source and find one more fact.</p></li>
     <li><h2>Any day: talk</h2><p>Use the question at dinner or in a walk. There's no right answer, only good reasons.</p></li>
     <li><h2>Friday: stamp</h2><p>Print the page, add it to their passport and find the place on the map.</p></li>
@@ -450,7 +450,7 @@ def homeschool():
 </section>
 {join(heading='Join the homeschool list', note='One email each Monday with the place and the printable.', homeschool=True)}
 '''
-    return page('/homeschool', 'Sunny Stories for homeschool families', 'One Australian place every Monday for homeschool families: a story, checked facts at two levels, a question to talk about and a printable.', body, 'homeschool')
+    return page('/homeschool', 'Sunny Stories for homeschool families', 'One Australian place every Monday for homeschool families: a Gran\'s Van episode, checked facts at two levels, a question to talk about and a printable.', body, 'homeschool')
 
 def write(p, s):
     full = os.path.join(HERE, p); os.makedirs(os.path.dirname(full), exist_ok=True)
