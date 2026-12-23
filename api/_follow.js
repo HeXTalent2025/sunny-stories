@@ -16,7 +16,7 @@ export const qldToday = (now = Date.now()) => new Date(now + 10 * 3600e3).toISOS
 export const launched = (day = qldToday()) => day >= LAUNCH;
 
 export const SEGMENTS = {
-  family: { label: 'Sunshine Coast families', short: 'Family' },
+  family: { label: 'Families', short: 'Family' },
   homeschool: { label: 'Homeschool families', short: 'Homeschool' },
   teacher: { label: 'Teachers and educators', short: 'Teacher' },
   place: { label: 'Places in the show', short: 'Place' },
@@ -52,11 +52,15 @@ const hi = () => 'Hi 👋'; // names on Instagram are often a business or page n
 const sign = 'Kindest, Jeff from Sunny Stories';
 const show = 'a little kids\u2019 show called Gran\u2019s Van: Gran and her grandkids Ruby and Sam visit one real Australian place every Monday, and every fact is checked against an official source';
 
+// Sunshine Coast towns: these families hear that episode 1 is set "right here"; everyone else hears where it starts.
+const LOCAL = /sunshine coast|mooloolaba|maroochydore|caloundra|noosa|coolum|buderim|nambour|kawana|alexandra headland|peregian|maleny|montville|mapleton|sippy downs|birtinya|pelican waters|currimundi|eumundi|yandina|palmwoods|landsborough|beerwah|glass house/i;
+export const isLocal = (r) => LOCAL.test(`${r.region || ''} ${r.notes || ''}`);
+
 export function firstDm(r, day = qldToday()) {
   const live = launched(day);
   const ask = live ? 'Would the kids like the link to episode 1?' : 'Would it be OK if I sent you the link when episode 1 is out on Monday 4 January?';
   const lines = {
-    family: [`I’m Jeff, from the Sunshine Coast. I’ve made ${show}.`, `The very first episode is set right here, at Mooloolaba.`, ask],
+    family: [`I’m Jeff, from the Sunshine Coast. I’ve made ${show}.`, isLocal(r) ? `The very first episode is set right here, at Mooloolaba.` : `It’s made for kids 5 to 11, and the trip starts at Mooloolaba on the Sunshine Coast, then heads right around Australia.`, ask],
     homeschool: [`I’m Jeff, from the Sunshine Coast. I’ve made ${show}.`, `Each week there’s also a page to print at sunnystories.co, with facts for ages 5 to 7 and 8 to 11.`, live ? 'Would it be useful if I sent you this week\u2019s?' : 'Would it be useful if I sent you the first one when it\u2019s out on Monday 4 January?'],
     teacher: [`I’m Jeff, from the Sunshine Coast. I’ve made ${show}.`, `Each place comes with three facts for ages 5 to 7 and three for 8 to 11, plus a page to print.`, live ? 'Would it be useful for your class? Happy to send the link.' : 'Would it be OK if I sent you the link when it starts on Monday 4 January?'],
     place: [`I’m Jeff, from the Sunshine Coast. I’ve made ${show}.`, `${r.region ? `The very first episode is set at ${r.region}` : 'Your patch is in one of the episodes'}, and I thought you’d like to know.`, live ? 'Would you like the link?' : 'Would you like the link when it\u2019s out on Monday 4 January?'],

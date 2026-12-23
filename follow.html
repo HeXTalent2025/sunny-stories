@@ -159,7 +159,7 @@ function render() {
       ${p.yes.length ? `<h2>They said yes (${p.yes.length})</h2>${D.launched ? `<p class="lede">Send the link: it copies the message and opens their DM.</p><ul class="rows">${p.yes.map((r) => row(r, 'link')).join('')}</ul>` : `<p class="lede">Links go out from Monday 4 January, when episode 1 is up. They'll wait here.</p>`}` : ''}
       ${rows.length ? `<h2>1. Messages (${p.messages.length})</h2><p class="lede">Followed a day or more ago. Tap <b>Copy &amp; message</b>: the message is copied and their DM opens. Paste, send, come back.</p>
       ${p.messages.length ? `<ul class="rows">${p.messages.map((r) => row(r, 'message')).join('')}</ul>` : `<div class="empty">${p.leftM ? 'None due yet: follow some accounts today and message them tomorrow.' : "That's today's messages done."}</div>`}
-      <h2>2. Follow (${p.follow.length})</h2><p class="lede">Places in the show first, then local families. Tap <b>Follow</b> to open their profile.</p>
+      <h2>2. Follow (${p.follow.length})</h2><p class="lede">Places in the show first, then families. Tap <b>Follow</b> to open their profile.</p>
       ${p.follow.length ? `<ul class="rows">${p.follow.map((r) => row(r, 'follow')).join('')}</ul>` : `<div class="empty">${p.leftF ? 'Everyone on the list is followed.' : "That's today's follows done. Back tomorrow."}</div>`}` : ''}`;
   } else if (TAB === 'sent') {
     const sent = rows.filter((r) => r.messagedAt).sort((a, b) => b.messagedAt - a.messagedAt);
