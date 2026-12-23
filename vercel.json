@@ -51,14 +51,6 @@
       "schedule": "0 22 * * 0"
     },
     {
-      "path": "/api/content?action=cron",
-      "schedule": "0 9 * * 4"
-    },
-    {
-      "path": "/api/content?action=cron-muse",
-      "schedule": "0 23 * * 5"
-    },
-    {
       "path": "/api/newsletter",
       "schedule": "0 20 * * 0"
     }
