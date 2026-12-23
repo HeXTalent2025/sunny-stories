@@ -28,6 +28,7 @@ const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.K
 export const config = { maxDuration: 300 };
 
 const MODEL = 'claude-sonnet-4-6';
+import { SEASON } from './_season-mail.js';
 const KEY = (n) => `episode_${n}`;
 const brief = async (n) => JSON.parse(await readFile(new URL(`../content/episodes/${String(n).padStart(2, '0')}-${(await slugFor(n))}.json`, import.meta.url), 'utf8'));
 const SLUGS = { 1: 'mooloolaba' };
@@ -702,8 +703,34 @@ function youtubeText(ep, b, n) {
   return { title, description, tags, shortTitle, shortDescription: `${sc.logline || ''}\nFull episode on our channel. New place every Monday.\nhttps://sunnystories.co`.trim() };
 }
 
+// Admin > Episodes: every week of the season with where its episode is (the same six stages as the tracker on /episode).
+function stageOf(e) {
+  if (!e) return { key: 'brief', label: 'Not started', state: 'wait' };
+  const sc = e.script, ids = sc?.scenes?.map((s) => s.id) || [], ap = e.approvals || {}, m = e.muse || {};
+  const audio = ids.length && ids.every((id) => e.audio?.scenes?.[id]);
+  const boards = ids.filter((id) => e.board?.[id]).length, okd = ids.filter((id) => e.stage?.[id]?.ok).length;
+  const later = (k, x) => ap[k]?.ok || (ap[k] === undefined && x);
+  if (!e.truth) return { key: 'brief', label: 'Brief with Claude', state: 'claude' };
+  if (!sc) return { key: 'script', label: 'Script being written', state: 'claude' };
+  if (!later('script', audio)) return ap.script?.note ? { key: 'script', label: 'Script: rewriting', state: 'claude' } : { key: 'script', label: 'Read the script', state: 'you' };
+  if (!audio) return { key: 'voices', label: 'Recording voices', state: 'claude' };
+  if (!later('voices', boards > 0)) return ap.voices?.note ? { key: 'voices', label: 'Redoing lines', state: 'claude' } : { key: 'voices', label: 'Listen to the voices', state: 'you' };
+  const cut = e.video?.main?.final;
+  if (!cut && okd < ids.length) return boards < ids.length ? { key: 'storyboard', label: `Storyboard ${boards} of ${ids.length}`, state: 'claude' } : { key: 'storyboard', label: `Storyboard: ${okd} of ${ids.length} approved`, state: 'you' };
+  if (!cut) return { key: 'cut', label: 'Rendering', state: 'claude' };
+  if (!ap.cut?.ok) return ap.cut?.note ? { key: 'cut', label: 'Fixing the cut', state: 'claude' } : { key: 'cut', label: 'Watch the final cut', state: 'you' };
+  if (m.liveAt) return { key: 'done', label: 'Live on YouTube', state: 'done' };
+  return { key: 'muse', label: m.scheduledAt ? 'Scheduled by Muse' : m.handedAt ? 'With Muse' : 'Hand to Muse', state: m.handedAt ? 'claude' : 'you' };
+}
+async function seasonList() {
+  const keys = SEASON.map((p) => KEY(p.n));
+  const eps = await redis.mget(...keys);
+  return SEASON.map((p, i) => ({ n: p.n, name: p.name, state: p.state, leg: p.leg, date: p.date, ready: !!SLUGS[p.n], started: !!eps[i], stage: stageOf(eps[i]), youtube: eps[i]?.muse?.youtube || null }));
+}
+
 export default async function handler(req, res) {
   if (!adminFromBasic(req)) return res.status(401).json({ error: 'Sign in' });
+  if (req.method === 'GET' && req.query.list) return res.json({ episodes: await seasonList() });
   const n = Number(req.query.n || req.body?.n || 1);
   const ep = (await redis.get(KEY(n))) || { n };
   // Steps can run side by side (audio and pictures), so each save merges only its own fields into the latest copy.

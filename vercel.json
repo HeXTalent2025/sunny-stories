@@ -9,32 +9,13 @@
     "api/cron-weekly.js": {
       "maxDuration": 300
     },
-    "api/content.js": {
-      "maxDuration": 300
-    },
-    "api/slide.js": {
-      "maxDuration": 30
-    },
     "api/voice-lab.js": {
       "maxDuration": 300,
       "memory": 1024,
       "includeFiles": "{node_modules/ffmpeg-static/ffmpeg}"
     },
-    "api/reel.js": {
-      "maxDuration": 300,
-      "memory": 2048,
-      "includeFiles": "{node_modules/ffmpeg-static/ffmpeg,content/fonts/**}"
-    },
     "api/costs.js": {
       "maxDuration": 30
-    },
-    "api/ad-reel.js": {
-      "maxDuration": 300,
-      "memory": 2048,
-      "includeFiles": "{node_modules/ffmpeg-static/ffmpeg,content/fonts/**}"
-    },
-    "api/journey-art.js": {
-      "maxDuration": 300
     },
     "api/characters.js": {
       "maxDuration": 300
@@ -141,18 +122,6 @@
       "destination": "/api/webhook.js"
     },
     {
-      "source": "/api/content",
-      "destination": "/api/content.js"
-    },
-    {
-      "source": "/api/slide",
-      "destination": "/api/slide.js"
-    },
-    {
-      "source": "/api/reel",
-      "destination": "/api/reel.js"
-    },
-    {
       "source": "/api/track",
       "destination": "/api/track.js"
     },
@@ -187,6 +156,26 @@
     {
       "source": "/content",
       "destination": "/content.html"
+    },
+    {
+      "source": "/episodes",
+      "destination": "/episodes.html"
+    },
+    {
+      "source": "/emails",
+      "destination": "/emails.html"
+    },
+    {
+      "source": "/studio",
+      "destination": "/studio.html"
+    },
+    {
+      "source": "/numbers",
+      "destination": "/lookout.html"
+    },
+    {
+      "source": "/api/posts",
+      "destination": "/api/posts.js"
     },
     {
       "source": "/follow",
@@ -230,7 +219,7 @@
     },
     {
       "source": "/admin",
-      "destination": "/content.html"
+      "destination": "/admin.html"
     },
     {
       "source": "/api/year",
@@ -239,14 +228,6 @@
     {
       "source": "/year",
       "destination": "/year.html"
-    },
-    {
-      "source": "/api/ad-reel",
-      "destination": "/api/ad-reel.js"
-    },
-    {
-      "source": "/api/journey-art",
-      "destination": "/api/journey-art.js"
     },
     {
       "source": "/api/notify",

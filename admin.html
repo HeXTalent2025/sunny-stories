@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="robots" content="noindex, nofollow"/>
+<meta name="theme-color" content="#f3f8fa"/>
+<title>Today · Sunny Stories admin</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg"/>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/admin.css"/>
+<script src="/admin-shell.js"></script>
+<style>
+  /* Today: only what needs Jeff, then the week ahead. */
+  .hero { position:relative; overflow:hidden; border-radius:24px; padding:22px 20px 20px; background:linear-gradient(160deg,#306ca4 0%,#2a5f92 60%,#24527f 100%); color:#fff; }
+  .hero .when { font-size:.82rem; font-weight:600; opacity:.8; }
+  .hero h1 { color:#fff; font-size:clamp(2.1rem,8vw,2.9rem); margin-top:6px; }
+  .hero h1 em { font-style:normal; color:#ffd27a; }
+  .hero p { margin-top:8px; font-size:.92rem; opacity:.92; max-width:30em; }
+  .hero svg.sun { position:absolute; right:-36px; top:-36px; width:170px; height:170px; opacity:.16; }
+  .road { display:flex; gap:3px; margin-top:16px; }
+  .road i { flex:1; height:5px; border-radius:3px; background:rgba(255,255,255,.18); }
+  .road i.on { background:#ffd27a; }
+  .road i.now { background:#fff; }
+  .needs { display:grid; gap:10px; }
+  a.need { display:grid; grid-template-columns:44px 1fr auto; gap:12px; align-items:center; text-decoration:none; color:inherit; }
+  a.need .ic { width:44px; height:44px; border-radius:14px; display:grid; place-items:center; background:var(--s-needs-bg); color:var(--s-needs); font-family:'Fraunces',serif; font-weight:600; font-size:1.15rem; }
+  a.need .ic.blue { background:var(--section); color:var(--deep); }
+  a.need b { display:block; font-size:.98rem; }
+  a.need span { font-size:.82rem; color:var(--soft); }
+  a.need .go { color:var(--faint); font-size:1.3rem; }
+  a.need:hover b { color:var(--deep); }
+  .thumbs { display:flex; margin-top:8px; }
+  .thumbs img { width:34px; height:42px; object-fit:cover; border-radius:6px; border:2px solid #fff; margin-right:-8px; box-shadow:0 1px 3px rgba(0,0,0,.12); }
+  .clear { text-align:center; padding:22px 16px; }
+  .clear b { font-family:'Fraunces',serif; font-size:1.15rem; color:var(--deep); }
+  ol.week { list-style:none; margin:0; padding:0; display:grid; gap:2px; }
+  ol.week li { display:grid; grid-template-columns:64px 1fr auto; gap:10px; align-items:center; padding:10px 4px; border-bottom:1px solid var(--line); }
+  ol.week li:last-child { border-bottom:0; }
+  ol.week .d { font-size:.78rem; color:var(--soft); line-height:1.25; }
+  ol.week .d b { display:block; color:var(--ink); font-size:.86rem; }
+  ol.week .t { font-size:.92rem; font-weight:600; }
+  ol.week .t small { display:block; font-weight:500; color:var(--faint); font-size:.76rem; }
+  .foot { display:flex; justify-content:space-between; align-items:center; margin-top:26px; color:var(--faint); font-size:.82rem; }
+</style>
+</head>
+<body>
+<main class="wrap" id="app"><div class="skeleton" style="height:200px"></div></main>
+<div class="toast" id="toast"></div>
+<script>
+let KEY = sessionStorage.getItem('ss_admin') || '';
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const H = 3600e3, DAY = 864e5, LAUNCH = '2027-01-04';
+const dayOf = (d) => new Date(d + 'T00:00:00Z');
+const days = (a, b) => Math.round((dayOf(b) - dayOf(a)) / DAY);
+const fmtDay = (d) => dayOf(d).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
+const bare = (t) => String(t).replace(/[.!?]+$/, '');
+const fmtTime = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`; };
+const WHERE = { instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', shorts: 'YouTube Shorts' };
+const STATUS = { needs_ok: 'Needs your OK', approved: 'Approved', with_muse: 'With Muse', scheduled: 'Scheduled', posted: 'Posted' };
+
+function signin() {
+  $('#app').innerHTML = `<form class="signin" onsubmit="event.preventDefault();KEY=this.pw.value.trim();sessionStorage.setItem('ss_admin',KEY);load()">
+    <h1>Sunny Stories</h1><label class="sr" for="pw">Password</label><input id="pw" name="pw" type="password" placeholder="Admin password" autocomplete="current-password" autofocus/>
+    <button class="btn primary">Sign in</button></form>`;
+}
+const get = (u, opt = {}) => fetch(u, { ...opt, headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' } });
+
+async function load() {
+  const [p, e, f, m] = await Promise.all([
+    get('/api/posts'), get('/api/episode?list=1'), get('/api/follow'),
+    get('/api/newsletter', { method: 'POST', body: JSON.stringify({ action: 'stats' }) }),
+  ]);
+  if (p.status === 401) return signin();
+  const posts = await p.json(), eps = e.ok ? (await e.json()).episodes : [], fol = f.ok ? await f.json() : null, mail = m.ok ? await m.json() : null;
+  render(posts, eps, fol, mail);
+}
+
+function followPlan(D) {
+  if (!D) return null;
+  const rows = D.rows.filter((r) => !r.skipped && !r.stopped), now = Date.now();
+  const leftF = Math.max(0, D.daily - D.followsToday);
+  const msgs = rows.filter((r) => r.followedAt && !r.messagedAt && now - r.followedAt > 20 * H).length;
+  const fu = rows.filter((r) => r.messagedAt && !r.replied && !r.fuAt && now - r.messagedAt > D.followUpDays * DAY).length;
+  const yes = rows.filter((r) => r.replied && !r.linkAt).length;
+  const toFollow = Math.min(leftF, rows.filter((r) => !r.followedAt).length);
+  return { toFollow, msgs: Math.min(msgs, Math.max(0, D.daily - D.messagesToday)), fu, yes, total: rows.length, followed: rows.filter((r) => r.followedAt).length };
+}
+
+function render({ posts, today }, eps, fol, mail) {
+  const toLaunch = days(today, LAUNCH);
+  const week = toLaunch > 0 ? 0 : Math.floor(-toLaunch / 7) + 1;
+  const live = eps.find((x) => x.n === week);
+  const upcoming = posts.filter((x) => x.date && x.date >= today && x.status !== 'posted').sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+  const next = upcoming[0];
+  const hero = toLaunch > 0
+    ? `<span class="when">${fmtDay(today)}</span><h1><em>${toLaunch}</em> ${toLaunch === 1 ? 'sleep' : 'sleeps'} to episode 1</h1><p>Mooloolaba, Monday 4 January at 6 am.${next ? ` Next post: ${esc(bare(next.title))}, ${fmtDay(next.date)}${next.time ? ' ' + fmtTime(next.time) : ''}.` : ''}</p>`
+    : `<span class="when">${fmtDay(today)} · Week ${week} of 52</span><h1>${live ? esc(live.name) : 'Gran’s Van'}</h1><p>${next ? `Next post: ${esc(bare(next.title))}, ${fmtDay(next.date)}${next.time ? ' ' + fmtTime(next.time) : ''}.` : 'No posts lined up yet.'}</p>`;
+  const road = `<div class="road" aria-label="${week} of 52 places">${Array.from({ length: 52 }, (_, i) => `<i class="${i + 1 < week ? 'on' : i + 1 === week ? 'now' : ''}"></i>`).join('')}</div>`;
+
+  const needs = [];
+  for (const x of eps.filter((x) => x.started && x.stage.state === 'you')) needs.push(`<a class="need card" href="/episode?n=${x.n}"><span class="ic">${x.n}</span><div><b>${esc(x.stage.label)}</b><span>Episode ${x.n}, ${esc(x.name)}</span></div><span class="go" aria-hidden="true">›</span></a>`);
+  const ok = posts.filter((x) => x.status === 'needs_ok').sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
+  if (ok.length) needs.push(`<a class="need card" href="/content#ok"><span class="ic">${ok.length}</span><div><b>${ok.length === 1 ? 'A post needs' : ok.length + ' posts need'} your OK</b><span>${esc(ok.slice(0, 3).map((x) => x.title).join(', '))}${ok.length > 3 ? '…' : ''}</span>
+    <div class="thumbs">${ok.slice(0, 6).map((x) => x.cover || x.files.find((f) => /\.(png|jpe?g)$/i.test(f.url))?.url).filter(Boolean).map((u) => `<img src="${esc(u)}" alt="" loading="lazy"/>`).join('')}</div></div><span class="go" aria-hidden="true">›</span></a>`);
+  const late = posts.filter((x) => x.date && (x.date < today) && x.status !== 'posted');
+  if (late.length) needs.push(`<a class="need card" href="/content#past"><span class="ic blue">${late.length}</span><div><b>Did ${late.length === 1 ? 'this' : 'these'} go up?</b><span>${esc(late.map((x) => x.title).join(', '))}. Tick ${late.length === 1 ? 'it' : 'them'} posted.</span></div><span class="go" aria-hidden="true">›</span></a>`);
+  const fp = followPlan(fol);
+  if (fp && (fp.toFollow || fp.msgs || fp.fu || fp.yes)) {
+    const bits = [fp.yes && `${fp.yes} said yes`, fp.fu && `${fp.fu} follow-up${fp.fu > 1 ? 's' : ''}`, fp.msgs && `${fp.msgs} to message`, fp.toFollow && `${fp.toFollow} to follow`].filter(Boolean);
+    needs.push(`<a class="need card" href="/follow"><span class="ic blue">${fp.toFollow + fp.msgs + fp.fu + fp.yes}</span><div><b>Instagram outreach</b><span>${bits.join(' · ')}</span></div><span class="go" aria-hidden="true">›</span></a>`);
+  }
+
+  const soon = upcoming.filter((x) => days(today, x.date) <= 7);
+  $('#app').innerHTML = `
+    <section class="hero"><svg class="sun" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="22" fill="#fff"/>${Array.from({ length: 12 }, (_, i) => `<rect x="48" y="6" width="4" height="14" rx="2" fill="#fff" transform="rotate(${i * 30} 50 50)"/>`).join('')}</svg>${hero}${road}</section>
+    <h2>Needs you</h2>
+    <div class="needs">${needs.join('') || '<div class="card clear"><b>All caught up.</b><p class="muted" style="margin-top:4px">Nothing is waiting on you.</p></div>'}</div>
+    <h2>The next seven days</h2>
+    <div class="card">${soon.length ? `<ol class="week">${soon.map((x) => `<li><span class="d"><b>${fmtDay(x.date).split(' ')[0]}</b>${fmtDay(x.date).split(' ').slice(1).join(' ')}</span>
+      <a class="t" href="/content#${esc(x.id)}" style="text-decoration:none;color:inherit">${esc(x.title)}<small>${fmtTime(x.time)} · ${x.where.map((w) => WHERE[w] || w).join(', ')}</small></a>
+      <span class="pill st-${x.status}">${STATUS[x.status]}</span></li>`).join('')}</ol>` : '<p class="muted">Nothing booked in the next seven days. Week 2’s posts arrive the week before.</p>'}</div>
+    <div class="foot"><span>${mail ? `${mail.list} signed up for Monday emails${mail.unsubscribed ? ` · ${mail.unsubscribed} unsubscribed` : ''}` : ''}${fp ? `${mail ? ' · ' : ''}${fp.followed} of ${fp.total} accounts followed` : ''}</span>
+      <button class="btn quiet" onclick="adminSignOut()">Sign out</button></div>`;
+}
+load().catch(() => { $('#app').innerHTML = '<div class="card">Couldn’t load. Pull down to try again.</div>'; });
+</script>
+</body>
+</html>

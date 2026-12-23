@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="robots" content="noindex, nofollow"/>
+<meta name="theme-color" content="#f3f8fa"/>
+<title>Emails · Sunny Stories admin</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg"/>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/admin.css"/>
+<script src="/admin-shell.js"></script>
+<style>
+  /* Emails: who's signed up for the Monday email, what went out, and a look at the next one. */
+  .nums { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:16px; }
+  .nums .card { text-align:center; padding:14px 8px; }
+  .nums b { display:block; font-family:'Fraunces',serif; font-size:1.8rem; color:var(--deep); line-height:1.1; }
+  .nums span { font-size:.76rem; color:var(--soft); }
+  iframe { width:100%; height:640px; border:0; border-radius:16px; background:#fff; box-shadow:inset 0 0 0 1px var(--line); }
+  select { font:inherit; font-size:.9rem; border:1px solid var(--line); border-radius:999px; padding:9px 14px; background:#fff; }
+</style>
+</head>
+<body>
+<main class="wrap" id="app"><div class="skeleton"></div></main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+let KEY = sessionStorage.getItem('ss_admin') || '';
+const $ = (s) => document.querySelector(s);
+const toast = (m) => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = 'none'), 2600); };
+const post = (body) => fetch('/api/newsletter', { method: 'POST', headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+function signin() {
+  $('#app').innerHTML = `<form class="signin" onsubmit="event.preventDefault();KEY=this.pw.value.trim();sessionStorage.setItem('ss_admin',KEY);load()">
+    <h1>Emails</h1><label class="sr" for="pw">Password</label><input id="pw" name="pw" type="password" placeholder="Admin password" autocomplete="current-password" autofocus/><button class="btn primary">Sign in</button></form>`;
+}
+async function load() {
+  const r = await post({ action: 'stats' });
+  if (r.status === 401) return signin();
+  const s = await r.json(), sent = Object.values(s.sent || {}).reduce((a, b) => a + b, 0);
+  $('#app').innerHTML = `<h1>Emails</h1><p class="lede">Sign-ups from sunnystories.co get a welcome email, then the week’s place every Monday at 6 am.</p>
+    <div class="nums"><div class="card"><b>${s.list}</b><span>Signed up</span></div><div class="card"><b>${s.unsubscribed}</b><span>Unsubscribed</span></div><div class="card"><b>${sent}</b><span>Monday emails sent</span></div></div>
+    <h2>Preview</h2>
+    <div class="row"><label class="sr" for="kind">Email</label><select id="kind"><option value="weekly">Monday email, week 1</option><option value="welcome">Welcome email</option></select>
+      <button class="btn" id="test">Send me a test</button></div>
+    <div style="margin-top:12px"><iframe id="pv" title="Email preview"></iframe></div>`;
+  const show = async () => { const r = await post({ action: 'preview', kind: $('#kind').value, week: 1 }); $('#pv').srcdoc = await r.text(); };
+  $('#kind').onchange = show; show();
+  $('#test').onclick = async () => { const r = await post({ action: 'test', kind: $('#kind').value, week: 1 }); const j = await r.json(); toast(r.ok ? `Sent to ${j.to}` : 'Couldn’t send the test'); };
+}
+load().catch(() => { $('#app').innerHTML = '<div class="card">Couldn’t load. Try again in a moment.</div>'; });
+</script>
+</body>
+</html>

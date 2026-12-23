@@ -61,6 +61,7 @@
   #login input { font:inherit; padding:12px; border:1px solid var(--line); border-radius:12px; }
   .toast { position:fixed; left:50%; bottom:calc(18px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 16px; border-radius:12px; font-size:.86rem; display:none; z-index:9; }
 </style>
+<script src="/admin-shell.js"></script>
 </head>
 <body>
 <div id="login" style="display:none">
@@ -69,7 +70,7 @@
   <button class="btn primary" onclick="signIn()">Sign in</button>
 </div>
 <div id="app" style="display:none">
-  <header><div class="logo">Gran's Van · Follow</div><a href="/content">Content</a></header>
+  <header><div class="logo">Gran's Van · Follow</div></header>
   <main>
     <nav class="tabs" role="tablist">
       <button role="tab" data-tab="today" aria-selected="true">Today</button>

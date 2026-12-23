@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="robots" content="noindex, nofollow"/>
+<meta name="theme-color" content="#f3f8fa"/>
+<title>Episodes · Sunny Stories admin</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg"/>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/admin.css"/>
+<script src="/admin-shell.js"></script>
+<style>
+  /* Episodes: the whole season as one list, grouped by leg of the trip. */
+  .legend { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+  .leg { margin:26px 2px 8px; font-size:.78rem; font-weight:700; color:var(--faint); letter-spacing:.02em; }
+  ol.eps { list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+  .ep { display:grid; grid-template-columns:52px 1fr auto; gap:12px; align-items:center; padding:12px 14px; text-decoration:none; color:inherit; }
+  .ep .no { width:52px; height:52px; border-radius:50%; display:grid; place-items:center; font-family:'Fraunces',serif; font-size:1.25rem; font-weight:600; color:var(--deep); background:var(--section); }
+  .ep.started .no { background:var(--deep); color:#fff; }
+  .ep.live .no { background:var(--ok); color:#fff; }
+  .ep b { display:block; font-size:.98rem; }
+  .ep .meta { font-size:.8rem; color:var(--soft); }
+  .ep .bar { display:flex; gap:3px; margin-top:7px; max-width:180px; }
+  .ep .bar i { flex:1; height:4px; border-radius:2px; background:#e3ebef; }
+  .ep .bar i.on { background:var(--deep); }
+  .ep .bar i.you { background:var(--s-needs); }
+  a.ep:hover b { color:var(--deep); }
+  .ep.locked { opacity:.62; }
+  .ep .go { color:var(--faint); font-size:1.3rem; }
+</style>
+</head>
+<body>
+<main class="wrap" id="app"><div class="skeleton"></div></main>
+<script>
+let KEY = sessionStorage.getItem('ss_admin') || '';
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const fmtDay = (d) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const STEPS = ['brief', 'script', 'voices', 'storyboard', 'cut', 'muse', 'done'];
+function signin() {
+  $('#app').innerHTML = `<form class="signin" onsubmit="event.preventDefault();KEY=this.pw.value.trim();sessionStorage.setItem('ss_admin',KEY);load()">
+    <h1>Episodes</h1><label class="sr" for="pw">Password</label><input id="pw" name="pw" type="password" placeholder="Admin password" autocomplete="current-password" autofocus/><button class="btn primary">Sign in</button></form>`;
+}
+async function load() {
+  const r = await fetch('/api/episode?list=1', { headers: { 'x-admin-key': KEY } });
+  if (r.status === 401) return signin();
+  const { episodes } = await r.json();
+  const started = episodes.filter((e) => e.started), live = episodes.filter((e) => e.stage.key === 'done');
+  const legs = []; for (const e of episodes) { const l = legs.at(-1); if (l && l.name === e.leg) l.eps.push(e); else legs.push({ name: e.leg, eps: [e] }); }
+  const item = (e) => {
+    const at = STEPS.indexOf(e.stage.key);
+    const bar = `<span class="bar" aria-hidden="true">${STEPS.slice(0, 6).map((_, i) => `<i class="${i < at ? 'on' : i === at && e.stage.state === 'you' ? 'you' : ''}"></i>`).join('')}</span>`;
+    const body = `<span class="no">${e.n}</span><div><b>${esc(e.name)}</b><span class="meta">${e.state} · Mon ${fmtDay(e.date)}</span>${e.started ? bar : ''}</div>`;
+    const right = e.started ? `<span class="pill st-${e.stage.state}">${esc(e.stage.label)}</span>` : `<span class="muted">${e.ready ? 'Brief ready' : 'Not started'}</span>`;
+    const cls = `ep card ${e.started ? 'started' : ''} ${e.stage.key === 'done' ? 'live' : ''} ${e.ready || e.started ? '' : 'locked'}`;
+    return e.ready || e.started ? `<li><a class="${cls}" href="/episode?n=${e.n}">${body}${right}</a></li>` : `<li><div class="${cls}">${body}${right}</div></li>`;
+  };
+  $('#app').innerHTML = `<h1>Episodes</h1>
+    <p class="lede">${started.length} of 52 started · ${live.length} live. Every Monday, 6 am Queensland time.</p>
+    <div class="legend"><span class="pill st-you">Your turn</span><span class="pill st-claude">With Claude or Muse</span><span class="pill st-done">Live</span></div>
+    ${legs.map((l) => `<div class="leg">${esc(l.name)}</div><ol class="eps">${l.eps.map(item).join('')}</ol>`).join('')}`;
+}
+load().catch(() => { $('#app').innerHTML = '<div class="card">Couldn’t load the season. Try again in a moment.</div>'; });
+</script>
+</body>
+</html>

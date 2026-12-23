@@ -1,732 +1,202 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-AU">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
 <meta name="robots" content="noindex, nofollow"/>
-<title>Content — Sunny Stories</title>
+<meta name="theme-color" content="#f3f8fa"/>
+<title>Content · Sunny Stories admin</title>
 <link rel="icon" type="image/svg+xml" href="/logo.svg"/>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/admin.css"/>
+<script src="/admin-shell.js"></script>
 <style>
-  :root { --deep:#306ca4; --ocean:#38a2c2; --bright:#40dbe1; --terra:#d86e59; --soft:#f5fbfd; --section:#eef6fa; --ink:#1a2e3a; --ink-soft:#4a6070; }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: 'Plus Jakarta Sans', sans-serif; color: var(--ink); background: var(--soft); line-height: 1.5; }
-  header { position: sticky; top: 0; z-index: 5; background: #fff; border-bottom: 1px solid rgba(48,108,164,.12); padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .logo { font-family: 'Fraunces', serif; font-size: 1.25rem; color: var(--deep); }
-  .logo span { color: var(--ocean); }
-  .muted { color: var(--ink-soft); font-size: .85rem; }
-  main { max-width: 760px; margin: 0 auto; padding: 18px 14px 60px; }
-  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
-  button, .btn { font: inherit; font-size: .88rem; font-weight: 600; border: 0; border-radius: 10px; padding: 9px 14px; cursor: pointer; background: var(--ocean); color: #fff; text-decoration: none; }
-  button.ghost { background: var(--section); color: var(--deep); }
-  button:disabled { opacity: .5; cursor: wait; }
-  .ig-head { display:flex; align-items:center; gap:16px; }
-  .ig-avatar { width:64px; height:64px; border-radius:50%; flex:none; box-shadow:0 0 0 2px #fff, 0 0 0 4px var(--ocean); }
-  .ig-feed { list-style:none; margin:12px 0 0; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; border-radius:6px; overflow:hidden; }
-  .ig-feed li { position:relative; aspect-ratio:3/4; background:#eef6fa; }
-  .ig-feed a, .ig-feed img { display:block; width:100%; height:100%; }
-  .ig-feed img { object-fit:cover; }
-  .ig-feed .ph { display:flex; align-items:flex-end; height:100%; padding:8px; box-sizing:border-box; font-size:.72rem; font-weight:600; color:var(--deep); background:linear-gradient(160deg,#bbdeff,#eef6fa); }
-  .ig-feed li.is-next::after { content:""; position:absolute; inset:0; box-shadow:inset 0 0 0 3px #d86e59; pointer-events:none; }
-  .ig-feed li.is-planned img { filter:saturate(.95); }
-  .ig-day { position:absolute; left:5px; bottom:5px; padding:1px 7px; border-radius:999px; background:rgba(26,46,58,.75); color:#fff; font-size:.66rem; font-weight:600; line-height:1.6; }
-  .ig-day.is-due { background:#d86e59; }
-  .ig-kind { position:absolute; top:6px; right:7px; color:#fff; font-size:.8rem; text-shadow:0 1px 3px rgba(0,0,0,.5); }
-  .ig-split { grid-column:1/-1; aspect-ratio:auto !important; background:none !important; font-size:.72rem; color:var(--soft,#4a6070); padding:6px 2px; }
-  .tabs { position: sticky; top: 58px; z-index: 4; display: flex; gap: 6px; overflow-x: auto; margin: 0 -14px 14px; padding: 10px 14px; background: var(--soft); scrollbar-width: none; }
-  .tabs::-webkit-scrollbar { display: none; }
-  .tabs button { flex: none; background: #fff; color: var(--ink-soft); border: 1px solid rgba(48,108,164,.15); border-radius: 999px; padding: 7px 12px; }
-  .tabs button[aria-selected="true"] { background: var(--deep); color: #fff; border-color: var(--deep); }
-  .tabs .n { display: inline-block; min-width: 1.4em; margin-left: 4px; padding: 0 6px; border-radius: 999px; background: rgba(48,108,164,.1); font-size: .75rem; }
-  .tabs button[aria-selected="true"] .n { background: rgba(255,255,255,.22); }
-  .pane-lede { color: var(--ink-soft); font-size: .88rem; margin: 0 2px 12px; }
-  .wk { margin: 18px 2px 8px; font-size: .78rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); }
-  .row-post { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: #fff; color: var(--ink); border: 1px solid rgba(48,108,164,.1); border-radius: 14px; padding: 8px; margin-bottom: 8px; font-weight: 500; }
-  .row-post:hover { border-color: rgba(48,108,164,.3); }
-  .row-post .th { width: 48px; height: 64px; flex: none; border-radius: 8px; object-fit: cover; background: linear-gradient(160deg,#bbdeff,#eef6fa); }
-  .row-post .t { flex: 1; min-width: 0; }
-  .row-post .t b { display: block; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .row-post .t span { font-size: .78rem; color: var(--ink-soft); }
-  .row-post .flag { flex: none; font-size: .72rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--section); color: var(--deep); }
-  .row-post .flag.warn { background: #fdecea; color: #b4412f; }
-  .row-post .flag.ok { background: #e7f6ec; color: #2c7a4b; }
-  .row-post .chev { flex: none; color: var(--ink-soft); transition: transform .2s; }
-  .row-post[aria-expanded="true"] .chev { transform: rotate(90deg); }
-  .row-open { margin: -4px 0 14px; }
-  .empty { background: #fff; border-radius: 14px; padding: 18px; color: var(--ink-soft); font-size: .9rem; }
-  .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(26,46,58,.06); }
-  .card h2 { font-family: 'Fraunces', serif; font-size: 1.2rem; color: var(--deep); margin: 2px 0 6px; }
-  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
-  .chip { font-size: .75rem; font-weight: 600; padding: 3px 9px; border-radius: 20px; background: var(--section); color: var(--deep); }
-  .chip.local { background: #ffeebb; color: #7a5c00; }
-  .chip.posted { background: #daffbb; color: #2f6b00; }
-  .slides { display: flex; gap: 8px; overflow-x: auto; margin: 12px 0; padding-bottom: 4px; }
-  .slides img { width: 132px; height: 165px; object-fit: cover; border-radius: 10px; background: var(--section); flex-shrink: 0; cursor: pointer; }
-  pre { white-space: pre-wrap; font: inherit; font-size: .9rem; background: var(--soft); border-radius: 10px; padding: 12px; margin: 8px 0; }
-  .label { font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ocean); margin-top: 12px; }
-  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-  ol { margin: 6px 0 0 20px; font-size: .9rem; }
-  #login { max-width: 360px; margin: 18vh auto; text-align: center; }
-  #login input { width: 100%; font: inherit; padding: 12px; border-radius: 10px; border: 1px solid #cfe3ec; margin: 14px 0 10px; }
-  .progress { height: 8px; background: var(--section); border-radius: 4px; overflow: hidden; margin-top: 6px; }
-  .progress div { height: 100%; background: var(--ocean); }
-  .muse { border: 2px solid var(--bright); }
-  .muse h2 { font-family: 'Fraunces', serif; font-size: 1.15rem; color: var(--deep); margin-bottom: 4px; }
-  .muse ol { margin: 10px 0 0 20px; }
-  .muse li { margin-bottom: 8px; }
-  video.reel { width: 200px; max-width: 60%; border-radius: 12px; margin: 12px 0; background: #000; }
-  .warn { background: #fff4e5; color: #7a4b00; border-radius: 10px; padding: 8px 10px; font-size: .85rem; margin-top: 8px; }
-  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 10px; font-size: .88rem; display: none; }
+  /* Content: the Gran's Van run, post by post. Jeff approves; Muse posts from the handover doc. */
+  .tabs { position:sticky; top:0; z-index:5; display:flex; gap:6px; overflow-x:auto; margin:14px -16px 4px; padding:10px 16px; background:var(--bg); scrollbar-width:none; }
+  .tabs::-webkit-scrollbar { display:none; }
+  .tabs a { flex:none; font-size:.86rem; font-weight:600; color:var(--soft); background:#fff; border-radius:999px; padding:8px 14px; text-decoration:none; box-shadow:inset 0 0 0 1px var(--line); }
+  .tabs a[aria-current="page"] { background:var(--deep); color:#fff; box-shadow:none; }
+  .tabs a .n { display:inline-block; min-width:1.4em; margin-left:4px; padding:0 5px; border-radius:999px; background:var(--s-needs); color:#fff; font-size:.72rem; text-align:center; }
+  .group { margin:24px 2px 10px; display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
+  .group h2 { margin:0; }
+  .posts { display:grid; gap:14px; }
+  .post { display:grid; grid-template-columns:1fr; gap:0; padding:0; overflow:hidden; scroll-margin-top:70px; }
+  .post.flash { animation:flash 1.6s ease-out; }
+  @keyframes flash { 0% { box-shadow:0 0 0 3px var(--sun); } 100% { box-shadow:0 1px 0 rgba(26,46,58,.04), inset 0 0 0 1px var(--line); } }
+  .media { background:#e7eef2; display:flex; justify-content:center; }
+  .media img, .media video { display:block; width:100%; max-height:440px; object-fit:contain; background:#e7eef2; }
+  .media.tall video, .media.tall img { aspect-ratio:9/16; max-height:440px; width:auto; max-width:100%; }
+  .media.wide video { aspect-ratio:16/9; }
+  .slides { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; width:100%; }
+  .slides::-webkit-scrollbar { display:none; }
+  .slides img { flex:none; width:100%; scroll-snap-align:center; }
+  .count { position:absolute; right:10px; top:10px; background:rgba(26,46,58,.7); color:#fff; font-size:.72rem; font-weight:700; border-radius:999px; padding:2px 8px; }
+  .body { padding:14px 16px 16px; display:grid; gap:10px; }
+  .when { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; font-size:.8rem; color:var(--soft); }
+  .when b { color:var(--ink); }
+  .where { display:flex; gap:4px; }
+  .where span { font-size:.7rem; font-weight:700; color:var(--deep); background:var(--section); border-radius:6px; padding:2px 6px; }
+  .post h3 { font-size:1.12rem; }
+  .steps { display:grid; grid-template-columns:repeat(5,1fr); gap:3px; }
+  .steps button { font:inherit; font-size:.66rem; font-weight:700; color:var(--faint); background:none; border:0; border-top:4px solid #e3ebef; padding:6px 0 0; cursor:pointer; text-align:left; }
+  .steps button.on { color:var(--deep); border-top-color:var(--deep); }
+  .steps button.cur.needs_ok { color:var(--s-needs); border-top-color:var(--s-needs); }
+  .steps button.cur.posted { color:var(--ok); border-top-color:var(--ok); }
+  .steps button:hover { color:var(--ink); }
+  .cap { white-space:pre-wrap; font-size:.9rem; background:var(--bg); border-radius:12px; padding:10px 12px; }
+  .note { font-size:.84rem; color:#7a4a12; background:#fff6e2; border-radius:12px; padding:9px 12px; }
+  .changed { font-size:.8rem; font-weight:700; color:var(--s-needs); }
+  details.more > summary { font-size:.84rem; font-weight:600; color:var(--deep); padding:2px 0; }
+  details.more[open] > summary { margin-bottom:8px; }
+  .files { display:flex; flex-wrap:wrap; gap:6px; }
+  .files a { font-size:.8rem; font-weight:600; text-decoration:none; background:var(--section); color:var(--deep); border-radius:999px; padding:6px 12px; }
+  .edit { display:grid; gap:8px; }
+  .edit .row input { flex:1 1 140px; }
+  .alt { font-size:.84rem; color:var(--soft); }
+  .empty { text-align:center; padding:26px 16px; }
+  .empty b { font-family:'Fraunces',serif; font-size:1.15rem; color:var(--deep); }
+  /* Grid: the Instagram profile as it will look */
+  .phone { max-width:420px; margin:14px auto 0; background:#fff; border-radius:28px; padding:16px 0 4px; box-shadow:inset 0 0 0 1px var(--line), 0 12px 32px rgba(26,46,58,.08); }
+  .phone .head { display:flex; align-items:center; gap:12px; padding:0 16px 12px; }
+  .phone .head img { width:54px; height:54px; border-radius:50%; object-fit:cover; }
+  .phone .head b { display:block; font-size:.92rem; }
+  .phone .head span { font-size:.78rem; color:var(--soft); }
+  .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:2px; }
+  .grid a { position:relative; aspect-ratio:3/4; background:#e7eef2; overflow:hidden; display:block; }
+  .grid img { width:100%; height:100%; object-fit:cover; display:block; }
+  .grid a.plan img { opacity:.78; }
+  .grid a .tag { position:absolute; left:5px; bottom:5px; font-size:.64rem; font-weight:700; color:#fff; background:rgba(26,46,58,.66); border-radius:6px; padding:1px 6px; }
+  .grid a .k { position:absolute; right:6px; top:5px; color:#fff; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+  .grid a.needs::after { content:''; position:absolute; inset:0; box-shadow:inset 0 0 0 3px var(--s-needs); }
+  @media (min-width:760px) {
+    .post { grid-template-columns:300px 1fr; }
+    .media { align-items:flex-start; padding:14px 0 14px 14px; background:none; }
+    .media img, .media video, .slides { border-radius:14px; }
+    .media.tall video, .media.tall img { max-height:480px; }
+  }
 </style>
 </head>
 <body>
-
-<div id="login" style="display:none">
-  <div class="logo">Sunny <span>Stories</span> · Content</div>
-  <input id="pw" type="password" placeholder="Admin key" autocomplete="current-password"/>
-  <button onclick="signIn()">Sign in</button>
-  <p class="muted" style="margin-top:10px">The ADMIN_API_KEY from Vercel.</p>
-</div>
-
-<div id="app" style="display:none">
-  <header>
-    <div class="logo">Sunny <span>Stories</span> · Content</div>
-    <div class="muted"><span id="progressText"></span> · <a href="/lookout" style="color:var(--ocean);font-weight:600;text-decoration:none">Lookout</a> · <a href="/costs" style="color:var(--ocean);font-weight:600;text-decoration:none">Costs</a> · <a href="/voice-lab" style="color:var(--ocean);font-weight:600;text-decoration:none">Voice lab</a></div>
-  </header>
-  <main>
-    <nav class="tabs" role="tablist" aria-label="Content">
-      <button role="tab" data-tab="next">Next up <span class="n" id="n-next"></span></button>
-      <button role="tab" data-tab="muse">With Muse <span class="n" id="n-muse"></span></button>
-      <button role="tab" data-tab="posted">Posted <span class="n" id="n-posted"></span></button>
-      <button role="tab" data-tab="feed">Feed</button>
-      <button role="tab" data-tab="tools">Tools</button>
-    </nav>
-
-    <section data-pane="next">
-      <p class="pane-lede">Written and ready, not with Muse yet. Hand them over together, then they move to <b>With Muse</b>.</p>
-      <div class="card muse" id="muse"></div>
-      <div id="list-next"></div>
-    </section>
-
-    <section data-pane="muse" hidden>
-      <p class="pane-lede">Muse has these. Each one moves to <b>Posted</b> once its day has passed.</p>
-      <div id="list-muse"></div>
-    </section>
-
-    <section data-pane="posted" hidden>
-      <p class="pane-lede">What's gone up on @sunnystoriesco, newest first. Tap a post to see what went out.</p>
-      <div id="list-posted"></div>
-    </section>
-
-    <section data-pane="feed" hidden>
-      <div class="card" id="feedPreview"></div>
-    </section>
-
-    <section data-pane="tools" hidden>
-      <div class="card">
-        <div class="label">Week editor</div>
-        <p class="muted" style="margin-bottom:10px">Write or rewrite a whole week, and make or fix reels one post at a time.</p>
-        <div class="bar">
-          <button class="ghost" onclick="shiftWeek(-7)">‹ Prev</button>
-          <strong id="weekLabel"></strong>
-          <button class="ghost" onclick="shiftWeek(7)">Next ›</button>
-          <span style="flex:1"></span>
-          <button id="planBtn" onclick="planWeek()">Write this week</button>
-        </div>
-        <div class="progress"><div id="progressBar" style="width:0"></div></div>
-      </div>
-      <div id="posts"></div>
-      <div class="card" id="adReel"></div>
-      <div class="card" id="journeyArt"></div>
-    </section>
-  </main>
-</div>
-<div class="toast" id="toast"></div>
-
+<main class="wrap" id="app"><div class="skeleton"></div></main>
+<div class="toast" id="toast" role="status"></div>
 <script>
-const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-let KEY = sessionStorage.getItem('ss_admin') || '';
-let monday = null;
-let blobs = [];
+let KEY = sessionStorage.getItem('ss_admin') || '', D = null;
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const toast = (m) => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = 'none'), 2400); };
+const LAUNCH = '2027-01-04', DAY = 864e5;
+const dayOf = (d) => new Date(d + 'T00:00:00Z');
+const fmtDay = (d) => dayOf(d).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
+const fmtTime = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`; };
+const WHERE = { instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', shorts: 'Shorts' };
+const STEPS = [['needs_ok', 'Your OK'], ['approved', 'Approved'], ['with_muse', 'With Muse'], ['scheduled', 'Scheduled'], ['posted', 'Posted']];
+const NEXT = { needs_ok: ['approved', 'Approve'], approved: ['with_muse', 'Handed to Muse'], with_muse: ['scheduled', 'Muse scheduled it'], scheduled: ['posted', 'It’s posted'] };
+const TABS = [['ok', 'Needs your OK'], ['up', 'Coming up'], ['grid', 'Grid'], ['done', 'Posted'], ['all', 'All']];
+const sortKey = (p) => (p.date || '9999') + (p.time || '');
+const api = (body) => fetch('/api/posts', { method: body ? 'POST' : 'GET', headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
 
-const api = (path, opts = {}) => fetch(path, { ...opts, headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json', ...(opts.headers || {}) } });
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 2600); }
-
-function signIn() { KEY = document.getElementById('pw').value.trim(); sessionStorage.setItem('ss_admin', KEY); load(); }
-
-function mondayOf(d = new Date()) {
-  const q = new Date(d.getTime() + 10 * 3600e3), dow = (q.getUTCDay() + 6) % 7;
-  return new Date(Date.UTC(q.getUTCFullYear(), q.getUTCMonth(), q.getUTCDate() - dow)).toISOString().slice(0, 10);
+function signin() {
+  $('#app').innerHTML = `<form class="signin" onsubmit="event.preventDefault();KEY=this.pw.value.trim();sessionStorage.setItem('ss_admin',KEY);load()">
+    <h1>Content</h1><label class="sr" for="pw">Password</label><input id="pw" name="pw" type="password" placeholder="Admin password" autocomplete="current-password" autofocus/><button class="btn primary">Sign in</button></form>`;
 }
-const addDays = (ymd, n) => new Date(Date.parse(ymd) + n * 864e5).toISOString().slice(0, 10);
-const nice = (ymd) => new Date(ymd + 'T00:00:00Z').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-function shiftWeek(n) { monday = addDays(monday, n); load(); }
-
 async function load() {
-  // From Saturday, open on next week (this week's posts are nearly all up).
-  monday = monday || (new Date(Date.now() + 10 * 3600e3).getUTCDay() % 6 === 0 ? addDays(mondayOf(), 7) : mondayOf());
-  const res = await api(`/api/content?action=week&monday=${monday}`);
-  if (res.status === 401) { document.getElementById('app').style.display = 'none'; document.getElementById('login').style.display = 'block'; return; }
-  document.getElementById('login').style.display = 'none';
-  document.getElementById('app').style.display = 'block';
-  const { posts, formats } = await res.json();
-  document.getElementById('weekLabel').textContent = `Week of ${nice(monday)}`;
-  document.getElementById('planBtn').textContent = posts.length ? 'Rewrite this week' : 'Write this week';
-  blobs.forEach(URL.revokeObjectURL); blobs = [];
-  const box = document.getElementById('posts');
-  box.innerHTML = posts.length ? '' : '<div class="card"><p>Nothing written for this week yet.</p></div>';
-  for (const p of posts) box.appendChild(card(p, formats));
-  loadProgress();
-  loadAll();
-  loadMuse();
-  loadAdReel();
-  loadJourneyArt();
-  loadFeed();
+  const r = await api();
+  if (r.status === 401) return signin();
+  D = await r.json();
+  render();
 }
-
-// ---------- Feed preview: the live grid on @sunnystoriesco plus everything planned, newest first ----------
-async function loadFeed() {
-  const box = document.getElementById('feedPreview');
-  const d = await (await api('/api/content?action=feed')).json().catch(() => null);
-  if (!d?.posts) { box.innerHTML = ''; return; }
-  const today = new Date(Date.now() + 10 * 3600e3).toISOString().slice(0, 10);
-  const planned = d.posts.filter((p) => !p.live && p.status !== 'posted');
-  const posted = d.posts.filter((p) => p.live || p.status === 'posted');
-  const next = [...planned].reverse().find((p) => p.date >= today);
-  const open = box.dataset.open !== '0';
-  const tile = (p) => {
-    const isPlanned = !p.live && p.status !== 'posted';
-    const due = isPlanned && p.date <= today;
-    const day = isPlanned ? `<span class="ig-day${due ? ' is-due' : ''}">${p.date === today ? 'Today' : due ? 'Due' : nice(p.date)}</span>` : '';
-    const kind = p.format === 'reel' ? '▶' : p.format === 'carousel' ? '❐' : '';
-    const img = p.cover ? `<img src="${esc(p.cover)}" alt="" loading="lazy">` : p.hasSlides ? `<img data-slide="${p.locId}" alt="" loading="lazy">` : `<div class="ph">${esc(p.name)}${p.format === 'reel' ? ' · reel being made' : ''}</div>`;
-    const href = p.link || '#';
-    return `<li data-loc="${p.locId}" class="${isPlanned ? 'is-planned' : ''}${next && p.locId === next.locId ? ' is-next' : ''}" title="${esc(p.name)} · ${esc(p.date)}${p.hook ? ' · ' + esc(p.hook) : ''}"><a href="${esc(href)}" ${p.link ? 'target="_blank" rel="noopener"' : `data-week="${esc(p.date)}"`} aria-label="${esc(p.name)}, ${isPlanned ? 'planned for ' + esc(p.date) : 'posted'}">${img}${day}${kind ? `<span class="ig-kind" aria-hidden="true">${kind}</span>` : ''}</a></li>`;
-  };
-  box.innerHTML = `<div class="label">📱 Feed preview · @sunnystoriesco</div>
-    <div class="ig-head" style="margin-top:8px"><img class="ig-avatar" src="/logo.svg" alt="">
-      <div><strong>sunnystoriesco</strong><div class="muted"><strong>${posted.length}</strong> posts · <strong>${planned.length}</strong> planned</div>
-      <div class="muted" style="font-size:.8rem">${next ? `Next up ${nice(next.date)}: ${esc(next.name)}` : 'Nothing planned yet.'}</div></div>
-      <span style="flex:1"></span><button class="ghost" data-fopen>${open ? 'Hide' : 'Show'}</button></div>
-    ${open ? `<ul class="ig-feed">${planned.map(tile).join('')}${posted.map(tile).join('')}</ul>
-    <div class="muted" style="font-size:.75rem;margin-top:6px">One continuous grid, exactly as Instagram will show it: planned posts (ringed, with their day) sit on top in posting order, then the live posts. Live posts open on Instagram; planned ones open in Next up or With Muse. Live thumbnails come from our own files, so a post edited in Instagram may look slightly different.</div>` : ''}`;
-  box.querySelector('[data-fopen]').onclick = () => { box.dataset.open = open ? '0' : ''; loadFeed(); };
-  box.querySelectorAll('[data-week]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); openPost(Number(a.closest('li').dataset.loc)); }));
-  // Carousel/tile thumbnails are drawn by /api/slide (behind the admin key).
-  for (const img of box.querySelectorAll('img[data-slide]')) {
-    api(`/api/slide?loc=${img.dataset.slide}&n=1`).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b) img.src = URL.createObjectURL(b); }).catch(() => {});
-  }
+function tab() {
+  const h = location.hash.slice(1);
+  if (TABS.some(([k]) => k === h)) return h;
+  if (h === 'past') return 'up';
+  if (D?.posts.some((p) => p.id === h)) return 'all';
+  return D?.posts.some((p) => p.status === 'needs_ok') ? 'ok' : 'up';
 }
+const weekOf = (d) => { if (!d) return 'No date yet'; if (d < LAUNCH) return 'Before launch'; const n = Math.floor((dayOf(d) - dayOf(LAUNCH)) / (7 * DAY)) + 1; const mon = new Date(dayOf(LAUNCH).getTime() + (n - 1) * 7 * DAY).toISOString().slice(0, 10); return `Week ${n}, from ${fmtDay(mon)}`; };
 
-// ---------- Christmas ad reel (A Year Across Australia): two versions to test, handed to Muse as a pack ----------
-const AD_COPY = {
-  A: {
-    file: 'journey',
-    primary: 'This Christmas, give a gift that keeps on arriving 🎁\n\nA Year Across Australia: a new personalised story every week for a whole year, with your child as the hero. It starts on Christmas morning at home, then travels the Reef, the red centre, the penguins and the harbour, and finds its way home again.\n\n52 narrated stories. One payment of $99. Nothing to renew.',
-    headline: 'A story every week for a year',
-    description: '52 stories · $99 once · starts Christmas morning',
-  },
-  B: {
-    file: 'gift',
-    primary: 'Most presents are forgotten by January. This one is just getting started.\n\nOn Christmas morning the first story arrives, starring the child you love. Then every Monday for a year, a new adventure somewhere real in Australia: Uluru, the penguins, the harbour, and home again. Read together or listen anywhere.\n\nA Year Across Australia. $99, once. Perfect from grandparents, godparents and aunties.',
-    headline: 'The present that lasts all year',
-    description: '52 personalised stories · $99 · no subscription',
-  },
-};
-const adUrl = (v) => `https://sunnystories.co/christmas?utm_source=meta&utm_medium=paid&utm_campaign=year-across-australia&utm_content=${v.toLowerCase()}-${AD_COPY[v].file}`;
-const adFiles = (vids) => ['A', 'B'].filter((v) => vids[v]).flatMap((v) => [
-  { url: vids[v].url, name: `ad-${v}-${AD_COPY[v].file}.mp4`, blob: true },
-  { url: vids[v].cover, name: `ad-${v}-${AD_COPY[v].file}-cover.png`, blob: true },
-]);
-function adMarkdown(vids) {
-  const vs = ['A', 'B'].filter((v) => vids[v]);
-  const out = ['# Sunny Stories: Christmas ad, A Year Across Australia', '',
-    '## How to use this', '',
-    `- Tap Save first: ${vs.length * 2} files go into the camera roll in this order: ${vs.map((v) => `Version ${v} video, then its cover`).join(', then ')}.`,
-    '- Run these as Meta ads (Instagram Reels, Stories and Feed, plus Facebook), from the Sunny Stories ad account (367145873).',
-    '- Objective: Sales, with the conversion event Purchase on the Sunny Stories dataset (Pixel 2037439683599758). The Pixel already reports each sale at $99.',
-    '- One campaign, two ad sets with the same audience and budget, one version in each, so they are a fair test. Budget: $10–15 a day per ad set for 4–5 days, then keep the one with the cheaper Purchase and move the budget to it.',
-    '- Audience: Australia, ages 30–70 (parents, grandparents, godparents); interests such as grandchildren, parenting, children\'s books, Christmas gifts. Advantage+ audience is fine.',
-    '- Placements: Advantage+ placements. The videos are 9:16 (1080×1920) with captions burned in, so they work with the sound off.',
-    '- Use the exact website link listed for each version (it carries the tags that tell us which version made the sale).',
-    '- Turn on the "AI info" / Made with AI label (the illustrations and narration are made with AI).',
-    '- Run until 24 December, so every gift starts on Christmas morning.',
-    '- New on the page: buyers can add illustrations for $20 (a watercolour picture on every page, $119 in total). The ads stay as they are and keep leading with $99; do not mention the pictures in the ads yet. Sales will now show as $99, $119 or a later $20 add-on, so judge the two versions on cost per Purchase and on return on ad spend, not on the number of sales alone.', ''];
-  vs.forEach((v) => {
-    const c = AD_COPY[v], vid = vids[v];
-    out.push(`## Version ${v}: ${vid.name} (${vid.seconds}s)`, '',
-      `- Files: ad-${v}-${c.file}.mp4 (the video), ad-${v}-${c.file}-cover.png (its thumbnail)`,
-      `- Website link: ${adUrl(v)}`,
-      '- Call to action button: Shop now', '',
-      'Primary text:', '', c.primary, '',
-      `Headline: ${c.headline}`, '',
-      `Description: ${c.description}`, '',
-      'What the narration says (for reference):', '', vid.script, '');
-  });
-  return out.join('\n');
-}
-
-async function loadAdReel() {
-  const box = document.getElementById('adReel');
-  const d = await (await api('/api/ad-reel')).json().catch(() => ({}));
-  const job = d.job || {}, pics = d.pics || {}, vids = d.videos || {};
-  const running = job.running && Date.now() - job.at < 7 * 60e3;
-  const stepName = { images: 'drawing and checking the pictures', videoA: 'making version A', videoB: 'making version B' }[job.step] || job.step;
-  const dl = (u) => `${u}${u.includes('?') ? '&' : '?'}download=1`;
-  const vlist = ['A', 'B'].filter((v) => vids[v]);
-  const made = vlist.map((v) => vids[v].made).join(',');
-  const withMuse = d.handed && d.handed.made === made;
-  let html = `<div class="label">🎄 Christmas ad reel · A Year Across Australia</div>`;
-  html += running ? `<p class="muted">Working: ${esc(stepName)}… (about 5 minutes in all; fine to leave this page)</p>`
-    : `<div class="row"><button class="ghost" data-admake>${vids.A ? 'Remake videos' : 'Make the ad reels'}</button>${vids.A ? '<button class="ghost" data-admake data-redraw="1">New pictures</button>' : ''}</div>`;
-  if (job.error) html += `<div class="warn">${esc(job.error)}</div>`;
-  if (vlist.length && !running) html += `
-    <h2 style="margin-top:14px">Hand to Muse</h2>
-    <div class="muted">${vlist.length} ad versions, ${vlist.length * 2} files, plus the ad brief (copy, links, budget and test plan).</div>
-    <ol>
-      <li><button data-adsave>Save all files</button> <span class="muted">both videos and their covers, in order</span></li>
-      <li><button data-adshare>Share ad brief</button> <button class="ghost" data-adcopy>Copy as text</button> <span class="muted">ad text, headlines, links, how to run the test</span></li>
-      <li>${withMuse ? '<span class="chip posted">With Muse</span> <button class="ghost" data-adundo>Undo</button>' : '<button class="ghost" data-adhanded>Handed to Muse</button> <span class="muted">once he has them</span>'}</li>
-    </ol>`;
-  if (vlist.length) html += `<div style="display:flex;gap:16px;flex-wrap:wrap">${vlist.map((v) => `<div style="flex:1;min-width:180px">
-      <strong>Version ${v} · ${esc(vids[v].name)}</strong>
-      <video class="reel" style="max-width:100%" src="${esc(vids[v].url)}" poster="${esc(vids[v].cover)}" controls playsinline preload="none"></video>
-      <div class="muted">${vids[v].seconds}s${vids[v].sound ? '' : ' · no background sound'} · <a href="${esc(dl(vids[v].url))}" style="color:var(--ocean)">video</a> · <a href="${esc(dl(vids[v].cover))}" style="color:var(--ocean)">cover</a></div>
-      <p class="muted" style="font-size:.8rem;margin-top:6px">${esc(vids[v].script)}</p></div>`).join('')}</div>`;
-  const bad = Object.entries(pics).filter(([, p]) => !p.pass);
-  if (bad.length) html += `<div class="muted" style="margin-top:8px">Pictures the check wasn't sure about: ${bad.map(([k, p]) => `${esc(k)} (${esc((p.problems || []).join(', '))})`).join('; ')}</div>`;
-  box.innerHTML = html;
-
-  const md = adMarkdown(vids);
-  box.querySelector('[data-adsave]')?.addEventListener('click', (e) => saveAll(e.target, adFiles(vids)));
-  box.querySelector('[data-adcopy]')?.addEventListener('click', async () => { await navigator.clipboard.writeText(md); toast('Copied'); });
-  box.querySelector('[data-adshare]')?.addEventListener('click', async () => {
-    const file = new File([md], 'sunny-stories-christmas-ad.md', { type: 'text/markdown' });
-    try {
-      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: file.name }); return; }
-      await navigator.clipboard.writeText(md); toast('Copied (paste it anywhere)');
-    } catch (e) { if (e.name !== 'AbortError') { await navigator.clipboard.writeText(md).catch(() => {}); toast('Copied'); } }
-  });
-  box.querySelector('[data-adhanded]')?.addEventListener('click', async () => { await api('/api/ad-reel', { method: 'POST', body: JSON.stringify({ action: 'handed' }) }); loadAdReel(); });
-  box.querySelector('[data-adundo]')?.addEventListener('click', async () => { await api('/api/ad-reel', { method: 'POST', body: JSON.stringify({ action: 'handed', undo: true }) }); loadAdReel(); });
-  box.querySelectorAll('[data-admake]').forEach((b) => b.addEventListener('click', async () => {
-    if (b.dataset.redraw && !confirm('Draw all new pictures for both ad reels?')) return;
-    if (!b.dataset.redraw && vids.A && !confirm('Make both videos again?')) return;
-    b.disabled = true; b.textContent = 'Starting…';
-    await api('/api/ad-reel', { method: 'POST', body: JSON.stringify({ action: 'make', redraw: Boolean(b.dataset.redraw) }) });
-    loadAdReel();
-  }));
-  clearTimeout(loadAdReel.t);
-  if (running) loadAdReel.t = setTimeout(loadAdReel, 10000);
-}
-
-// ---------- Story pictures for A Year Across Australia (illustrated gifts): arriving + goodbye for each stop ----------
-async function loadJourneyArt() {
-  const box = document.getElementById('journeyArt');
-  const d = await (await api('/api/journey-art')).json().catch(() => null);
-  if (!d || !d.stops) { box.innerHTML = ''; return; }
-  const job = d.job || {}, running = job.running && Date.now() - job.at < 7 * 60e3;
-  const open = box.dataset.open === '1';
-  box.innerHTML = `<div class="label">🎨 Story pictures · A Year Across Australia (illustrated gifts)</div>
-    <div class="muted">${d.done} of ${d.total} stops drawn (an arriving and a goodbye picture each, shared by every illustrated gift).${running ? ` Drawing now: ${esc((job.working || []).join(', '))}…` : ''}</div>
-    ${job.error ? `<div class="warn">${esc(job.error)}</div>` : ''}
-    <div class="row" style="margin-top:8px">${!running && d.done < d.total ? `<button data-jmake>Draw the ${d.total - d.done} still to do</button>` : ''}<button class="ghost" data-jopen>${open ? 'Hide pictures' : 'Show pictures'}</button></div>
-    ${open ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px">${d.stops.map((s) => `<div>
-      <div style="display:flex;gap:4px">${[s.arrive, s.goodbye].map((u) => u ? `<img src="${esc(u)}" style="width:50%;aspect-ratio:1;object-fit:cover;border-radius:8px">` : '<div style="width:50%;aspect-ratio:1;background:#eef6fa;border-radius:8px"></div>').join('')}</div>
-      <div class="muted" style="font-size:.75rem">${esc(s.name)}${s.arrive && !s.ok ? ' · check unsure' : ''} ${s.arrive ? `<a href="#" data-jredraw="${s.id}" style="color:var(--ocean)">redraw</a>` : ''}</div></div>`).join('')}</div>` : ''}`;
-  box.querySelector('[data-jopen]').onclick = () => { box.dataset.open = open ? '' : '1'; loadJourneyArt(); };
-  box.querySelector('[data-jmake]')?.addEventListener('click', async (e) => { e.target.disabled = true; e.target.textContent = 'Starting…'; await api('/api/journey-art', { method: 'POST', body: JSON.stringify({ action: 'make' }) }); loadJourneyArt(); });
-  box.querySelectorAll('[data-jredraw]').forEach((a) => a.addEventListener('click', async (e) => {
-    e.preventDefault(); if (!confirm('Draw this stop again?')) return;
-    await api('/api/journey-art', { method: 'POST', body: JSON.stringify({ action: 'redraw', locId: Number(a.dataset.jredraw) }) }); toast('Redrawing — about 2 minutes');
-  }));
-  clearTimeout(loadJourneyArt.t);
-  if (running) loadJourneyArt.t = setTimeout(loadJourneyArt, 15000);
-}
-
-async function loadProgress() {
-  const list = await (await api('/api/content?action=locations')).json();
-  const done = list.filter((l) => l.status === 'posted').length;
-  document.getElementById('progressText').textContent = `${done} of ${list.length} places posted`;
-  document.getElementById('progressBar').style.width = `${Math.round(done / list.length * 100)}%`;
-}
-
-function card(p, formats) {
-  const el = document.createElement('div'); el.className = 'card';
-  const loc = p.location, pack = p.pack || {};
-  const local = loc.state === 'SC';
-  const caption = `${pack.caption || ''}\n\n${(pack.hashtags || []).join(' ')}`.trim().replace(/[,;]?\s*(from|only|just|for)?\s*\$\s?\d+(\.\d\d)?/gi, '').replace(/\s+\./g, '.');
-  el.innerHTML = `
-    <div class="chips">
-      <span class="chip">${DAYS[p.day] ? DAYS[p.day] + ' · ' : ''}${nice(p.date)}</span>
-      <span class="chip">${esc(formats[p.format] || p.format)}</span>
-      <span class="chip ${local ? 'local' : ''}">${local ? 'Sunshine Coast' : esc(loc.state)}</span>
-      ${p.status === 'posted' ? '<span class="chip posted">Posted</span>' : ''}
-    </div>
-    <h2>${esc(loc.emoji)} ${esc(loc.name)}</h2>
-    <div class="muted">${esc(loc.area)}</div>
-    ${pack.slides?.length ? `<div class="slides" data-slides></div>` : ''}
-    <div class="label">Caption</div>
-    <pre>${esc(caption)}</pre>
-    <div class="label">Story excerpt (${esc(pack.excerpt?.hero)}, ${esc(pack.excerpt?.age)})</div>
-    <pre>${esc(pack.excerpt?.text)}</pre>
-    ${p.format === 'reel' ? `<div class="label">Storybook reel</div><div data-reelbox></div>` : ''}
-    <div class="row">
-      <button data-copy>Copy caption</button>
-      <button class="ghost" data-audio>Narrate excerpt (MP3)</button>
-      <button class="ghost" data-rewrite>Rewrite</button>
-      <button class="ghost" data-posted>${p.status === 'posted' ? 'Mark not posted' : 'Mark posted'}</button>
-      ${p.status !== 'posted' && !p.live && p.date < mondayOf() ? '<button class="ghost" data-skip>Skip it</button>' : ''}
-    </div>`;
-  el.querySelector('[data-copy]').onclick = async () => { await navigator.clipboard.writeText(caption); toast('Caption copied'); };
-  el.querySelector('[data-audio]').onclick = (e) => narrate(e.target, loc, pack);
-  el.querySelector('[data-rewrite]').onclick = (e) => rewrite(e.target, p);
-  const rb = el.querySelector('[data-reelbox]'); if (rb) reelBox(rb, loc, pack, p.status);
-  el.querySelector('[data-posted]').onclick = async () => {
-    await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'status', locId: loc.id, status: p.status === 'posted' ? 'planned' : 'posted' }) });
-    load();
-  };
-  el.querySelector('[data-skip]')?.addEventListener('click', async () => {
-    if (!confirm(`Skip ${loc.name}? It leaves the lists and the place can be used again later.`)) return;
-    await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'status', locId: loc.id, status: 'skipped' }) });
-    load();
-  });
-  const strip = el.querySelector('[data-slides]');
-  if (strip) pack.slides.forEach((_, i) => {
-    const img = document.createElement('img'); img.alt = pack.altText || loc.name; strip.appendChild(img);
-    api(`/api/slide?loc=${loc.id}&n=${i + 1}`).then((r) => r.blob()).then((b) => {
-      const url = URL.createObjectURL(b); blobs.push(url); img.src = url;
-      img.onclick = () => save(url, `${slug(loc.name)}-${i + 1}.png`);
-    });
-  });
-  return el;
-}
-
-const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-function save(url, name) { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); }
-
-async function narrate(btn, loc, pack) {
-  btn.disabled = true; btn.textContent = 'Narrating…';
-  try {
-    const r = await api('/api/narrate', { method: 'POST', body: JSON.stringify({ text: pack.excerpt.text }) });
-    const d = await r.json();
-    if (d.error) throw new Error(d.error);
-    const bytes = Uint8Array.from(atob(d.audioBase64), (c) => c.charCodeAt(0));
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' })); blobs.push(url);
-    save(url, `${slug(loc.name)}-excerpt.mp3`);
-    btn.textContent = 'Narrate again';
-  } catch (e) { toast(e.message); btn.textContent = 'Narrate excerpt (MP3)'; }
-  btn.disabled = false;
-}
-
-// ---------- reels: check the place, then draw, then make the video ----------
-const TRUTH = [['landform','Landform'],['water','Water'],['vegetation','Vegetation'],['wildlife','Wildlife that may appear'],['colours','Real colours'],['climate','Climate / light'],['setting','Scale and setting'],['mustNot','Things that must NOT appear'],['signature','Cover: most recognisable feature']];
-const reelReady = (pack) => Boolean(pack.reelVideo && pack.storybook?.truthApproved && pack.storybook?.coverPic);
-
-const RUNNING = new Set(), OPEN = new Set();
-// While a reel is being made in the background, refresh every 10s (not while you're typing in the page).
-setInterval(() => {
-  if (!RUNNING.size || document.hidden) return;
-  if (document.activeElement && /TEXTAREA|INPUT/.test(document.activeElement.tagName)) return;
-  RUNNING.clear(); load();
-}, 10000);
-
-function reelBox(box, loc, pack, status) {
-  // Already with Muse (or posted): show the reel as it went out, with nothing that would change it.
-  if ((status === 'scheduled' || status === 'posted') && pack.reelVideo) {
-    box.innerHTML = `<video class="reel" src="${esc(pack.reelVideo.url)}" poster="${esc(pack.reelVideo.cover)}" controls playsinline preload="none"></video>
-      <div class="muted">${pack.reelVideo.seconds}s · ${status === 'posted' ? 'posted' : 'with Muse'} — locked so it stays as handed over</div>`;
-    return;
-  }
-  const st = pack.storybook || {}, t = st.truth;
-  const pics = [...(st.pics || []).map((p, i) => p && ({ ...p, name: `Scene ${i + 1}` })).filter(Boolean), ...(st.coverPic ? [{ ...st.coverPic, name: 'Cover' }] : [])];
-  const failing = pics.filter((p) => !p.pass).length;
-  let html = '';
-  const job = st.job || {}, running = job.running && Date.now() - job.at < 6 * 60e3;
-  const STEP = { truth: 'researching the place', images: 'drawing and checking the pictures', video: 'making the video' };
-  const upToDate = pack.reelVideo && st.truth && st.picsAt && pack.reelVideo.made >= st.picsAt && (st.pics || []).every(Boolean) && st.coverPic;
-  html += running
-    ? `<div class="warn" style="background:#e8f6fa;color:#1a4a78">Working on it: ${STEP[job.step] || job.step}… You can leave this page — it keeps going.</div>`
-    : `${job.error ? `<div class="warn">Stopped while ${esc(job.error)}. Tap the button to carry on.</div>` : ''}
-       <div class="row"><button data-auto>${!pack.reelVideo ? 'Make reel' : upToDate ? 'Remake reel' : 'Update reel'}</button>
-       <span class="muted" style="align-self:center;font-size:.8rem">${upToDate ? 'Up to date' : pack.reelVideo ? 'Pictures or place changed since — tap to update the video' : 'Researches the place, draws and checks the pictures, makes the video (about 5 min)'}</span></div>`;
-  if (running) RUNNING.add(loc.id);
-  if (pack.reelVideo) html += `<video class="reel" src="${esc(pack.reelVideo.url)}" poster="${esc(pack.reelVideo.cover)}" controls playsinline preload="none"></video>
-    <div class="muted">${pack.reelVideo.seconds}s · ${pack.reelVideo.fps || 24} fps${(pack.reelVideo.notes || []).length ? ` · ${esc(pack.reelVideo.notes.join('; '))}` : ''}</div>
-    ${reelReady(pack) ? '' : '<div class="warn">Made before the place check — tap Update reel before it goes out.</div>'}`;
-  html += `<details style="margin-top:10px" ${OPEN.has(loc.id) ? 'open' : ''} data-fix><summary style="cursor:pointer;color:var(--ocean);font-weight:600;font-size:.88rem">Something looks off? Check the place, add your photos, redraw</summary>`;
-  html += `<div class="label">1 · Place Truth Sheet</div>`;
-  if (!t) html += `<div class="muted">Researches the real place (parks and tourism pages) so the pictures can't invent snow, water or the wrong trees.</div><div class="row"><button data-step="truth">Check the place</button></div>`;
-  else {
-    html += `<div class="muted">${t.verified ? `Researched ${new Date(t.researchedAt).toLocaleDateString('en-AU')}` : '<b>Not verified online</b> — written without web search; check every line'}${t.edited ? ' · corrected by you' : ''}${st.truthApproved ? ' · <b>approved</b>' : ''}</div>
-      ${(t.unsure || []).length ? `<div class="warn">Not sure about: ${esc(t.unsure.join('; '))}</div>` : ''}
-      <div style="display:grid;gap:6px;margin-top:8px">${TRUTH.map(([k, l]) => `<label class="muted" style="font-size:.78rem">${l}<textarea data-t="${k}" rows="2" style="width:100%;font:inherit;font-size:.88rem;padding:8px;border-radius:8px;border:1px solid #cfe3ec;margin-top:2px">${esc(t[k])}</textarea></label>`).join('')}</div>
-      ${(t.sources || []).length ? `<div class="muted" style="font-size:.78rem;margin-top:6px">Sources: ${t.sources.map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener" style="color:var(--ocean)">${esc(new URL(u).hostname.replace(/^www\./, ''))}</a>`).join(' · ')}</div>` : ''}
-      <label class="muted" style="display:block;margin-top:8px;font-size:.82rem"><input type="checkbox" data-withtext ${st.withText !== false ? 'checked' : ''}/> Captions, end card and cover text in the video (off = no text in any frame)</label>
-      <div class="row"><button data-approve>${st.truthApproved ? 'Save changes' : 'Looks right — approve'}</button><button class="ghost" data-step="truth" data-fresh="1">Research again</button></div>`;
-  }
-  if (st.truthApproved && st.scenes) {
-    const slots = [...st.scenes.map((_, i) => ({ slot: i, name: `Scene ${i + 1}`, shot: st.shots?.[i], ref: st.refs?.[i] })), { slot: 'cover', name: 'Cover', shot: st.coverShot, ref: st.coverRef }];
-    html += `<div class="label">2 · Your photos (optional, makes them truer)</div>
-      <div class="muted" style="font-size:.82rem">Upload a photo for any scene and the picture is painted over the real view. Use your own photos (or ones you have the rights to). Leave a scene empty to have it drawn from the sheet.</div>
-      <div style="display:grid;gap:8px;margin-top:8px">${slots.map((x) => `<div style="display:flex;gap:10px;align-items:center;background:var(--soft);border-radius:10px;padding:8px">
-        ${x.ref ? `<img src="${esc(x.ref)}" style="width:54px;height:96px;object-fit:cover;border-radius:6px;flex-shrink:0"/>` : '<div style="width:54px;height:96px;border-radius:6px;border:1px dashed #9fc4d4;flex-shrink:0"></div>'}
-        <div style="flex:1;font-size:.82rem"><b>${x.name}</b> — look for: ${esc(x.shot || '—')}
-          <div class="row" style="margin-top:6px"><label class="ghost" style="cursor:pointer;font-size:.8rem;padding:6px 10px;border-radius:8px;border:1px solid var(--ocean);color:var(--ocean)">${x.ref ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" data-photo="${x.slot}" hidden/></label>${x.ref ? `<button class="ghost" data-photo-remove="${x.slot}" style="font-size:.8rem">Remove</button>` : ''}</div></div></div>`).join('')}</div>`;
-    html += `<div class="label">3 · Pictures (each checked against the sheet)</div>`;
-    if (pics.length) html += `<div class="slides">${pics.map((p) => `<div style="flex-shrink:0;width:132px"><a href="${esc(p.url)}" target="_blank"><img src="${esc(p.url)}" style="cursor:zoom-in"/></a>
-      <div style="font-size:.75rem;margin-top:3px">${p.name}${p.fromPhoto ? ' · from your photo' : ''} · ${p.pass ? '<span style="color:#2e7d32">passed</span>' : `<span style="color:#b3261e">failed</span>: ${esc((p.problems || []).join('; '))}`}${p.tries > 1 ? ` · drawn ${p.tries}×` : ''}</div></div>`).join('')}</div>`;
-    const todo = st.scenes.length + 1 - pics.filter((p) => p.pass).length;
-    html += `<div class="row"><button ${pics.length && !todo ? 'class="ghost"' : ''} data-step="images">${!pics.length ? 'Draw the pictures (1–3 min)' : todo ? `Draw the ${todo} still needed` : 'All drawn'}</button>${pics.length ? '<button class="ghost" data-step="images" data-all="1">New pictures</button>' : ''}</div>`;
-    if (pics.length) html += `<div class="label">4 · Video</div><div class="row"><button data-step="video">${pack.reelVideo ? 'Remake the video' : 'Make the video (about 2 min)'}</button>${failing ? '<button class="ghost" data-step="video" data-accept="1">Use anyway</button>' : ''}</div>`;
-  } else if (st.truthApproved) {
-    html += `<div class="row"><button data-approve>Plan the scenes</button></div>`;
-  }
-  html += '</details>';
-  box.innerHTML = html;
-  box.querySelector('[data-fix]').addEventListener('toggle', (e) => { e.target.open ? OPEN.add(loc.id) : OPEN.delete(loc.id); });
-  box.querySelector('[data-auto]')?.addEventListener('click', (e) => reelCall(e.target, { locId: loc.id, step: 'auto' }, 'Starting…'));
-  const truthEdits = () => Object.fromEntries([...box.querySelectorAll('[data-t]')].map((x) => [x.dataset.t, x.value]));
-  box.querySelector('[data-approve]')?.addEventListener('click', (e) => reelCall(e.target, { locId: loc.id, step: 'approve', truth: truthEdits(), withText: box.querySelector('[data-withtext]').checked }, 'Saving…'));
-  box.querySelectorAll('[data-photo]').forEach((inp) => inp.addEventListener('change', async () => {
-    const f = inp.files[0]; if (!f) return;
-    const lab = inp.parentElement; lab.firstChild.textContent = 'Uploading…';
-    try {
-      const data = await portraitJpeg(f);
-      const r = await api('/api/reel', { method: 'POST', body: JSON.stringify({ locId: loc.id, step: 'photo', slot: inp.dataset.photo, data }) });
-      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || r.status);
-      toast('Photo added'); load();
-    } catch (e) { toast(e.message); lab.firstChild.textContent = 'Add photo'; }
-  }));
-  box.querySelectorAll('[data-photo-remove]').forEach((b) => b.addEventListener('click', () =>
-    reelCall(b, { locId: loc.id, step: 'photo', slot: b.dataset.photoRemove, remove: true }, 'Removing…')));
-  box.querySelectorAll('[data-step]').forEach((b) => b.addEventListener('click', () => {
-    const d = b.dataset;
-    if (d.all && !confirm('Draw all new pictures for this reel?')) return;
-    if (d.accept && !confirm('Use pictures that failed the place check?')) return;
-    if (d.step === 'truth' && d.fresh && !confirm('Research the place again? Your corrections and the pictures will be replaced.')) return;
-    // Drawing and the video run in the background (via Make reel), so leaving the page doesn't stop them.
-    if (d.step === 'images' || d.step === 'video') return reelCall(b, { locId: loc.id, step: 'auto', redrawAll: Boolean(d.all) }, 'Starting…');
-    reelCall(b, { locId: loc.id, step: d.step, fresh: Boolean(d.fresh), redrawAll: Boolean(d.all), accept: Boolean(d.accept) },
-      { truth: 'Researching the place… (about a minute)', images: 'Drawing and checking… (1–3 min)', video: 'Making the video… (about 2 min)' }[d.step]);
-  }));
-}
-
-// A phone photo → a 1088×1920 (9:16) JPEG, centre-cropped, small enough to upload quickly.
-async function portraitJpeg(file) {
-  const img = new Image(); const url = URL.createObjectURL(file);
-  await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('Could not read that photo (try a JPEG)')); img.src = url; });
-  const W = 1088, H = 1920, s = Math.max(W / img.naturalWidth, H / img.naturalHeight);
-  const c = document.createElement('canvas'); c.width = W; c.height = H;
-  const w = img.naturalWidth * s, h = img.naturalHeight * s;
-  c.getContext('2d').drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
-  URL.revokeObjectURL(url);
-  return c.toDataURL('image/jpeg', 0.86);
-}
-
-async function reelCall(btn, body, busy) {
-  btn.disabled = true; const was = btn.textContent; btn.textContent = busy;
-  try {
-    const r = await api('/api/reel', { method: 'POST', body: JSON.stringify(body) });
-    const d = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(d.error || r.status);
-    toast({ auto: 'Started — it carries on if you leave', truth: 'Truth sheet ready — please check it', approve: 'Saved', photo: 'Photo removed', images: 'Pictures done', video: 'Reel made' }[body.step]); load();
-  } catch (e) { toast(e.message); btn.textContent = was; btn.disabled = false; }
-}
-
-// ---------- Muse: files + captions together, before each week starts ----------
-// The server decides which posts go (not with Muse yet, every file made), names the files in posting order and writes
-// the captions file, so "Save all files", the captions file and the .zip always match.
-let MUSE = { posts: [], md: '' };
-async function loadMuse() {
-  const until = addDays(mondayOf(), 13); // to the end of next week: every week is handed over before it starts
-  const box = document.getElementById('muse');
-  const d = await (await api(`/api/content?action=upcoming&until=${until}`)).json();
-  const fresh = d.posts.filter((p) => p.status !== 'scheduled');
-  const posts = fresh.filter((p) => d.pack.includes(p.locId));
-  const missing = fresh.filter((p) => !d.pack.includes(p.locId));
-  const reelsMissing = missing.filter((p) => p.format === 'reel');
-  const today = new Date(Date.now() + 10 * 3600e3).toISOString().slice(0, 10);
-  const zipOk = d.zip?.parts && posts.length && posts.every((p) => d.zip.locIds.includes(p.locId)) && d.zip.locIds.length === posts.length;
-  MUSE = { posts, md: d.md, until };
-  const files = d.files;
-  const mb = (n) => `${(n / 1e6).toFixed(1)} MB`;
-  box.innerHTML = posts.length ? `
-    <h2>Hand to Muse</h2>
-    <div class="muted">${posts.length} post${posts.length > 1 ? 's' : ''}, ${nice(posts[0].date)} to ${nice(posts.at(-1).date)} · ${files.length} files + captions.${posts[0].date <= today ? ` <b style="color:#b4412f">Post 1 is for today.</b>` : ''}</div>
-    ${missing.length ? `<div class="warn">Not in this pack yet: ${esc(missing.map((p) => `${p.location.name} (${nice(p.date)})`).join(', '))}. ${reelsMissing.length ? 'Reels that fail the place check stay out until they pass.' : ''}</div>` : ''}
-    <ol>
-      <li>${zipOk ? `${d.zip.parts.map((x, k) => `<div style="margin-bottom:6px"><a href="${esc(x.url)}" download style="display:inline-block;background:var(--ocean);color:#fff;border-radius:999px;padding:9px 16px;font-weight:700;text-decoration:none">Download ${d.zip.parts.length > 1 ? `pack ${k + 1}` : 'pack'} (.zip)</a> <button class="ghost" data-ziplink="${esc(x.url)}">Copy link</button> <span class="muted">${nice(x.from)}–${nice(x.until)} · ${x.posts} posts · ${mb(x.bytes)}</span></div>`).join('')}
-        <span class="muted">Each zip is under 25 MB, with its own captions file. </span><button class="ghost" data-zip>Make again</button>`
-        : '<button data-zip>Make the Muse pack (.zip)</button> <span class="muted">every file in posting order + the captions file, one link (about a minute)</span>'}</li>
-      <li><button class="ghost" data-save>Save all files</button> <button class="ghost" data-share>Share captions file</button> <button class="ghost" data-copymd>Copy captions</button> <span class="muted">if you'd rather send them from your phone</span></li>
-      <li><button class="ghost" data-handed>Handed to Muse</button> <span class="muted">once Muse has the pack; these ${posts.length} move to With Muse</span></li>
-    </ol>` : `<h2>Hand to Muse</h2><div class="muted">Muse has everything up to ${nice(until)}.</div>${missing.length ? `<div class="warn">Waiting on: ${esc(missing.map((p) => `${p.location.name} (${nice(p.date)})`).join(', '))}</div>` : ''}`;
-  box.querySelector('[data-save]')?.addEventListener('click', (e) => saveAll(e.target, files));
-  box.querySelector('[data-share]')?.addEventListener('click', shareMd);
-  box.querySelector('[data-copymd]')?.addEventListener('click', async () => { await navigator.clipboard.writeText(MUSE.md); toast('Copied'); });
-  box.querySelectorAll('[data-ziplink]').forEach((b) => b.addEventListener('click', async () => { await navigator.clipboard.writeText(b.dataset.ziplink); toast('Link copied'); }));
-  box.querySelector('[data-zip]')?.addEventListener('click', async (e) => {
-    const b = e.target; b.disabled = true; b.textContent = 'Packing files…';
-    const r = await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'museZip', until }) });
-    if (!r.ok) toast((await r.json().catch(() => ({}))).error || `Failed (${r.status})`);
-    loadMuse();
-  });
-  box.querySelector('[data-handed]')?.addEventListener('click', async () => { await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'muse', until, locIds: posts.map((p) => p.locId) }) }); load(); });
-}
-
-async function saveAll(btn, files) {
-  btn.disabled = true; btn.textContent = 'Getting files…';
-  try {
-    const got = await Promise.all(files.map(async (f) => {
-      const r = f.blob ? await fetch(f.url) : await api(f.url);
-      if (!r.ok) throw new Error(`${f.name}: ${r.status}`);
-      const b = await r.blob();
-      return new File([b], f.name, { type: b.type || (f.name.endsWith('.mp4') ? 'video/mp4' : 'image/png') });
-    }));
-    if (navigator.canShare?.({ files: got })) { await navigator.share({ files: got }); btn.textContent = 'Saved ✓'; }
-    else { for (const f of got) save(URL.createObjectURL(f), f.name); btn.textContent = 'Downloaded ✓'; }
-  } catch (e) { btn.textContent = e.name === 'AbortError' ? 'Save all files' : 'Try again'; if (e.name !== 'AbortError') toast(e.message); }
-  btn.disabled = false;
-}
-
-async function shareMd() {
-  const name = `sunny-stories-posts-${MUSE.posts[0]?.date || 'next'}-to-${MUSE.posts.at(-1)?.date || ''}.md`;
-  const file = new File([MUSE.md], name, { type: 'text/markdown' });
-  try {
-    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
-    await navigator.clipboard.writeText(MUSE.md); toast('Copied (paste it anywhere)');
-  } catch (e) { if (e.name !== 'AbortError') { await navigator.clipboard.writeText(MUSE.md).catch(() => {}); toast('Copied'); } }
-}
-
-async function rewrite(btn, p) {
-  btn.disabled = true; btn.textContent = 'Rewriting…';
-  await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'rewrite', locId: p.locId, format: p.format }) });
-  load();
-}
-
-async function planWeek() {
-  const btn = document.getElementById('planBtn');
-  btn.disabled = true; btn.textContent = 'Writing six posts… (about a minute)';
-  const r = await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'plan', monday, force: true }) });
-  const d = await r.json().catch(() => ({}));
-  const failed = (d.results || []).filter((x) => !x.ok);
-  if (failed.length) toast(`${failed.length} post(s) failed — tap Rewrite on them`);
-  btn.disabled = false; load();
-}
-
-// ---------- Tabs: Next up (to hand to Muse) · With Muse · Posted · Feed · Tools ----------
-const TABS = ['next', 'muse', 'posted', 'feed', 'tools'];
-function showTab(t) {
-  if (!TABS.includes(t)) t = 'next';
-  document.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
-  document.querySelectorAll('[data-pane]').forEach((s) => { s.hidden = s.dataset.pane !== t; });
-  if (location.hash.slice(1) !== t) history.replaceState(null, '', '#' + t);
-}
-document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => { showTab(b.dataset.tab); window.scrollTo({ top: 0 }); }));
-window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
-showTab(location.hash.slice(1));
-
-let ALL = { posts: [], formats: {}, today: '' };
-const weekOf = (ymd) => mondayOf(new Date(ymd + 'T02:00:00Z'));
-const dayShort = (ymd) => new Date(ymd + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-
-function groupOf(p, today) {
-  if (p.live || p.status === 'posted') return 'posted';
-  if (p.status === 'scheduled') return 'muse';
-  return 'next';
-}
-
-async function loadAll() {
-  const d = await (await api('/api/content?action=all')).json().catch(() => null);
-  if (!d?.posts) return;
-  ALL = d;
-  const g = { next: [], muse: [], posted: [] };
-  for (const p of d.posts) g[groupOf(p, d.today)].push(p);
-  g.next.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
-  g.muse.sort((a, b) => a.date.localeCompare(b.date) || a.order - b.order);
-  g.posted.sort((a, b) => b.date.localeCompare(a.date) || b.order - a.order);
-  for (const k of Object.keys(g)) document.getElementById('n-' + k).textContent = g[k].length;
-
-  renderList('list-next', g.next, { weeks: true, empty: 'Nothing written that Muse doesn\'t have. Write a week in Tools.' });
-  renderList('list-muse', g.muse, { weeks: true, empty: 'Nothing with Muse right now.', undo: g.muse.length });
-  renderList('list-posted', g.posted, { empty: 'Nothing posted yet.' });
-}
-
-function rowFlag(p, today) {
-  if (p.live) return '<span class="flag ok">Live ↗</span>';
-  if (p.status === 'posted') return p.date < '2026-12-10' ? '<span class="flag warn">Never went up?</span>' : '<span class="flag ok">Posted</span>';
-  if (p.date < today) return '<span class="flag warn">Overdue</span>';
-  if (p.format === 'reel' && !reelReady(p.pack || {})) return '<span class="flag warn">Reel not ready</span>';
-  if (p.format === 'reel' && ![...(p.pack.storybook?.pics || []), p.pack.storybook?.coverPic].every((x) => x?.pass)) return '<span class="flag warn">Fails place check</span>';
-  if (p.date === today) return '<span class="flag">Today</span>';
+function media(p) {
+  const imgs = p.files.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.url));
+  const vid = p.files.find((f) => /\.mp4$/i.test(f.url));
+  if (vid) return `<div class="media ${p.kind === 'episode' ? 'wide' : 'tall'}"><video controls playsinline preload="none" poster="${esc(p.cover || '')}" src="${esc(vid.url)}"></video></div>`;
+  if (imgs.length > 1) return `<div class="media" style="position:relative"><div class="slides">${imgs.map((f, i) => `<img src="${esc(f.url)}" alt="${esc(f.label)}" loading="lazy"/>`).join('')}</div><span class="count">${imgs.length} slides</span></div>`;
+  if (imgs[0]) return `<div class="media"><img src="${esc(imgs[0].url)}" alt="" loading="lazy"/></div>`;
   return '';
 }
-
-function renderList(id, posts, { weeks, empty, undo } = {}) {
-  const box = document.getElementById(id);
-  box.innerHTML = '';
-  if (!posts.length) { box.innerHTML = `<div class="empty">${esc(empty)}</div>`; return; }
-  let wk = '';
-  for (const p of posts) {
-    const key = p.status !== 'scheduled' && !p.live && p.status !== 'posted' && p.date < ALL.today ? 'missed' : weekOf(p.date);
-    if (weeks && key !== wk) {
-      wk = key;
-      const h = document.createElement('div'); h.className = 'wk';
-      h.textContent = wk === 'missed' ? 'Missed its day · mark posted if it went up, or skip it' : wk === mondayOf() ? 'This week' : wk === addDays(mondayOf(), 7) ? 'Next week' : `Week of ${nice(wk)}`;
-      box.appendChild(h);
-    }
-    box.appendChild(row(p));
+function card(p) {
+  const at = STEPS.findIndex(([k]) => k === p.status), late = p.date && p.date < D.today && p.status !== 'posted' && p.status !== 'needs_ok', nx = late ? ['posted', 'It’s posted'] : NEXT[p.status];
+  return `<article class="post card" id="${esc(p.id)}">${media(p)}<div class="body">
+    <div class="when"><b>${p.date ? fmtDay(p.date) : 'No date yet'}${p.time ? ' · ' + fmtTime(p.time) : ''}</b><span class="where">${p.where.map((w) => `<span>${WHERE[w] || esc(w)}</span>`).join('')}</span>${late ? '<span class="pill st-needs_ok">Date has passed</span>' : ''}</div>
+    <h3>${esc(p.title)}</h3>
+    <div class="steps" role="group" aria-label="Status">${STEPS.map(([k, l], i) => `<button type="button" data-set="${k}" class="${i <= at ? 'on' : ''} ${i === at ? 'cur ' + k : ''}" aria-pressed="${i === at}">${l}</button>`).join('')}</div>
+    ${p.changedSinceOk ? '<p class="changed">Caption changed since your OK</p>' : ''}
+    ${p.notes ? `<p class="note">${esc(p.notes)}</p>` : ''}
+    <div class="cap">${esc(p.caption)}</div>
+    <div class="row">${nx ? `<button type="button" class="btn ${p.status === 'needs_ok' ? 'go' : 'primary'}" data-set="${nx[0]}">${nx[1]}</button>` : ''}<button type="button" class="btn" data-copy>Copy caption</button>${p.episode ? `<a class="btn quiet" href="/episode?n=${p.episode}">Episode page</a>` : ''}</div>
+    <details class="more"><summary>Files, alt text and edit</summary><div class="stack">
+      <div class="files">${p.files.map((f) => `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.label)}</a>`).join('')}${p.cover && !p.files.some((f) => f.url === p.cover) ? `<a href="${esc(p.cover)}" target="_blank" rel="noopener">Cover</a>` : ''}</div>
+      ${p.alt ? `<p class="alt"><b>Alt text:</b> ${esc(p.alt)}</p>` : ''}
+      <form class="edit" data-edit><label class="sr" for="c-${esc(p.id)}">Caption</label><textarea id="c-${esc(p.id)}" name="caption">${esc(p.caption)}</textarea>
+        <div class="row"><input type="date" name="date" value="${esc(p.date || '')}" aria-label="Date"/><input type="time" name="time" value="${esc(p.time || '')}" aria-label="Time"/></div>
+        <div class="row"><button class="btn primary">Save</button><span class="muted">Changing the caption asks for your OK again.</span></div></form>
+    </div></details></div></article>`;
+}
+function groups(list) {
+  const g = []; for (const p of list) { const w = weekOf(p.date); const l = g.at(-1); if (l && l.name === w) l.posts.push(p); else g.push({ name: w, posts: [p] }); }
+  return g.map((x) => `<div class="group"><h2>${esc(x.name)}</h2><span class="muted">${x.posts.length} post${x.posts.length > 1 ? 's' : ''}</span></div><div class="posts">${x.posts.map(card).join('')}</div>`).join('');
+}
+function grid() {
+  const ig = D.posts.filter((p) => p.where.includes('instagram') && p.date).sort((a, b) => sortKey(b).localeCompare(sortKey(a)));
+  return `<div class="phone"><div class="head"><img src="https://tjd5m5ojj6a2txyd.public.blob.vercel-storage.com/episodes/1/muse-sunny-stories-profile-1080-v3.png" alt=""/><div><b>sunnystoriesco</b><span>${ig.filter((p) => p.status === 'posted').length} posted · ${ig.filter((p) => p.status !== 'posted').length} to come</span></div></div>
+    <div class="grid">${ig.map((p) => { const img = p.cover || p.files.find((f) => /\.(png|jpe?g)$/i.test(f.url))?.url; const kind = p.kind === 'reel' ? '▶' : p.kind === 'carousel' ? '❐' : '';
+      return `<a href="#${esc(p.id)}" class="${p.status === 'posted' ? '' : 'plan'} ${p.status === 'needs_ok' ? 'needs' : ''}" aria-label="${esc(p.title)}"><img src="${esc(img || '')}" alt="" loading="lazy"/>${kind ? `<span class="k">${kind}</span>` : ''}${p.status === 'posted' ? '' : `<span class="tag">${fmtDay(p.date).split(' ').slice(0, 2).join(' ')}</span>`}</a>`; }).join('')}</div></div>
+    <p class="muted" style="text-align:center;margin-top:10px">Newest at the top left, as on Instagram. Red edge: still needs your OK.</p>`;
+}
+function render() {
+  const t = tab(), P = D.posts.slice().sort((a, b) => sortKey(a).localeCompare(sortKey(b)));
+  const ok = P.filter((p) => p.status === 'needs_ok');
+  const late = P.filter((p) => p.date && p.date < D.today && p.status !== 'posted');
+  const up = P.filter((p) => p.status !== 'posted' && (!p.date || p.date >= D.today));
+  const done = P.filter((p) => p.status === 'posted').reverse();
+  let body = '';
+  if (t === 'ok') body = ok.length ? groups(ok) : '<div class="card empty"><b>Nothing waiting on you.</b><p class="muted" style="margin-top:4px">New posts land here first.</p></div>';
+  if (t === 'up') body = (late.length ? `<div class="group"><h2>Did these go up?</h2><span class="muted">Tick Posted once they’re live</span></div><div class="posts">${late.map(card).join('')}</div>` : '') + (up.length ? groups(up) : '');
+  if (t === 'grid') body = grid();
+  if (t === 'done') body = done.length ? `<div class="posts" style="margin-top:14px">${done.map(card).join('')}</div>` : '<div class="card empty"><b>Nothing posted yet.</b></div>';
+  if (t === 'all') body = groups(P);
+  $('#app').innerHTML = `<h1>Content</h1><p class="lede">Gran’s Van on Instagram, Facebook and YouTube, in posting order. Brisbane times. You approve here, and Muse posts from the handover doc.</p>
+    <nav class="tabs">${TABS.map(([k, l]) => `<a href="#${k}"${k === t ? ' aria-current="page"' : ''}>${l}${k === 'ok' && ok.length ? `<span class="n">${ok.length}</span>` : ''}</a>`).join('')}</nav>${body}`;
+  const h = location.hash.slice(1), el = h && document.getElementById(h);
+  if (el && el.classList.contains('post')) { el.scrollIntoView({ block: 'start' }); el.classList.add('flash'); }
+}
+window.addEventListener('hashchange', () => D && render());
+document.addEventListener('click', async (ev) => {
+  const post = ev.target.closest('.post'); if (!post) return;
+  const p = D.posts.find((x) => x.id === post.id);
+  const set = ev.target.closest('[data-set]');
+  if (set) {
+    if (set.dataset.set === p.status) return;
+    set.disabled = true;
+    const r = await api({ action: 'status', id: p.id, status: set.dataset.set });
+    if (!r.ok) { set.disabled = false; return toast('Couldn’t save. Try again.'); }
+    Object.assign(p, (await r.json()).post);
+    toast(`${p.title}: ${STEPS.find(([k]) => k === p.status)[1]}`);
+    if (location.hash.slice(1) !== p.id) history.replaceState(null, '', '#' + tab());
+    render();
+    if (tab() !== 'ok') document.getElementById(p.id)?.scrollIntoView({ block: 'nearest' });
+    return;
   }
-  if (undo) {
-    const b = document.createElement('button'); b.className = 'ghost'; b.style.marginTop = '8px';
-    b.textContent = 'Undo hand-over (back to Next up)';
-    b.onclick = async () => {
-      if (!confirm('Move these back to Next up?')) return;
-      const until = posts.at(-1).date;
-      await api('/api/content', { method: 'POST', body: JSON.stringify({ action: 'muse', until, undo: true }) }); load();
-    };
-    box.appendChild(b);
-  }
-}
-
-function row(p) {
-  const wrap = document.createElement('div');
-  wrap.id = 'post-' + p.locId;
-  const pack = p.pack || {}, loc = p.location;
-  const cover = pack.reelVideo?.cover;
-  const kind = { reel: 'Reel', carousel: 'Carousel', tile: 'Tile' }[p.format] || ALL.formats[p.format] || p.format;
-  const b = document.createElement('button');
-  b.className = 'row-post'; b.setAttribute('aria-expanded', 'false');
-  b.innerHTML = `${cover ? `<img class="th" src="${esc(cover)}" alt="" loading="lazy">` : pack.slides?.length ? '<img class="th" data-th alt="" loading="lazy">' : '<span class="th"></span>'}
-    <span class="t"><b>${esc(loc.emoji || '')} ${esc(loc.name)}</b><span>${dayShort(p.date)} · ${esc(kind)}${pack.hook ? ' · ' + esc(pack.hook) : ''}</span></span>
-    ${rowFlag(p, ALL.today)}<span class="chev" aria-hidden="true">›</span>`;
-  const th = b.querySelector('[data-th]');
-  if (th) api(`/api/slide?loc=${p.locId}&n=1`).then((r) => (r.ok ? r.blob() : null)).then((x) => { if (x) th.src = URL.createObjectURL(x); }).catch(() => {});
-  const open = document.createElement('div'); open.className = 'row-open'; open.hidden = true;
-  b.onclick = () => {
-    const show = open.hidden;
-    open.hidden = !show; b.setAttribute('aria-expanded', String(show));
-    if (show && !open.firstChild) {
-      if (p.link) { const a = document.createElement('a'); a.href = p.link; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'Open on Instagram ↗'; a.style.cssText = 'display:inline-block;margin:0 4px 8px;color:var(--ocean);font-weight:600'; open.appendChild(a); }
-      if (p.pack) open.appendChild(card(p, ALL.formats));
-    }
-  };
-  wrap.append(b, open);
-  return wrap;
-}
-
-function openPost(locId) {
-  const p = ALL.posts.find((x) => x.locId === locId); if (!p) return;
-  showTab(groupOf(p, ALL.today));
-  const el = document.getElementById('post-' + locId); if (!el) return;
-  const btn = el.querySelector('.row-post');
-  if (btn.getAttribute('aria-expanded') !== 'true') btn.click();
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-load();
+  if (ev.target.closest('[data-copy]')) { try { await navigator.clipboard.writeText(p.caption); toast('Caption copied'); } catch { toast('Copy didn’t work on this browser'); } }
+});
+document.addEventListener('submit', async (ev) => {
+  const f = ev.target.closest('[data-edit]'); if (!f) return;
+  ev.preventDefault();
+  const id = f.closest('.post').id;
+  const r = await api({ action: 'edit', id, caption: f.caption.value, date: f.date.value || null, time: f.time.value || null });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) return toast(j.error || 'Couldn’t save');
+  Object.assign(D.posts.find((x) => x.id === id), j.post); toast('Saved'); render();
+});
+load().catch(() => { $('#app').innerHTML = '<div class="card">Couldn’t load the posts. Try again in a moment.</div>'; });
 </script>
 </body>
 </html>

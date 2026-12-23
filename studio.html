@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="robots" content="noindex, nofollow"/>
+<meta name="theme-color" content="#f3f8fa"/>
+<title>Studio · Sunny Stories admin</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg"/>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/admin.css"/>
+<script src="/admin-shell.js"></script>
+<style>
+  /* Studio: the season's building blocks, set once and rarely touched. */
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:10px; margin-top:16px; }
+  a.tile { text-decoration:none; color:inherit; display:grid; gap:10px; }
+  a.tile img { width:100%; aspect-ratio:4/3; object-fit:contain; background:var(--section); border-radius:12px; }
+  a.tile b { font-family:'Fraunces',serif; font-size:1.08rem; color:var(--deep); font-weight:600; }
+  a.tile span { font-size:.84rem; color:var(--soft); }
+  .art { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; }
+  .art a { display:grid; gap:4px; text-decoration:none; font-size:.76rem; font-weight:600; color:var(--soft); text-align:center; }
+  .art img { width:100%; aspect-ratio:1; object-fit:contain; background:#fff; border-radius:12px; box-shadow:inset 0 0 0 1px var(--line); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Studio</h1>
+  <p class="lede">The season’s building blocks: the cast, their voices, the theme and the brand art. Set once, rarely touched.</p>
+  <div class="tiles">
+    <a class="tile card" href="/cast"><img src="https://tjd5m5ojj6a2txyd.public.blob.vercel-storage.com/episodes/1/muse-character-cast-group.png" alt=""/><b>Cast</b><span>Gran, Ruby, Sam and Gran’s van: the approved look.</span></a>
+    <a class="tile card" href="/voice-lab"><img src="https://tjd5m5ojj6a2txyd.public.blob.vercel-storage.com/episodes/1/muse-character-gran.png" alt=""/><b>Voices</b><span>Audition and set the cast’s voices.</span></a>
+    <a class="tile card" href="/episode?n=1"><img src="https://tjd5m5ojj6a2txyd.public.blob.vercel-storage.com/episodes/1/muse-character-van.png" alt=""/><b>Theme and music</b><span>The theme tune and the cues under scenes. Kept on episode 1’s page.</span></a>
+  </div>
+  <h2>Brand art</h2>
+  <div class="card"><div class="art">
+
+  </div></div>
+</main>
+<script>
+const B = 'https://tjd5m5ojj6a2txyd.public.blob.vercel-storage.com/episodes/1/';
+const ART = [['muse-character-gran.png', 'Gran'], ['muse-character-ruby.png', 'Ruby'], ['muse-character-sam.png', 'Sam'], ['muse-character-mum.png', 'Mum'], ['muse-character-dad.png', 'Dad'], ['muse-character-van.png', 'Gran’s van'], ['muse-sunny-stories-profile-1080-v3.png', 'Sunny Stories profile'], ['muse-grans-van-profile-1080-v3.png', 'Gran’s Van profile'], ['muse-grans-van-youtube-banner-2560x1440-v3.png', 'YouTube banner'], ['muse-sunny-stories-facebook-cover-1640x924-v3.png', 'Facebook cover']];
+document.querySelector('.art').innerHTML = ART.map(([f, l]) => `<a href="${B + f}" target="_blank" rel="noopener"><img src="${B + f}" alt="" loading="lazy"/>${l}</a>`).join('');
+</script>
+</body>
+</html>
