@@ -177,7 +177,7 @@ else {
   writeFileSync(`${T}/fx.wav`, fxWav(fx, DUR + 0.5));
   const inputs = ['-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-i', `${T}/fx.wav`, ...(theme ? ['-ss', musicFrom.toFixed(2), '-i', theme] : [])];
   const mix = theme
-    ? `[1:a]volume=0.6,aresample=48000,aformat=channel_layouts=stereo[f];[2:a]aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.4[m];[f][m]amix=inputs=2:duration=longest:normalize=0,atrim=0:${DUR.toFixed(2)},loudnorm=I=-14:TP=-1.5:LRA=11,volume=3dB,alimiter=limit=0.89:level=false[a]`
+    ? `[1:a]volume=0.6,aresample=48000,aformat=channel_layouts=stereo[f];[2:a]aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.4[m];[f][m]amix=inputs=2:duration=longest:normalize=0,atrim=0:${DUR.toFixed(2)},loudnorm=I=-14:TP=-1.5:LRA=11,alimiter=limit=0.84:level=false[a]`
     : `[1:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${DUR.toFixed(2)},loudnorm=I=-14:TP=-1.5[a]`;
   const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', ...inputs, '-filter_complex', `[0]format=yuv420p,fade=t=out:st=${(DUR - 0.25).toFixed(2)}:d=0.25:color=${C.paper}[vv];${mix}`,
     '-map', '[vv]', '-map', '[a]', '-t', DUR.toFixed(2), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '20', '-maxrate', '5M', '-bufsize', '10M', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-movflags', '+faststart', out], { stdio: ['pipe', 'inherit', 'inherit'] });
