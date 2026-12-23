@@ -41,7 +41,7 @@ export function parseRows(text) {
   const out = [];
   for (const line of String(text || '').split(/\r?\n/)) {
     if (!line.trim()) continue;
-    const cells = (line.includes('\t') ? line.split('\t') : line.includes('|') ? line.split('|') : line.split(',')).map((c) => c.trim().replace(/^"|"$/g, ''));
+    const cells = (line.includes('\t') ? line.split('\t') : (line.match(/,/g) || []).length >= 2 ? line.split(',') : line.split('|')).map((c) => c.trim().replace(/^"|"$/g, ''));
     const handle = handleOf(cells[0]);
     if (!handle || /^handle$/i.test(cells[0])) continue;
     const last = cells.length > 6 && /^\d+$/.test(cells[cells.length - 1]) ? Number(cells.pop()) : null;
