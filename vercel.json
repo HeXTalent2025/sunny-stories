@@ -150,10 +150,6 @@
       "destination": "/gift.html"
     },
     {
-      "source": "/give",
-      "destination": "/give.html"
-    },
-    {
       "source": "/content",
       "destination": "/content.html"
     },
@@ -267,6 +263,11 @@
     }
   ],
   "redirects": [
+    {
+      "source": "/give",
+      "destination": "/",
+      "permanent": false
+    },
     {
       "source": "/next",
       "destination": "/",

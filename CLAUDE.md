@@ -47,7 +47,8 @@ Guiding question: if this were the flagship portfolio piece of an internationall
 - stories.html      → sample stories page (/stories) — 3 examples: age 3, 5, 7
 - legal.html        → privacy policy + terms of service (/legal)
 - gift.html         → gift reveal page (/gift?token=T&name=N) — recipient opens this
-- give.html         → gift marketing page (/give) — use cases, personas, how gifting works
+- SALES PAUSED (Jeff, 24 Dec 2026, until the new concept's purchase options): api/checkout.js and api/subscribe.js return 410 unless SALES_OPEN=1 in Vercel; app.html sends anyone without token/sub_token/session/sub_session home (one marked line in <head>); /give redirects home and give.html is in .vercelignore. Existing customers' links still work. To reopen: set SALES_OPEN=1, remove the app.html line, restore the /give rewrite.
+- give.html         → (not deployed while sales are paused) gift marketing page (/give) — use cases, personas, how gifting works
 - christmas.html    → RETIRED Dec 2026 (/christmas redirects home; new sales return 410). Was the "A Year Across Australia" ($99) sales page; giver fills in child, note, parent's email → /api/year checkout → back with ?session → confirm → gift link, share, print
 - year.html         → /year?token=T: the gift page (child, giver's note, countdown, 52 passport stamps, read button, print=1 gift card)
 - api/year.js       → POST checkout / confirm (creates sub_{token} with journey:true, plan 'year_gift', startDate = Christmas or today), GET ?token or ?route=1

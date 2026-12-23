@@ -437,7 +437,7 @@ def homeschool():
 </section>
 <section class="wrap hs-steps" aria-label="How a week can look">
   <ol role="list">
-    <li><h2>Monday: watch</h2><p>The new episode of Gran's Van goes up at 6 am. Watch it together on YouTube. It runs about eight minutes.</p></li>
+    <li><h2>Monday: watch</h2><p>The new episode of Gran's Van goes up at 6 am. Watch it together on YouTube. It’s short: under ten minutes.</p></li>
     <li><h2>Midweek: learn</h2><p>Work through the facts for their age, then the "did you know?". Older kids can chase a source and find one more fact.</p></li>
     <li><h2>Any day: talk</h2><p>Use the question at dinner or in a walk. There's no right answer, only good reasons.</p></li>
     <li><h2>Friday: stamp</h2><p>Print the page, add it to their passport and find the place on the map.</p></li>

@@ -9,6 +9,7 @@
   <script src="/track.js"></script>
 <title>Sunny Stories ✨</title>
 <script>if(new URLSearchParams(location.search).get('token'))document.documentElement.style.opacity='0';</script>
+<script>/* Sales paused (24 Dec 2026): only existing customers' links (token, sub_token, a paid session returning) open the app. Remove this line to reopen. */(function(){var p=new URLSearchParams(location.search);if(!['token','sub_token','session','sub_session'].some(function(k){return p.get(k)}))location.replace('/');})();</script>
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="apple-touch-icon" href="/logo.svg">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,400;1,9..144,600&family=Plus+Jakarta+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">

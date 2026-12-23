@@ -59,6 +59,8 @@ Treat children's toy guns, superhero fighting, sports, mild scary stories, and s
 }
 
 export default async function handler(req, res) {
+  // Sales are paused while the Gran's Van concept launches (Jeff, 24 Dec 2026). Set SALES_OPEN=1 in Vercel to reopen.
+  if (process.env.SALES_OPEN !== '1' && req.method !== 'OPTIONS') return res.status(410).json({ error: 'New orders are paused for now.' });
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
