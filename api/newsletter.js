@@ -6,7 +6,7 @@
 //                            {action:'send', week, confirm:true} → sends a week by hand (same no-double-send rule)
 //                            {action:'welcomeMissing', confirm:true} → welcomes sign-ups from before the welcome email existed
 import { Redis } from '@upstash/redis';
-import { isAdmin } from './_guard.js';
+import { adminFromBasic as isAdmin } from './_guard.js';
 import { qldToday, weekOn, weekN, weeklyEmail, welcomeEmail, message, resend } from './_mail.js';
 import { SEASON } from './_season-mail.js';
 

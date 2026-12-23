@@ -4,7 +4,7 @@
 //   POST {action:'mark', handle, followed|back|messaged|replied|link|fu|stopped|skipped: true|false} → ticks
 //   POST {action:'edit', handle, segment?, region?, name?, hook?}  (hook = one real detail from their recent posts, put in the hello)
 import { Redis } from '@upstash/redis';
-import { isAdmin } from './_guard.js';
+import { adminFromBasic as isAdmin } from './_guard.js';
 import { parseRows, firstDm, followUpDm, linkDm, segmentOf, qldToday, launched, SEGMENTS, FOLLOW_UP_DAYS, DAILY_START, DAILY, WARM_DAYS } from './_follow.js';
 
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
