@@ -2,7 +2,7 @@
 // for watching muted. 1080×1920, ~22 s, every word on screen, the season's theme as the one track (its last stretch, so
 // the final chord lands on the last frame). Same paper look, cast and wipes as the weekly reel (reel-vertical.mjs).
 //   hook      "Real places." / "True things." land in the first second, the cast pops up underneath
-//   four      one real place · one true thing, up close · every fact checked · a page to print (each on the theme's beat)
+//   four      one real place · packed with facts · every fact checked · a page to print (each on the theme's beat)
 //   end       the van drives in, Gran's Van stamps down, who it's for and when it starts, youtube.com/@GransVan
 // SITE=… ADMIN_KEY=… FFMPEG=… node scripts/edu-reel.mjs out.mp4   (STILLS=1,5 for stills; COVER=out.png for the cover)
 import { Resvg } from '@resvg/resvg-js';
@@ -87,12 +87,12 @@ function moment(i, t) {
     const vk = ease(a, a + 1.4, t), vx = -420 + vk * (W * 0.62 + 420);
     s += P.van({ x: vx, y: H * 0.86, scale: 0.62, facing: 1, roll: vx * 0.6, t: vk < 1 ? t : 0 });
     s += label('One real place', 'every Monday', t, a + 0.25);
-  } else if (i === 1) { // one true thing, up close: Sam's pelican
+  } else if (i === 1) { // packed with facts: Sam's pelican
     s += bg('s6', t, a, BEAT);
     const ground = H * 0.83, pk = pop(a + 0.15, t, 0.5), bk = ease(a + 0.4, a + 0.8, t);
     s += `<g transform="translate(${W * 0.68} ${ground - FEET.pelican * 1.9}) scale(${1.9 * pk})">${prop('pelican', t)}</g>`;
     s += P.sam({ x: W * 0.27, y: ground + 40, scale: 1.05, facing: 1, t, binocs: bk, arm: 80 - 192 * bk, blink: blink(3.1, t), nod: Math.sin(t * 2) * 2 });
-    s += label('One true thing', 'up close', t, a + 0.25);
+    s += label('Packed with facts', 'real things kids can learn', t, a + 0.25);
   } else if (i === 2) { // every fact checked: a fact card, the green seal stamps down, Ruby writes it in
     s += paper() + torn(1500, C.sand, 16, 7);
     const cx = W / 2, cy = 1020, land = a + 1.0, drop = ease(a + 0.45, land, t), hit = t >= land;
