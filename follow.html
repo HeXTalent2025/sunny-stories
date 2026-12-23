@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+<meta name="robots" content="noindex, nofollow"/>
+<title>Follow · Gran's Van</title>
+<link rel="icon" type="image/svg+xml" href="/logo.svg"/>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<style>
+  /* Admin > Follow: the daily Instagram routine for Gran's Van, one thumb, a few taps an account. */
+  :root { --deep:#306ca4; --ocean:#38a2c2; --terra:#d86e59; --soft:#f5fbfd; --section:#eef6fa; --ink:#1a2e3a; --ink-soft:#4a6070; --line:rgba(48,108,164,.13); --ok:#2c7a4b; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Plus Jakarta Sans',sans-serif; color:var(--ink); background:var(--soft); line-height:1.5; -webkit-text-size-adjust:100%; }
+  header { position:sticky; top:0; z-index:5; background:#fff; border-bottom:1px solid var(--line); padding:12px 16px; padding-top:max(12px, env(safe-area-inset-top)); display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+  .logo { font-family:'Fraunces',serif; font-size:1.2rem; color:var(--deep); }
+  header a { color:var(--ocean); font-size:.85rem; font-weight:600; text-decoration:none; }
+  main { max-width:720px; margin:0 auto; padding:14px 14px 80px; }
+  .tabs { position:sticky; top:53px; z-index:4; display:flex; gap:6px; overflow-x:auto; margin:0 -14px 12px; padding:10px 14px; background:var(--soft); scrollbar-width:none; }
+  .tabs::-webkit-scrollbar { display:none; }
+  .tabs button { flex:none; font:inherit; font-size:.86rem; font-weight:600; background:#fff; color:var(--ink-soft); border:1px solid var(--line); border-radius:999px; padding:7px 13px; cursor:pointer; }
+  .tabs button[aria-selected="true"] { background:var(--deep); color:#fff; border-color:var(--deep); }
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-bottom:12px; }
+  .stat { background:#fff; border-radius:14px; padding:10px 8px; text-align:center; }
+  .stat b { display:block; font-family:'Fraunces',serif; font-size:1.35rem; color:var(--deep); line-height:1.1; }
+  .stat span { font-size:.7rem; color:var(--ink-soft); }
+  .pace { display:flex; gap:10px; font-size:.82rem; color:var(--ink-soft); margin:0 2px 14px; }
+  .pace i { font-style:normal; font-weight:700; color:var(--ink); }
+  h2 { font-family:'Fraunces',serif; font-size:1.15rem; color:var(--deep); margin:20px 2px 4px; }
+  .lede { font-size:.84rem; color:var(--ink-soft); margin:0 2px 10px; }
+  ul.rows { list-style:none; display:grid; gap:8px; }
+  .row { background:#fff; border:1px solid var(--line); border-radius:16px; padding:12px; display:grid; gap:8px; }
+  .row.done { opacity:.55; }
+  .who { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
+  .who b { font-size:.98rem; }
+  .who a { color:var(--ocean); font-size:.84rem; text-decoration:none; }
+  .meta { font-size:.76rem; color:var(--ink-soft); }
+  .seg { display:inline-block; font-size:.7rem; font-weight:700; padding:2px 8px; border-radius:999px; background:var(--section); color:var(--deep); }
+  .seg.place { background:#fbe9e5; color:#a24a39; } .seg.homeschool { background:#e9f5e3; color:#3b6f2c; } .seg.teacher { background:#efe9fb; color:#5b45a0; } .seg.library { background:#fff4d9; color:#86621a; }
+  .acts { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .btn { font:inherit; font-size:.88rem; font-weight:700; border:0; border-radius:12px; padding:10px 14px; cursor:pointer; background:var(--section); color:var(--deep); text-decoration:none; }
+  .btn.primary { background:var(--deep); color:#fff; }
+  .btn.quiet { background:none; color:var(--ink-soft); padding:8px 6px; font-weight:600; }
+  .btn:disabled { opacity:.45; cursor:default; }
+  label.tick { display:inline-flex; align-items:center; gap:6px; font-size:.84rem; font-weight:600; color:var(--ink-soft); padding:6px 4px; }
+  label.tick input { width:18px; height:18px; accent-color:var(--ok); }
+  details summary { font-size:.8rem; color:var(--ocean); cursor:pointer; font-weight:600; }
+  pre.dm { white-space:pre-wrap; font:inherit; font-size:.86rem; background:var(--soft); border-radius:12px; padding:10px 12px; margin-top:6px; }
+  .note { font-size:.8rem; color:var(--ok); font-weight:600; }
+  .hint { font-size:.8rem; color:var(--ink-soft); }
+  .empty { background:#fff; border-radius:14px; padding:14px; font-size:.86rem; color:var(--ink-soft); }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 10px; }
+  .chips button { font:inherit; font-size:.76rem; font-weight:600; border:1px solid var(--line); background:#fff; color:var(--ink-soft); border-radius:999px; padding:4px 10px; cursor:pointer; }
+  .chips button.on { background:var(--deep); border-color:var(--deep); color:#fff; }
+  textarea { width:100%; min-height:220px; font:inherit; font-size:.86rem; border:1px solid var(--line); border-radius:14px; padding:12px; background:#fff; }
+  .card { background:#fff; border-radius:16px; padding:14px; }
+  code { font-size:.8rem; background:var(--section); padding:1px 5px; border-radius:6px; }
+  #login { max-width:340px; margin:18vh auto; padding:0 18px; display:grid; gap:10px; }
+  #login input { font:inherit; padding:12px; border:1px solid var(--line); border-radius:12px; }
+  .toast { position:fixed; left:50%; bottom:calc(18px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:var(--ink); color:#fff; padding:10px 16px; border-radius:12px; font-size:.86rem; display:none; z-index:9; }
+</style>
+</head>
+<body>
+<div id="login" style="display:none">
+  <div class="logo">Follow</div>
+  <input id="pw" type="password" placeholder="Admin password" autocomplete="current-password"/>
+  <button class="btn primary" onclick="signIn()">Sign in</button>
+</div>
+<div id="app" style="display:none">
+  <header><div class="logo">Gran's Van · Follow</div><a href="/content">Content</a></header>
+  <main>
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="today" aria-selected="true">Today</button>
+      <button role="tab" data-tab="sent">Sent</button>
+      <button role="tab" data-tab="all">All</button>
+      <button role="tab" data-tab="add">Add accounts</button>
+    </nav>
+    <section id="pane"></section>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+let KEY = sessionStorage.getItem('ss_admin') || '', D = null, TAB = 'today', SEG = '', SHOW = 'todo';
+const H = 3600e3, DAY = 864e5;
+const api = (opts = {}) => fetch('/api/follow', { ...opts, headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' } });
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const toast = (m) => { const t = document.getElementById('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = 'none'), 2600); };
+const when = (ms) => new Date(ms).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Australia/Brisbane' });
+function signIn() { KEY = document.getElementById('pw').value.trim(); sessionStorage.setItem('ss_admin', KEY); load(); }
+
+// On a phone, open Instagram in this same tab (the app takes over and you come back here); a new tab on a computer.
+function openApp(url) { if (matchMedia('(pointer: coarse)').matches) location.href = url; else window.open(url, '_blank', 'noopener'); }
+
+async function load() {
+  const r = await api();
+  if (r.status === 401) { document.getElementById('app').style.display = 'none'; document.getElementById('login').style.display = 'grid'; return; }
+  D = await r.json();
+  document.getElementById('login').style.display = 'none'; document.getElementById('app').style.display = 'block';
+  render();
+}
+async function mark(handle, body) {
+  const r = D.rows.find((x) => x.handle === handle);
+  const res = await api({ method: 'POST', body: JSON.stringify({ action: 'mark', handle, ...body }), keepalive: true }).then((x) => x.json()).catch(() => null);
+  if (res?.row) Object.assign(r, res.row);
+}
+
+// The best accounts first: places in the show, then local families, then the rest; bigger accounts first within each.
+const ORDER = ['place', 'family', 'homeschool', 'teacher', 'library'];
+const byPriority = (a, b) => ORDER.indexOf(a.segment) - ORDER.indexOf(b.segment) || (b.followers || 0) - (a.followers || 0);
+
+function plan() {
+  const rows = D.rows.filter((r) => !r.skipped && !r.stopped), now = Date.now();
+  const leftF = Math.max(0, D.daily - D.followsToday), leftM = Math.max(0, D.daily - D.messagesToday);
+  return {
+    followUps: rows.filter((r) => r.messagedAt && !r.replied && !r.fuAt && now - r.messagedAt > D.followUpDays * DAY).sort((a, b) => a.messagedAt - b.messagedAt),
+    yes: rows.filter((r) => r.replied && !r.linkAt),
+    messages: rows.filter((r) => r.followedAt && !r.messagedAt && now - r.followedAt > 20 * H).sort(byPriority).slice(0, leftM),
+    follow: rows.filter((r) => !r.followedAt).sort(byPriority).slice(0, leftF),
+    leftF, leftM,
+  };
+}
+
+function row(r, mode) {
+  const seg = D.segments[r.segment]?.short || r.segment;
+  const meta = [r.region, r.followers ? `${r.followers.toLocaleString('en-AU')} followers` : '', r.notes].filter(Boolean).join(' · ');
+  const status = [r.followedAt && `followed ${when(r.followedAt)}`, r.back && 'followed back', r.messagedAt && `messaged ${when(r.messagedAt)}`, r.fuAt && `followed up ${when(r.fuAt)}`, r.replied && 'replied', r.linkAt && `link sent ${when(r.linkAt)}`].filter(Boolean).join(' · ');
+  const text = mode === 'fu' ? r.fu : mode === 'link' ? r.link : r.dm;
+  let acts = '';
+  if (mode === 'follow') acts = `<button class="btn ${r.followedAt ? '' : 'primary'}" data-act="follow">${r.followedAt ? 'Followed ✓' : 'Follow'}</button>
+    ${r.followedAt ? `<label class="tick"><input type="checkbox" data-act="back" ${r.back ? 'checked' : ''}/> Followed back</label><button class="btn quiet" data-act="unfollow">Undo</button>` : `<button class="btn quiet" data-act="skip">Skip</button>`}`;
+  else if (mode === 'message' || mode === 'fu' || mode === 'link') {
+    const done = mode === 'fu' ? r.fuAt : mode === 'link' ? r.linkAt : r.messagedAt;
+    acts = `<button class="btn ${done ? '' : 'primary'}" data-act="${mode}">${done ? 'Again' : mode === 'link' ? 'Copy link & message' : 'Copy & message'}</button>
+      ${r.messagedAt ? `<label class="tick"><input type="checkbox" data-act="replied" ${r.replied ? 'checked' : ''}/> Replied</label>` : ''}
+      ${mode === 'fu' ? `<button class="btn quiet" data-act="stop">No follow-up</button>` : ''}`;
+  } else acts = `${!r.followedAt ? `<button class="btn" data-act="follow">Follow</button>` : `<label class="tick"><input type="checkbox" data-act="back" ${r.back ? 'checked' : ''}/> Followed back</label>`}
+      ${r.messagedAt ? `<label class="tick"><input type="checkbox" data-act="replied" ${r.replied ? 'checked' : ''}/> Replied</label>` : ''}
+      <button class="btn quiet" data-act="${r.skipped ? 'unskip' : 'skip'}">${r.skipped ? 'Bring back' : 'Skip'}</button>`;
+  return `<li class="row" data-h="${esc(r.handle)}" data-mode="${mode}">
+    <div class="who"><b>${esc(r.name || r.handle)}</b><a href="https://www.instagram.com/${esc(r.handle)}/" target="_blank" rel="noreferrer">@${esc(r.handle)}</a><span class="seg ${esc(r.segment)}">${esc(seg)}</span></div>
+    ${meta ? `<div class="meta">${esc(meta)}</div>` : ''}${status ? `<div class="meta">${esc(status)}</div>` : ''}
+    ${mode === 'follow' && !r.followedAt ? `<div class="hint">Like two or three of their recent posts, then follow.</div>` : ''}
+    ${mode !== 'follow' && mode !== 'all' ? `<details><summary>The message</summary><pre class="dm">${esc(text)}</pre></details><div class="note" hidden>Copied. Paste it in their DM and send.</div>` : ''}
+    <div class="acts">${acts}</div></li>`;
+}
+
+function render() {
+  document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === TAB)));
+  const rows = D.rows, pane = document.getElementById('pane');
+  const followed = rows.filter((r) => r.followedAt), back = rows.filter((r) => r.back), msg = rows.filter((r) => r.messagedAt), rep = rows.filter((r) => r.replied);
+  const pct = (a, b) => (b.length ? `${Math.round((a.length / b.length) * 100)}%` : '–');
+  const stats = `<div class="stats"><div class="stat"><b>${rows.length}</b><span>on the list</span></div><div class="stat"><b>${followed.length}</b><span>followed</span></div>
+    <div class="stat"><b>${pct(back, followed)}</b><span>followed back</span></div><div class="stat"><b>${pct(rep, msg)}</b><span>replied</span></div></div>`;
+  if (TAB === 'today') {
+    const p = plan();
+    pane.innerHTML = stats + `<div class="pace">Today: follows <i>${D.followsToday}/${D.daily}</i> · messages <i>${D.messagesToday}/${D.daily}</i>${D.daily < 20 ? ' · a slow start while the account is new' : ''}</div>
+      ${!rows.length ? `<div class="empty">No accounts yet. Paste the list in <b>Add accounts</b>.</div>` : ''}
+      ${p.followUps.length ? `<h2>Follow-ups (${p.followUps.length})</h2><p class="lede">Messaged ${D.followUpDays}+ days ago, no reply. One gentle nudge, then we leave it.</p><ul class="rows">${p.followUps.map((r) => row(r, 'fu')).join('')}</ul>` : ''}
+      ${p.yes.length ? `<h2>They said yes (${p.yes.length})</h2>${D.launched ? `<p class="lede">Send the link: it copies the message and opens their DM.</p><ul class="rows">${p.yes.map((r) => row(r, 'link')).join('')}</ul>` : `<p class="lede">Links go out from Monday 4 January, when episode 1 is up. They'll wait here.</p>`}` : ''}
+      ${rows.length ? `<h2>1. Messages (${p.messages.length})</h2><p class="lede">Followed a day or more ago. Tap <b>Copy &amp; message</b>: the message is copied and their DM opens. Paste, send, come back.</p>
+      ${p.messages.length ? `<ul class="rows">${p.messages.map((r) => row(r, 'message')).join('')}</ul>` : `<div class="empty">${p.leftM ? 'None due yet: follow some accounts today and message them tomorrow.' : "That's today's messages done."}</div>`}
+      <h2>2. Follow (${p.follow.length})</h2><p class="lede">Places in the show first, then local families. Tap <b>Follow</b> to open their profile.</p>
+      ${p.follow.length ? `<ul class="rows">${p.follow.map((r) => row(r, 'follow')).join('')}</ul>` : `<div class="empty">${p.leftF ? 'Everyone on the list is followed.' : "That's today's follows done. Back tomorrow."}</div>`}` : ''}`;
+  } else if (TAB === 'sent') {
+    const sent = rows.filter((r) => r.messagedAt).sort((a, b) => b.messagedAt - a.messagedAt);
+    pane.innerHTML = stats + `<h2>Sent (${sent.length})</h2><p class="lede">Everyone messaged, newest first.</p>${sent.length ? `<ul class="rows">${sent.map((r) => row(r, 'all')).join('')}</ul>` : '<div class="empty">Nothing sent yet.</div>'}`;
+  } else if (TAB === 'all') {
+    const SHOWS = [['todo', 'Not followed', (r) => !r.followedAt && !r.skipped], ['followed', 'Followed', (r) => r.followedAt], ['back', 'Followed back', (r) => r.back], ['messaged', 'Messaged', (r) => r.messagedAt], ['replied', 'Replied', (r) => r.replied], ['skipped', 'Skipped', (r) => r.skipped], ['all', 'All', () => true]];
+    const f = SHOWS.find((s) => s[0] === SHOW) || SHOWS[0];
+    const list = rows.filter((r) => (!SEG || r.segment === SEG) && f[2](r)).sort(byPriority);
+    pane.innerHTML = stats + `<div class="chips">${SHOWS.map(([k, l, fn]) => `<button data-show="${k}" class="${k === SHOW ? 'on' : ''}">${l} (${rows.filter(fn).length})</button>`).join('')}</div>
+      <div class="chips"><button data-seg="" class="${!SEG ? 'on' : ''}">All groups</button>${Object.entries(D.segments).map(([k, s]) => `<button data-seg="${k}" class="${SEG === k ? 'on' : ''}">${s.label} (${rows.filter((r) => r.segment === k).length})</button>`).join('')}</div>
+      ${list.length ? `<ul class="rows">${list.map((r) => row(r, 'all')).join('')}</ul>` : '<div class="empty">Nothing here.</div>'}`;
+  } else {
+    pane.innerHTML = `<h2>Add accounts</h2><p class="lede">Paste the list from Muse: one account a line, as <code>handle, name, group, town, followers, notes</code>. A spreadsheet copied straight in works too. Groups: <b>family</b>, <b>homeschool</b>, <b>teacher</b>, <b>place</b>, <b>library</b>. Accounts already here keep their progress.</p>
+      <div class="card"><textarea id="paste" placeholder="@mooloolabasurfclub, Mooloolaba Surf Club, place, Mooloolaba, 12000&#10;@sunshinecoastkids, Sunshine Coast Kids, family, Sunshine Coast, 8400"></textarea>
+      <div class="acts" style="margin-top:10px"><button class="btn primary" id="import">Add to the list</button></div></div>
+      <p class="lede" style="margin-top:12px">Never add an account run by a child or teen, or one where you can't tell who runs it.</p>`;
+  }
+}
+
+document.querySelector('.tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { TAB = b.dataset.tab; render(); scrollTo({ top: 0 }); } });
+document.getElementById('pane').addEventListener('click', async (e) => {
+  const c = e.target.closest('[data-show],[data-seg]');
+  if (c) { if (c.dataset.show) SHOW = c.dataset.show; else SEG = c.dataset.seg; render(); return; }
+  if (e.target.id === 'import') {
+    const text = document.getElementById('paste').value;
+    const r = await api({ method: 'POST', body: JSON.stringify({ action: 'import', text }) }).then((x) => x.json());
+    if (r.error) return toast(r.error);
+    toast(`Added ${r.added}${r.updated ? `, updated ${r.updated}` : ''}`); TAB = 'today'; return load();
+  }
+  const a = e.target.closest('[data-act]'); if (!a || a.type === 'checkbox') return;
+  const li = a.closest('.row'), h = li.dataset.h, r = D.rows.find((x) => x.handle === h), act = a.dataset.act;
+  // Everything that opens Instagram runs straight off the tap (Safari blocks it once the tap has waited on anything).
+  if (act === 'follow') { openApp(`https://www.instagram.com/${h}/`); if (!r.followedAt) { r.followedAt = Date.now(); D.followsToday++; mark(h, { followed: true }); } }
+  else if (act === 'message' || act === 'fu' || act === 'link') {
+    const text = act === 'fu' ? r.fu : act === 'link' ? r.link : r.dm, copying = navigator.clipboard?.writeText(text);
+    openApp(`https://ig.me/m/${h}`);
+    const key = act === 'fu' ? 'fuAt' : act === 'link' ? 'linkAt' : 'messagedAt';
+    if (!r[key]) { r[key] = Date.now(); D.messagesToday++; mark(h, { [act === 'message' ? 'messaged' : act]: true }); }
+    if (copying) copying.then(() => { const n = li.querySelector('.note'); if (n) n.hidden = false; }, () => { li.querySelector('details')?.setAttribute('open', ''); });
+    return;
+  }
+  else if (act === 'unfollow') { r.followedAt = null; r.back = false; D.followsToday = Math.max(0, D.followsToday - 1); await mark(h, { followed: false }); }
+  else if (act === 'skip' || act === 'unskip') { r.skipped = act === 'skip'; await mark(h, { skipped: r.skipped }); }
+  else if (act === 'stop') { r.stopped = true; await mark(h, { stopped: true }); }
+  render();
+});
+document.getElementById('pane').addEventListener('change', (e) => {
+  const a = e.target.closest('input[data-act]'); if (!a) return;
+  const h = a.closest('.row').dataset.h, r = D.rows.find((x) => x.handle === h);
+  r[a.dataset.act] = a.checked; mark(h, { [a.dataset.act]: a.checked });
+});
+load();
+</script>
+</body>
+</html>

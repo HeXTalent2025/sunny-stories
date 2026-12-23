@@ -189,6 +189,10 @@
       "destination": "/content.html"
     },
     {
+      "source": "/follow",
+      "destination": "/follow.html"
+    },
+    {
       "source": "/lookout",
       "destination": "/lookout.html"
     },
@@ -251,6 +255,10 @@
     {
       "source": "/api/newsletter",
       "destination": "/api/newsletter.js"
+    },
+    {
+      "source": "/api/follow",
+      "destination": "/api/follow.js"
     },
     {
       "source": "/api/unsubscribe",
