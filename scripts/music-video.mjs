@@ -306,7 +306,8 @@ const XF = 0.4;
 function frame(t) {
   let i = SECTIONS.length - 1; while (i > 0 && t < SECTIONS[i][0]) i--;
   const [a, fn] = SECTIONS[i], k = i > 0 ? (t - a) / XF : 1;
-  const s = k < 1 ? SECTIONS[i - 1][1](t) + `<g opacity="${Math.max(0, k).toFixed(3)}">${fn(t)}</g>` : fn(t);
+  // the incoming picture is drawn on its own and laid over as an image: resvg can crash on a semi-transparent group of these scenes
+  const s = k < 1 ? SECTIONS[i - 1][1](t) + `<image href="data:image/png;base64,${render(fn(t)).toString('base64')}" x="0" y="0" width="${W}" height="${H}" opacity="${Math.max(0, k).toFixed(3)}"/>` : fn(t);
   return s + lyrics(t);
 }
 const render = (body) => new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs>${body}</svg>`,
