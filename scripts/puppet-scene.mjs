@@ -3,12 +3,16 @@
 //   SITE=https://sunnystories.co ADMIN_KEY=… N=1 SCENE=s3 FFMPEG=… node scripts/puppet-scene.mjs out.mp4
 import { Resvg } from '@resvg/resvg-js';
 import { spawn, execFileSync } from 'node:child_process';
-import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, readFileSync, mkdirSync, existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import * as P from './puppets.mjs';
 
 import { planScene, FPS, W, H } from './scene-core.mjs';
+// fonts for words on screen (scene-core word cards): Fraunces and Ruby's hand
+const here = dirname(fileURLToPath(import.meta.url));
+const FONTS = { font: { fontFiles: ['fraunces-700.ttf', 'patrick-hand-400.ttf'].flatMap((f) => [join(here, '../content/fonts', f), join(here, f)]).filter(existsSync), loadSystemFonts: false, defaultFontFamily: 'Fraunces' } };
 
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, N = '1', SCENE = 's3', FFMPEG = 'ffmpeg' } = process.env;
 const out = process.argv[2] || `scene-${SCENE}.mp4`;
@@ -44,7 +48,7 @@ if (process.env.STILLS) {
   for (const ts of process.env.STILLS.split(',')) {
     const t = Number(ts), c = camAt(t);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs>${compose(t, Math.round(t * FPS), c, BG, { blend: true })}</svg>`;
-    writeFileSync(`${out}.${ts}.png`, new Resvg(svg, { fitTo: { mode: 'width', value: 960 } }).render().asPng());
+    writeFileSync(`${out}.${ts}.png`, new Resvg(svg, { fitTo: { mode: 'width', value: 960 }, ...FONTS }).render().asPng());
   }
   process.exit(0);
 }
@@ -60,7 +64,7 @@ if (PART !== undefined) {
   const k = Number(PART), a = Math.floor((total * k) / PARTS), b = Math.floor((total * (k + 1)) / PARTS);
   const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-vf', 'format=yuv420p', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '19', `${T}/part-${k}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
   const write = (buf) => new Promise((r) => (ff.stdin.write(buf) ? r() : ff.stdin.once('drain', r)));
-  for (let f = a; f < b; f++) await write(new Resvg(svgAt(f)).render().asPng());
+  for (let f = a; f < b; f++) await write(new Resvg(svgAt(f), FONTS).render().asPng());
   ff.stdin.end(); await new Promise((r) => ff.on('close', r));
   process.exit(0);
 }

@@ -501,7 +501,7 @@ async function drawBoard(ep, sceneId, n) {
   for (let i = 0; i < shots.length; i++) {
     const sh = shots[i], t = +(sh.from + Math.min(1.2, (sh.to - sh.from) / 2)).toFixed(2), c = camAt(t);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SW}" height="${SH}"><defs>${puppetDefs()}</defs>${compose(t, Math.round(t * 25), c, { sharp: S, soft: B }).replace(/ filter="url\(#paper\)"/g, '')}</svg>`;
-    const png = new Resvg(svg, { fitTo: { mode: 'width', value: 960 } }).render().asPng();
+    const png = new Resvg(svg, { fitTo: { mode: 'width', value: 960 }, font: { fontFiles: ['fraunces-700.ttf', 'patrick-hand-400.ttf'].map((f) => new URL(`../content/fonts/${f}`, import.meta.url).pathname), loadSystemFonts: false, defaultFontFamily: 'Fraunces' } }).render().asPng();
     const pf = `/tmp/st-${tag}-${i}.png`, jf = `/tmp/st-${tag}-${i}.jpg`;
     await writeFileP(pf, png);
     execFileSync(FF, ['-y', '-loglevel', 'error', '-i', pf, '-q:v', '4', jf]);

@@ -31,8 +31,8 @@ export const STAGE = {
 export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride = 0, log = false }) {
   const scene = ep.script.scenes.find((s) => s.id === SCENE);
   const FFMPEG = ffmpeg;
-  const stage = ep.stage?.[SCENE] || STAGE[SCENE] || { cast: {}, moves: [] }; // staging reviewed on /episode, else the built-in plan
-  stage.moves ||= [];
+  const base = ep.stage?.[SCENE] || STAGE[SCENE] || { cast: {}, moves: [] }; // staging reviewed on /episode, else the built-in plan
+  const stage = { ...base, moves: [...(base.moves || [])] };                  // a copy: the automatic moves below are never saved
   const GROUND = (stage.groundY ? Math.min(0.985, Math.max(0.6, stage.groundY)) : 0.955) * H; // where feet stand in this place
   const SIZE = Math.min(1.3, Math.max(0.55, stage.size || 1)); // the cast smaller for a far view, larger for a near one
   const img = ep.images[SCENE];
@@ -81,6 +81,16 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const cuts = best(0, -1)[1];
     return scene.lines.map((l, i) => ({ who: l.who, start: startOf(i ? cuts[i - 1] : -1), end: endOf(i < n - 1 ? cuts[i] : G) }));
   }
+  // Ruby writes whenever she says she's writing (Jeff, 24 Dec: "she is going to be doing this a lot"): the notebook comes
+  // up as the word is said and she keeps writing a moment after the line, unless the staging already has her writing then
+  const WRITE_RE = /\b(writ\w*|put(?:ting)? (?:that|it) (?:in|down)|jot\w*|note (?:that|it))\b/i;
+  scene.lines.forEach((l, i) => {
+    if (l.who !== 'ruby' || !WRITE_RE.test(l.text) || !times[i] || !stage.cast?.ruby) return;
+    if (stage.moves.some((m) => m.who === 'ruby' && m.kind === 'write' && m.from != null && i >= m.from && i <= (m.to ?? m.from))) return;
+    const w = times[i].words?.find((x) => /^(writ|put|jot|note)/i.test(String(x[2] || '')));
+    const at = w ? w[0] : times[i].start + 0.2;
+    stage.moves.push({ who: 'ruby', kind: 'write', at, dur: Math.max(1.8, times[i].end - at + 1.4), auto: true });
+  });
   if (log) console.log('timings', times.map((t) => `${t.who} ${t.start.toFixed(2)}-${t.end.toFixed(2)}`).join(' | '));
 
   const WIDE_CAM = { z: 1, cx: W / 2, cy: H / 2 };
@@ -167,7 +177,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // THE WALK (23 Dec 2026): the stride is tied to the distance walked, so feet stay planted (P.strideOf per character);
   // the walk fades in and out, leans back a touch before the first step and settles after the last, and turns are a
   // paper puppet turning round (squashes thin over a fifth of a second) instead of a flip.
-  function rawAt(p, t) {
+  let FACE = null; // facing events worked out below (who turns to whom, line by line)
+  function rawAt(p, t, auto = true) {
     let x = p.pos.x, facing = p.pos.facing, walk = null;
     const g = P.GAIT[p.who], stride = P.strideOf(p.who) * p.pos.scale;
     for (const w of WALKS[p.who]) {
@@ -190,7 +201,44 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       }
     }
     for (const m of stage.moves.filter((q) => q.who === p.who && q.kind === 'turn')) if (t >= lineAt(m.from).start - 0.2 && !(walk && walk.w > 0.01)) facing = m.facing < 0 ? -1 : 1;
+    if (auto && FACE?.[p.who] && !(walk && walk.w > 0.01)) { const e = FACE[p.who].findLast((q) => t >= q.t); if (e) facing = e.facing; }
     return { x, facing, walk };
+  }
+  // FACING (Jeff, 24 Dec: "characters looking in opposite directions… looks weird unless it's intentional"): in a
+  // conversation, whoever listens turns to whoever is talking, the talker turns to the one they're answering, and when
+  // someone points at the place, everyone turns to it. Kept as it is: an explicit 'turn' (through its line, or to its 'to'),
+  // anyone watching the place's creatures (stage.extras, e.g. the pelicans), the phone call, narration, and lines under 1s;
+  // nobody turns twice within 1.6s, and someone with people on both sides only turns for a line of 2s or more.
+  if (stage.autoFace !== false && people.length > 1) {
+    FACE = Object.fromEntries(people.map((p) => [p.who, []]));
+    const extrasX = (stage.extras || []).length ? stage.extras.reduce((a, e) => a + e.x, 0) / stage.extras.length * W : null;
+    const watcher = (p) => extrasX != null && Math.sign(extrasX - p.pos.x) === p.pos.facing;
+    const cur = Object.fromEntries(people.map((p) => [p.who, p.pos.facing])), last = Object.fromEntries(people.map((p) => [p.who, -9]));
+    const lock = Object.fromEntries(people.map((p) => [p.who, -1]));
+    const xAt = (q, t) => rawAt(q, t, false).x;
+    const push = (p, t, f, force = false) => { if (!f || (f === cur[p.who] && !force)) return; if (!force && t - last[p.who] < 1.6) return; FACE[p.who].push({ t, facing: f }); cur[p.who] = f; last[p.who] = t; };
+    times.forEach((l, i) => {
+      for (const p of people) { const turn = stage.moves.find((m) => m.who === p.who && m.kind === 'turn' && m.from === i); if (turn) { lock[p.who] = turn.to ?? i; push(p, l.start - 0.2, turn.facing < 0 ? -1 : 1, true); } }
+      const len = l.end - l.start; if (len < 1) return;
+      if (callSpan && l.start >= callSpan[0] && l.start <= callSpan[1]) return;
+      const free = (p) => i > lock[p.who];
+      const toward = (p, x, t) => { const d = x - xAt(p, t); return Math.abs(d) > 40 ? Math.sign(d) : 0; };
+      if (target && stage.moves.some((m) => m.kind === 'point' && i >= m.from && i <= (m.to ?? m.from))) { for (const p of people) if (free(p)) push(p, l.start - 0.1, toward(p, target.x, l.start)); return; }
+      const sp = people.find((p) => p.who === l.who); if (!sp) return; // narration: everyone stays as they are
+      const sx = xAt(sp, l.start);
+      if (free(sp)) {
+        let prev = null; for (let j = i - 1; j >= 0 && !prev; j--) if (times[j].who !== l.who) prev = people.find((p) => p.who === times[j].who) || (times[j].who === 'narrator' ? null : undefined);
+        const others = people.filter((q) => q !== sp), sides = new Set(others.map((q) => Math.sign(xAt(q, l.start) - sx)));
+        if (prev) push(sp, l.start - 0.3, toward(sp, xAt(prev, l.start), l.start));
+        else if (sides.size === 1) push(sp, l.start - 0.3, [...sides][0]);
+      }
+      for (const p of people) {
+        if (p === sp || !free(p) || watcher(p)) continue;
+        const px = xAt(p, l.start), between = people.some((q) => q !== p && xAt(q, l.start) < px) && people.some((q) => q !== p && xAt(q, l.start) > px);
+        if (between && len < 2) continue;
+        push(p, l.start + 0.15, toward(p, sx, l.start));
+      }
+    });
   }
   function posAt(p, t) {
     const r = rawAt(p, t);
@@ -280,7 +328,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       let face = W_.wow > 0.4 ? 'wow' : W_.think > 0.4 ? 'think' : '';
       let blink = blinkAt(p.who)(t) ? 1 : 0;
       if (W_.laugh > 0.4) { blink = 1; mouth = Math.max(mouth, 0.55 + Math.abs(Math.sin(t * 11)) * 0.35); }
-      const lookY = W_.lookdown + W_.crouch * 0.8 - W_.lookup - W_.think * 0.7;
+      const lookY = W_.lookdown + W_.crouch * 0.8 - W_.lookup - W_.think * 0.7 + (p.who === 'ruby' ? W_.write * 0.8 : 0);
       let look = 0;
       if (pointing > 0.3 && target) look = Math.sign((target.x - pos.x) * pos.facing) * pointing;
       else if (speaking && !talking && where[speaking.who]) look = Math.sign((where[speaking.who].x - pos.x) * pos.facing) * 0.7;
@@ -417,7 +465,42 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const layerView = (c, k) => { const z = 1 + (c.z - 1) * k, vw = W / z, vh = H / z;
     return { z, vw, vh, cx: Math.min(W - vw / 2, Math.max(vw / 2, W / 2 + (c.cx - W / 2) * k)), cy: Math.min(H - vh / 2, Math.max(vh / 2, H / 2 + (c.cy - H / 2) * k)) }; };
   const layerCam = (c, k) => { const v = layerView(c, k); return `translate(${W / 2} ${H / 2}) scale(${v.z.toFixed(4)}) translate(${(-v.cx).toFixed(1)} ${(-v.cy).toFixed(1)})`; };
-  function compose(t, f, c, bg, { blend = false } = {}) {
+  // WORDS ON SCREEN (Jeff, 24 Dec: show "mulu" and "mullu" as Gran says them): a move {kind:'word', text, sub, from,
+  // match (the spoken word to land on) | at, dur, icon: fish|snake} puts a paper card at the top of the picture, on
+  // whichever side is clear of the cast, from the moment the word is said
+  const WORDS = stage.moves.filter((m) => m.kind === 'word' && m.text).map((m) => {
+    const l = times[m.from ?? 0]; let at = m.at;
+    if (at == null && m.match && l?.words) { const w = l.words.find((x) => String(x[2] || '').toLowerCase().replace(/[^a-z]/g, '') === m.match.toLowerCase().replace(/[^a-z]/g, '')); if (w) at = w[0]; }
+    if (at == null) at = l ? l.start : 0;
+    return { ...m, at, until: at + (m.dur || Math.max(3.4, (l ? l.end - at : 0) + 1)) };
+  });
+  const sideOf = new Map();
+  const ICONS = {
+    fish: () => `<g transform="scale(0.2)">${drawProp('fish', 0)}</g>`,
+    snake: () => `<g transform="scale(0.9)"><path d="M-70 30 Q-40 -20 -5 10 Q30 40 55 0 Q70 -22 86 -14" fill="none" stroke="#1f1b1a" stroke-width="22" stroke-linecap="round"/>
+      <path d="M-66 40 Q-40 -6 -5 22 Q30 52 58 12" fill="none" stroke="#c9423a" stroke-width="8" stroke-linecap="round"/>
+      <ellipse cx="92" cy="-16" rx="20" ry="14" fill="#1f1b1a"/><circle cx="98" cy="-20" r="3.5" fill="#fff"/><path d="M112 -14 l12 -3 M112 -14 l12 4" stroke="#c9423a" stroke-width="3" stroke-linecap="round"/></g>`,
+  };
+  function wordCards(t) {
+    return WORDS.map((m, i) => {
+      if (t < m.at - 0.05 || t > m.until + 0.4) return '';
+      if (!sideOf.has(i)) {
+        const cw = 640, samples = []; for (let u = m.at + 0.3; u <= m.until; u += 0.5) samples.push(castBoxes(u)); // clear of the cast for as long as it's up, through cuts
+        const over = (x0) => samples.flat().reduce((a, b) => a + Math.max(0, Math.min(x0 + cw, b.x1) - Math.max(x0, b.x0)) * Math.max(0, Math.min(330, b.y1) - Math.max(40, b.y0)), 0);
+        sideOf.set(i, over(60) <= over(W - 60 - cw) ? 1 : -1);
+      }
+      const side = sideOf.get(i), cx = side > 0 ? 60 + 320 : W - 60 - 320, k = Math.min(1, (t - m.at) / 0.35), pop = k < 1 ? 1 - (1 - k) * (1 - k) * 1.15 + Math.sin(k * Math.PI) * 0.12 : 1;
+      const out = Math.max(0, Math.min(1, (m.until + 0.4 - t) / 0.4)), rot = side > 0 ? -2.5 : 2.5;
+      return `<g transform="translate(${cx} 200) rotate(${rot}) scale(${Math.max(0.01, pop).toFixed(3)})" opacity="${out.toFixed(2)}">
+        <rect x="-312" y="-118" width="624" height="236" rx="18" fill="#2a1d10" opacity="0.16" transform="translate(8 10)"/>
+        <rect x="-312" y="-118" width="624" height="236" rx="18" fill="#fffdf6" stroke="#e2d7bf" stroke-width="4"/>
+        <text x="0" y="-2" text-anchor="middle" font-family="Fraunces" font-size="104" fill="#306ca4">${m.text}</text>
+        <text x="0" y="74" text-anchor="middle" font-family="Patrick Hand" font-size="46" fill="#1a2e3a">${m.sub || ''}</text>
+        ${m.icon && ICONS[m.icon] ? `<g transform="translate(${side > 0 ? 250 : -250} -112) rotate(${side > 0 ? 8 : -8})"><circle r="70" fill="#fffdf6" stroke="#e2d7bf" stroke-width="4"/>${ICONS[m.icon]()}</g>` : ''}</g>`;
+    }).join('');
+  }
+  function compose(t, f, c, bg, opts) { return composeScene(t, f, c, bg, opts) + wordCards(t); }
+  function composeScene(t, f, c, bg, { blend = false } = {}) {
     const sh = shotAt(t);
     if (sh.kind === 'call') {
       const speaking = times.find((l) => t >= l.start - 0.05 && t <= l.end + 0.05);
@@ -483,5 +566,5 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       const sx = (v) => (v - c.cx) * c.z + W / 2, sy = (v) => (v - c.cy) * c.z + H / 2;
       return { who: p.who, x0: sx(q.x - hw), x1: sx(q.x + hw), y0: sy(q.y - h), y1: sy(q.y) }; });
   }
-  return { scene, stage, times, shots, camAt, shotAt, frame, compose, castBoxes, DUR, people, env, sounds };
+  return { scene, stage, times, shots, camAt, shotAt, frame, compose, castBoxes, DUR, people, env, sounds, FACE };
 }

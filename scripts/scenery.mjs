@@ -98,6 +98,20 @@ const P = {
     <path d="M150 -190 Q240 -120 330 -140 Q380 -150 395 -170 Q300 -165 165 -215Z" fill="#f2b8a6" stroke="#b9786a" stroke-width="6" transform="rotate(${Math.sin(t * 1.7) * 2} 150 -200)"/>
     <path d="M160 -222 L400 -178 Q405 -168 395 -166 L158 -200Z" fill="#f3d27e" stroke="#b98d3a" stroke-width="6"/>
     <circle cx="138" cy="-222" r="15" fill="#f6dc8a"/><circle cx="138" cy="-222" r="8" fill="${INK}"/><circle cx="141" cy="-225" r="2.6" fill="#fff"/></g></g>`,
+  // pipis (eugarie): little smooth wedge shells, pale with a lilac blush, sitting in wet sand (Jeff, 24 Dec: "show a pippi in the sand")
+  pipi: (t) => {
+    const shell = (x, y, r, k, sunk) => `<g transform="translate(${x} ${y}) rotate(${r}) scale(${k})">
+      <path d="M-100 28 Q-78 -58 0 -64 Q78 -58 104 22 Q2 58 -100 28Z" fill="#f2e6d6" stroke="#b9a088" stroke-width="6"/>
+      <path d="M-70 22 Q-52 -36 2 -40 Q56 -36 76 18" fill="none" stroke="#c7a6c4" stroke-width="7" opacity="0.8"/>
+      <path d="M-42 18 Q-30 -14 4 -16 Q36 -14 48 14" fill="none" stroke="#c7a6c4" stroke-width="6" opacity="0.6"/>
+      <path d="M-60 -30 Q-30 -52 10 -52" stroke="#fff" stroke-width="7" opacity="0.7" fill="none" stroke-linecap="round"/>
+      ${sunk ? `<path d="M-120 ${sunk} Q0 ${sunk - 14} 120 ${sunk} L120 80 L-120 80Z" fill="#d6c095"/>` : ''}</g>`;
+    const bub = [0, 1, 2].map((i) => { const k = ((t * 0.35 + i / 3) % 1); return `<circle cx="${-150 + i * 140}" cy="${60 - k * 120}" r="${6 + 3 * i}" fill="none" stroke="#fff" stroke-width="3" opacity="${(0.7 * (1 - k)).toFixed(2)}"/>`; }).join('');
+    return `<ellipse cx="0" cy="60" rx="340" ry="150" fill="#dcc79c" stroke="#b9a274" stroke-width="7"/>
+      <ellipse cx="-80" cy="90" rx="170" ry="60" fill="#c9b385" opacity="0.7"/><ellipse cx="150" cy="40" rx="110" ry="40" fill="#c9b385" opacity="0.5"/>
+      ${[[-230, 120], [250, 110], [-20, 170], [120, 150]].map(([x, y]) => `<ellipse cx="${x}" cy="${y}" rx="9" ry="5" fill="#a88f62"/>`).join('')}
+      ${shell(-160, 40, -14, 1.05, 0)}${shell(70, -10, 10, 1.25, 0)}${shell(220, 85, 24, 0.9, 30)}${shell(-30, 120, -4, 0.8, 22)}${bub}`;
+  },
   rock: () => `<path d="M-280 160 Q-300 -40 -150 -170 Q20 -260 170 -150 Q300 -50 270 160 Z" fill="#a08a72" stroke="#6e5c49" stroke-width="9"/>
     <path d="M-180 60 Q-60 0 60 40 Q160 70 230 20" stroke="#c7b39a" stroke-width="18" fill="none" opacity="0.7"/><path d="M-120 -80 Q0 -120 120 -90" stroke="#c7b39a" stroke-width="14" fill="none" opacity="0.6"/>`,
 };

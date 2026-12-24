@@ -297,7 +297,7 @@ export function ruby({ x, y, scale, facing = 1, t = 0, vis = '', mouth = 0, blin
         <rect x="-140" y="-560" width="64" height="78" rx="26" fill="${K.teal}" stroke="${K.tealD}" stroke-width="4"/>
         <rect x="-130" y="-494" width="44" height="146" rx="20" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/>
         <rect x="-140" y="-560" width="64" height="212" rx="26" fill="#1a1208" opacity="0.1"/>
-        <g transform="rotate(${-4 - write * 40} -108 -350) translate(0 ${-write * 40})">${grip(-108, -350, 23, K.rubySkin, K.rubySkinD, notebook(-150, -358, 84, 120))}</g></g>
+        <g transform="rotate(${-4 - write * 40} -108 -350) translate(0 ${-write * 40})">${grip(-108, -350, 23, K.rubySkin, K.rubySkinD, write > 0.5 ? '' : notebook(-150, -358, 84, 120))}</g></g>
       </g>
       <g filter="url(#lift)">
         <path d="M-18 -660 L18 -660 L20 -560 L-20 -560 Z" fill="${K.rubySkinD}"/>
@@ -323,10 +323,31 @@ export function ruby({ x, y, scale, facing = 1, t = 0, vis = '', mouth = 0, blin
           ${kidMouth(66, -704, 20, mouth, undefined, undefined, face, vis)}
         </g>
       </g>
-      <g transform="translate(86 -548)">${kidArm(arm, 175, K.teal, K.tealD, K.rubySkin, K.rubySkinD, point)}</g>
+      ${write > 0.5 ? openBook(t, write) : ''}
+      <g transform="translate(86 -548)">${kidArm(write > 0.5 && !point ? 96 + Math.sin(t * 17) * 4 : arm, 175, K.teal, K.tealD, K.rubySkin, K.rubySkinD, point)}</g>
+      ${write > 0.5 && !point ? pencil(86 + 179 * Math.cos((96 + Math.sin(t * 17) * 4) * Math.PI / 180), -548 + 179 * Math.sin((96 + Math.sin(t * 17) * 4) * Math.PI / 180)) : ''}
     </g>
     </g>
   </g>`;
+}
+// Ruby writing (Jeff, 24 Dec: "an action for her to actually write in her notepad"): the notebook open in front of her,
+// lines of her writing growing across the page, the pencil in her hand moving in small strokes
+function openBook(t, k) {
+  const lines = [0, 1, 2, 3].map((i) => { const grow = Math.max(0, Math.min(1, ((t * 0.55) % 2.4) - i * 0.45)); if (grow <= 0) return '';
+    const y0 = -450 + i * 17, n = Math.max(2, Math.round(14 * grow)); let d = `M-14 ${y0}`; for (let j = 1; j <= n; j++) d += ` L${(-14 + j * 5.2).toFixed(1)} ${(y0 - 3 * Math.sin(j * 1.7 + i)).toFixed(1)}`;
+    return `<path d="${d}" stroke="#41506a" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`; }).join('');
+  return `<g filter="url(#lift)" transform="rotate(-6 60 -420)" opacity="${Math.min(1, (k - 0.5) * 4).toFixed(2)}">
+    <path d="M-30 -470 L60 -462 L60 -372 L-30 -380Z" fill="#5a9a45" stroke="#3f7431" stroke-width="4"/>
+    <path d="M60 -462 L150 -470 L150 -380 L60 -372Z" fill="#5a9a45" stroke="#3f7431" stroke-width="4"/>
+    <path d="M-22 -464 L60 -456 L60 -378 L-22 -385Z" fill="#fbf6e6" stroke="#d8ccb0" stroke-width="3"/>
+    <path d="M60 -456 L142 -464 L142 -385 L60 -378Z" fill="#fbf6e6" stroke="#d8ccb0" stroke-width="3"/>
+    ${[0, 1, 2, 3].map((i) => `<path d="M68 ${-446 + i * 17} L134 ${-452 + i * 17}" stroke="#c9d6e2" stroke-width="2"/>`).join('')}
+    <g transform="translate(0 -2)">${lines}</g>
+    <path d="M60 -460 L60 -374" stroke="#3f7431" stroke-width="4"/></g>`;
+}
+function pencil(hx, hy) {
+  return `<g transform="translate(${hx.toFixed(1)} ${hy.toFixed(1)}) rotate(-35)"><rect x="-8" y="-70" width="16" height="64" rx="3" fill="#f2c14e" stroke="#b98d3a" stroke-width="3"/>
+    <rect x="-8" y="-78" width="16" height="10" rx="3" fill="#e89a9a"/><path d="M-8 -6 L8 -6 L0 14Z" fill="#f3dfb8" stroke="#b98d3a" stroke-width="3"/><path d="M-3 6 L3 6 L0 14Z" fill="#2b2523"/></g>`;
 }
 export const rubyShoulder = ({ x, y, scale, facing = 1 }) => ({ x: x + 86 * scale * facing, y: y - 548 * scale });
 
