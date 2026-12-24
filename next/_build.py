@@ -331,7 +331,7 @@ def home():
 BIO = "I'm Jeff Teale, dad of three (6, 4 and 2) on the Sunshine Coast. In another life I travelled the world as a singer with The Ten Tenors, performed with Opera Australia and in professional musical theatre — and one of my most memorable, fulfilling experiences was taking the original adaptation of the children's picture book Pete the Sheep to theatres in every state and territory of Australia. Gran's Van takes me back to that joy: stories, songs and a van full of kids discovering this country. Only now the audience is my own three — and, I hope, yours. Every Monday in 2027, Gran, Ruby and Sam visit a real Australian place. Come along."
 PHOTO_ALT = 'Jeff Teale, creator of Gran\'s Van, smiling in a navy jacket'
 def photo_card(cls=''):
-    return f'''<figure class="pcard {cls}"><span class="tape" aria-hidden="true"></span><img src="/jeff-teale.jpg" width="900" height="1125" alt="{E(PHOTO_ALT)}" loading="lazy" decoding="async"><figcaption>Jeff Teale, creator</figcaption></figure>'''
+    return f'''<figure class="pcard {cls}"><img src="/jeff-teale.jpg" width="900" height="1125" alt="{E(PHOTO_ALT)}" loading="lazy" decoding="async"><figcaption>Jeff Teale, creator</figcaption></figure>'''
 
 def about():
     import re
