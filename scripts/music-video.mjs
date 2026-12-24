@@ -298,14 +298,15 @@ function outro(t) {
     <rect x="${W / 2 - 300}" y="580" width="600" height="80" rx="40" fill="${C.paper}"/><text x="${W / 2}" y="633" text-anchor="middle" font-family="Patrick Hand" font-size="50" fill="${C.ink}">A new place every Monday</text></g>`;
   return s;
 }
-function wipe(t, a, colour = C.terra, D = 0.34) {
-  const k = (t - a) / D; if (k <= 0 || k >= 1) return '';
-  const x = -W * 0.4 + k * W * 1.8, tear = (o) => Array.from({ length: 25 }, (_, i) => `${(x + o + Math.sin(i * 2.3) * 18).toFixed(0)},${(i * H / 24).toFixed(0)}`).join(' ');
-  return `<polygon points="${tear(-W * 0.55)} ${tear(0).split(' ').reverse().join(' ')}" fill="${colour}"/><polygon points="${tear(-W * 0.55 - 26)} ${tear(-W * 0.55).split(' ').reverse().join(' ')}" fill="${C.paper}"/>`;
-}
+// TRANSITIONS (Jeff, 25 Dec: no page-turn wipes): cuts within a section land straight on the sung word; between sections
+// the next picture dissolves in over 0.4 s, starting on the downbeat
+function wipe() { return ''; }
+const SECTIONS = [[0, intro], [S.v1, verse1], [S.c1, chorus1], [S.v2, verse2], [S.c2, chorus2], [S.br, bridge], [S.c3, chorus3], [S.out, outro]];
+const XF = 0.4;
 function frame(t) {
-  let s = t < S.v1 ? intro(t) : t < S.c1 ? verse1(t) : t < S.v2 ? chorus1(t) : t < S.c2 ? verse2(t) : t < S.br ? chorus2(t) : t < S.c3 ? bridge(t) : t < S.out ? chorus3(t) : outro(t);
-  [S.v1, S.c1, S.v2, S.c2, S.br, S.c3, S.out].forEach((a, i) => { s += wipe(t, a - 0.17, [C.ocean, C.terra, C.deep, C.terra, C.night, C.sun, C.ocean][i]); });
+  let i = SECTIONS.length - 1; while (i > 0 && t < SECTIONS[i][0]) i--;
+  const [a, fn] = SECTIONS[i], k = i > 0 ? (t - a) / XF : 1;
+  const s = k < 1 ? SECTIONS[i - 1][1](t) + `<g opacity="${Math.max(0, k).toFixed(3)}">${fn(t)}</g>` : fn(t);
   return s + lyrics(t);
 }
 const render = (body) => new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs>${body}</svg>`,
