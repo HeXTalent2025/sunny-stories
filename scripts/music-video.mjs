@@ -7,7 +7,7 @@
 //   0:43 verse 2: the words, shown: a red dirt road, rainforest rain, a sandy beach, a sunburnt plain (cut on the sung word),
 //        the passport stamp, waving goodbye in a country town
 //   1:00 chorus: singing along in snow country, then in a big city
-//   1:17 bridge: an outback night by the van, stars, Ruby writing, Gran and Sam looking up
+//   1:17 bridge: campfire by the van · moonlit hills, then the ocean swell · Sam listening, a shooting star · sunrise
 // (Jeff, 24 Dec: "the clip is very beach" → Mooloolaba only where the story needs it: the start, stamp 1, Gran's line, the end card)
 //   1:34 final chorus: landscapes flashing on the beat, stamp 1, confetti
 //   1:51 outro: "Where to next?" over the map with a "?", Gran's line, the van drives off, end card
@@ -224,13 +224,54 @@ function chorus2(t) {
   return land(snow ? 'Snow country' : 'Big cities', t, snow ? S.c2 : mid, BAR * 4) + P.van({ x: W * 0.82, y: GROUND, scale: 0.6, facing: -1, t })
     + cast(t, { sing: 1, wave: Math.floor((t - S.c2) / BAR) % 2 === 1 }) + wipe(t, mid - 0.17, C.ocean);
 }
+// THE BRIDGE (Jeff, 25 Dec: "the image is still for the entire bridge"): four pictures, one per line, cut on its first word.
+// "Every place has a story to tell" a campfire by the van · "Old as the hills…" moonlit hills, then on "ocean" the swell
+// rolling in under the moon · "Listen close…" Sam up close, a shooting star on "hear" · "Something true…" the sun comes up
+const NIGHT = (k = 1) => `<rect width="${W}" height="${H}" fill="${C.night}" opacity="${(0.72 * k).toFixed(2)}"/>`;
+const STARS = (t, k = 1, n = 70) => { let s = ''; for (let i = 0; i < n; i++) { const x = (i * 271) % W, y = (i * 137) % (H * 0.5), tw = 0.5 + 0.5 * Math.sin(t * 2 + i); s += `<circle cx="${x}" cy="${y}" r="${1.5 + (i % 3)}" fill="#fff" opacity="${((0.5 + 0.5 * tw) * k).toFixed(2)}"/>`; } return s; };
+const MOON = (x, y, r = 56, k = 1) => `<circle cx="${x}" cy="${y}" r="${r * 1.6}" fill="#fff6d8" opacity="${(0.12 * k).toFixed(2)}"/><circle cx="${x}" cy="${y}" r="${r}" fill="#fff6d8" opacity="${k}"/>`;
+function fire(x, y, t) {
+  const f = (i) => 0.85 + 0.15 * Math.sin(t * 13 + i * 2.1);
+  let s = `<ellipse cx="${x}" cy="${y - 20}" rx="260" ry="120" fill="#ffb347" opacity="0.13"/>`;
+  s += `<rect x="${x - 70}" y="${y - 18}" width="140" height="20" rx="10" fill="#6b4a2f" transform="rotate(-12 ${x} ${y})"/><rect x="${x - 70}" y="${y - 18}" width="140" height="20" rx="10" fill="#5a3d26" transform="rotate(12 ${x} ${y})"/>`;
+  s += `<path d="M${x - 46} ${y - 10} Q${x - 40} ${y - 90 * f(1)} ${x} ${y - 150 * f(2)} Q${x + 42} ${y - 90 * f(3)} ${x + 46} ${y - 10}Z" fill="#f2903d"/><path d="M${x - 24} ${y - 10} Q${x - 18} ${y - 60 * f(4)} ${x} ${y - 96 * f(5)} Q${x + 20} ${y - 60 * f(6)} ${x + 24} ${y - 10}Z" fill="#f7d26a"/>`;
+  for (let i = 0; i < 9; i++) { const k = ((t * 0.6 + i / 9) % 1); s += `<circle cx="${(x + Math.sin(i * 7 + t * 2) * 30 * k + (i - 4) * 6).toFixed(1)}" cy="${(y - 120 - k * 360).toFixed(1)}" r="${(4 - 3 * k).toFixed(1)}" fill="#ffd27a" opacity="${(1 - k).toFixed(2)}"/>`; }
+  return s;
+}
+function swell(t, k = 1) { // moonlit sea: rolling bands and a shimmering path under the moon
+  let s = `<rect y="${H * 0.52}" width="${W}" height="${H * 0.48}" fill="#21406f" opacity="${k}"/>`;
+  for (let r = 0; r < 7; r++) { const y0 = H * 0.55 + r * r * 9 + r * 22, amp = 6 + r * 3, ph = t * (0.9 + r * 0.12) + r; let d = `M0 ${H}`; for (let x = 0; x <= W; x += 30) d += ` L${x} ${(y0 + Math.sin(x / (130 + r * 30) + ph) * amp).toFixed(1)}`; s += `<path d="${d} L${W} ${H}Z" fill="${['#2a4b7d', '#2f5689', '#356195', '#3b6ba0', '#4276ab', '#4a80b4', '#548bbd'][r]}" opacity="${(0.9 * k).toFixed(2)}"/>`; }
+  for (let i = 0; i < 26; i++) { const y = H * 0.56 + i * 17, w = 30 + i * 9, o = 0.35 + 0.35 * Math.sin(t * 3 + i * 1.7); s += `<rect x="${(W * 0.72 - w / 2 + Math.sin(t * 2 + i) * 14).toFixed(1)}" y="${y}" width="${w}" height="5" rx="2.5" fill="#fff6d8" opacity="${(o * k).toFixed(2)}"/>`; }
+  return s;
+}
 function bridge(t) {
-  const lift = ease(S.c3 - BAR * 2, S.c3, t);
-  let s = land('Red deserts', t, S.br, SEC) + `<rect width="${W}" height="${H}" fill="${C.night}" opacity="${0.72 * (1 - lift)}"/>`;
-  for (let i = 0; i < 70; i++) { const x = (i * 271) % W, y = (i * 137) % (H * 0.5), tw = 0.5 + 0.5 * Math.sin(t * 2 + i); s += `<circle cx="${x}" cy="${y}" r="${1.5 + (i % 3)}" fill="#fff" opacity="${(0.5 + 0.5 * tw) * (1 - lift)}"/>`; }
-  s += `<circle cx="${W * 0.82}" cy="${H * 0.16}" r="56" fill="#fff6d8" opacity="${1 - lift}"/>`;
-  s += P.van({ x: W * 0.78, y: GROUND, scale: 0.6, facing: -1, t });
-  s += cast(t, { gran: { lookY: -0.6 * (1 - lift) }, sam: { lookY: -0.7 * (1 - lift) }, ruby: { write: 1 }, sing: 0 });
+  const L = ['every', 'old', 'listen', 'something'].map((w, i) => wordT('br', w, S.br + BAR * 2 * i) - 0.1);
+  const tOcean = wordT('br', 'ocean', L[1] + BAR), tHear = wordT('br', 'hear', L[2] + BAR);
+  let s;
+  if (t < L[1]) { // a campfire by the van, the three of them round it, Gran telling it
+    s = land('Red deserts', t, S.br, L[1] - S.br) + NIGHT(0.8) + STARS(t) + MOON(W * 0.84, H * 0.15)
+      + P.van({ x: W * 0.9, y: GROUND, scale: 0.6, facing: -1, t }) + `<g transform="translate(${W * 0.47} ${GROUND + 4}) scale(1.7) translate(${-W * 0.47} ${-(GROUND + 4)})">${fire(W * 0.47, GROUND + 4, t)}</g>`
+      + P.gran({ x: W * 0.3, y: GROUND, scale: SC, facing: 1, t, blink: blink(0.3, t), arm: -10 + 18 * Math.sin(t * 1.6), lookY: 0.1 })
+      + P.ruby({ x: W * 0.62, y: GROUND, scale: SC * REL.ruby, facing: -1, t, blink: blink(1.4, t), look: -0.4 })
+      + P.sam({ x: W * 0.71, y: GROUND + 6, scale: SC * REL.sam, facing: -1, t, blink: blink(2.2, t), look: -0.4 })
+      + `<rect width="${W}" height="${H}" fill="#ff9a3d" opacity="0.06"/>`;
+  } else if (t < tOcean) { // old as the hills: the ranges under the moon, drifting
+    const k = clamp((t - L[1]) / (tOcean - L[1]));
+    s = `<g transform="translate(${-60 * k} 0)">` + land('Red deserts', t, L[1], tOcean - L[1]) + '</g>' + NIGHT(0.78) + STARS(t, 1, 90) + MOON(W * (0.3 + 0.1 * k), H * 0.2, 70);
+  } else if (t < L[2]) { // …and the ocean swell
+    s = `<rect width="${W}" height="${H}" fill="${C.night}"/>` + STARS(t, 1, 90) + MOON(W * 0.72, H * 0.2, 70) + swell(t);
+  } else if (t < L[3]) { // listen close: Sam up close, eyes on the sky; a shooting star on "hear"
+    s = land('Red deserts', t, L[2], L[3] - L[2]) + NIGHT(0.82) + STARS(t, 1, 90)
+      + P.sam({ x: W * 0.62, y: H * 1.02, scale: 1.1 * REL.sam * 1.5, facing: -1, t, blink: blink(2.2, t), lookY: -0.8, look: -0.3 });
+    const k = clamp((t - tHear) / 0.9); if (k > 0 && k < 1) s += `<path d="M${W * 0.15 + k * 520} ${H * 0.12 + k * 170} l-${300} -${98}" stroke="#fff" stroke-width="7" stroke-linecap="round" opacity="${(1 - k).toFixed(2)}"/><circle cx="${W * 0.15 + k * 520}" cy="${H * 0.12 + k * 170}" r="7" fill="#fff"/>`;
+  } else { // something true, waiting for you: the sun comes up over the desert, the van and all three watching it
+    const up = ease(L[3], S.c3, t);
+    s = land('Red deserts', t, L[3], S.c3 - L[3]) + `<rect width="${W}" height="${H}" fill="#f7a64a" opacity="${(0.18 * up).toFixed(2)}"/>` + NIGHT(1 - up) + STARS(t, 1 - up)
+      + `<circle cx="${W * 0.62}" cy="${H * 0.66 - 300 * up}" r="${180}" fill="#ffd27a" opacity="${(0.25 * up).toFixed(2)}"/><circle cx="${W * 0.62}" cy="${H * 0.66 - 300 * up}" r="${95}" fill="#f6c14e" opacity="${up.toFixed(2)}"/>`
+      + P.van({ x: W * 0.8, y: GROUND, scale: 0.6, facing: -1, t })
+      + cast(t, { gx: W * 0.16, rx: W * 0.29, sx: W * 0.4, gran: { lookY: -0.3 }, ruby: { write: 1, facing: 1 }, sam: { lookY: -0.3, facing: 1 } });
+  }
+  for (const c of [L[1], tOcean, L[2], L[3]]) s += wipe(t, c - 0.1, C.night, 0.22);
   return s;
 }
 function chorus3(t) {
@@ -273,7 +314,7 @@ const render = (body) => new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" widt
 const V2 = { rain: wordT('v2', 'rainforest', S.v2 + BAR), sand: wordT('v2', 'sandy', S.v2 + BAR * 2), plain: wordT('v2', 'sunburnt', S.v2 + BAR * 3), stamp: wordT('v2', 'stamp', S.v2 + BAR * 4), wave: wordT('v2', 'wave', S.v2 + BAR * 6) };
 const BOARD = [['intro, Mooloolaba', 5.6], ['verse 1, Gran, red desert', S.v1 + 2], ['verse 1, Ruby, rainforest', S.v1 + BAR * 2 + 2], ['verse 1, Sam, the coast', S.v1 + BAR * 4 + 2], ['verse 1, one two three, country town', S.v1 + BAR * 6 + 3.2], ['chorus 1, the map', S.c1 + 5],
   ['verse 2, red dirt road', S.v2 + 0.9], ['verse 2, rainforest rain', V2.rain + 1], ['verse 2, sandy beach', V2.sand + 1], ['verse 2, sunburnt plain', V2.plain + 1.2], ['verse 2, stamp', V2.stamp + 1.6], ['verse 2, wave goodbye, country town', V2.wave + 1.5],
-  ['chorus 2, snow country', S.c2 + 4], ['chorus 2, big city', S.c2 + BAR * 4 + 4], ['bridge, outback night', S.br + 6], ['final chorus', S.c3 + BAR * 4 + 1], ['final chorus, confetti', S.c3 + BAR * 7], ['outro, where to next', S.out + 1.6], ['outro, Gran at Mooloolaba', S.out + 4], ['end card', S.out + 8.2]];
+  ['chorus 2, snow country', S.c2 + 4], ['chorus 2, big city', S.c2 + BAR * 4 + 4], ['bridge, campfire', S.br + 2], ['bridge, hills', S.br + BAR * 2 + 1], ['bridge, ocean swell', S.br + BAR * 3 + 1], ['bridge, listen close', S.br + BAR * 4 + 2], ['bridge, sunrise', S.br + BAR * 7], ['final chorus', S.c3 + BAR * 4 + 1], ['final chorus, confetti', S.c3 + BAR * 7], ['outro, where to next', S.out + 1.6], ['outro, Gran at Mooloolaba', S.out + 4], ['end card', S.out + 8.2]];
 if (process.env.BOARD) { BOARD.forEach(([name, t], i) => writeFileSync(`${out}.${String(i).padStart(2, '0')}.png`, render(frame(t)))); writeFileSync(`${out}.board.json`, JSON.stringify(BOARD)); console.log('board', BOARD.length); }
 else if (process.env.STILLS) { for (const t of process.env.STILLS.split(',').map(Number)) writeFileSync(`${out}.${t}.png`, render(frame(t))); console.log('stills'); }
 else {
