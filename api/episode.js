@@ -915,6 +915,15 @@ export default async function handler(req, res) {
       await redis.set('season_song', all);
       return res.json({ ok: true });
     }
+    if (action === 'stems') { // split one of our audio files into stems (ElevenLabs stem separation); the zip goes to Blob for a sandbox to mix
+      const url = String(req.body.url || ''), variation = req.body.variation === 'two_stems_v1' ? 'two_stems_v1' : 'six_stems_v1';
+      if (!/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url)) return res.status(400).json({ error: 'A Blob url' });
+      const fd = new FormData(); fd.append('file', new Blob([await fetch(url).then((r) => r.arrayBuffer())], { type: 'audio/mpeg' }), 'in.mp3'); fd.append('stem_variation_id', variation);
+      const r = await fetch('https://api.elevenlabs.io/v1/music/stem-separation?output_format=mp3_44100_192', { method: 'POST', headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY }, body: fd });
+      if (!r.ok) throw new Error(`ElevenLabs stems ${r.status}: ${(await r.text()).slice(0, 300)}`);
+      const zip = (await put(`season/stems-${Date.now().toString(36)}.zip`, Buffer.from(await r.arrayBuffer()), { access: 'public', contentType: 'application/zip', addRandomSuffix: true })).url;
+      return res.json({ zip });
+    }
     if (action === 'songChoose') {
       const all = (await redis.get('season_song')) || { options: [] };
       if (!all.options.some((o) => o.url === req.body.url)) return res.status(400).json({ error: 'Unknown option' });
