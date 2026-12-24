@@ -924,6 +924,12 @@ export default async function handler(req, res) {
       const zip = (await put(`season/stems-${Date.now().toString(36)}.zip`, Buffer.from(await r.arrayBuffer()), { access: 'public', contentType: 'application/zip', addRandomSuffix: true })).url;
       return res.json({ zip });
     }
+    if (action === 'songFull') { // the full-length theme song (music video, YouTube, playlists); the short chosen take stays the episode theme
+      const all = (await redis.get('season_song')) || { options: [] };
+      if (!all.options.some((o) => o.url === req.body.url)) return res.status(400).json({ error: 'Unknown option' });
+      all.full = req.body.url; await redis.set('season_song', all);
+      return res.json({ ok: true });
+    }
     if (action === 'songChoose') {
       const all = (await redis.get('season_song')) || { options: [] };
       if (!all.options.some((o) => o.url === req.body.url)) return res.status(400).json({ error: 'Unknown option' });
