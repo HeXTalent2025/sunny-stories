@@ -868,6 +868,18 @@ export default async function handler(req, res) {
       return res.json({ mood, url });
     }
     if (action === 'songUpload') { // the theme SONG (Jeff, 24 Dec): store the chosen instrumental theme with ElevenLabs so songs can start from it and stay close to it
+      if (req.body.url) { // any of our Blob files (e.g. a song take), so a new take can reuse its audio
+        const url = String(req.body.url);
+        if (!/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url)) return res.status(400).json({ error: 'A Blob url' });
+        const song = (await redis.get('season_song')) || { options: [] };
+        if (song.uploads?.[url]) return res.json({ songId: song.uploads[url] });
+        const fd = new FormData(); fd.append('file', new Blob([await fetch(url).then((r) => r.arrayBuffer())], { type: 'audio/mpeg' }), 'take.mp3');
+        const r = await fetch('https://api.elevenlabs.io/v1/music/upload', { method: 'POST', headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY }, body: fd });
+        if (!r.ok) throw new Error(`ElevenLabs upload ${r.status}: ${(await r.text()).slice(0, 300)}`);
+        const { song_id } = await r.json();
+        await redis.set('season_song', { ...song, uploads: { ...(song.uploads || {}), [url]: song_id } });
+        return res.json({ songId: song_id });
+      }
       const all = (await redis.get('season_theme')) || {};
       if (!all.chosen) return res.status(400).json({ error: 'Choose the theme first' });
       if (all.songId && all.songIdFor === all.chosen && !req.body.force) return res.json({ songId: all.songId });
