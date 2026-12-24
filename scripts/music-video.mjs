@@ -2,11 +2,13 @@
 // 1920×1080, every section its own idea, sing-along lyrics with each word lighting up as it's sung (word times from
 // action songWords on the vocal stem; LYRIC_TIMES=times.json, else each line gets its two bars).
 //   0:00 whistle: the Gran's Van stamp lands, the van rolls onto Mooloolaba beach
-//   0:09 verse 1: Gran's map, Ruby's notebook, Sam's binoculars, "one, two, three" and they hop to it
+//   0:09 verse 1: Gran's map in red desert, Ruby's notebook in rainforest, Sam's binoculars on a coast, "one, two, three" in a country town
 //   0:26 chorus: the paper map, a dotted ring spreading from Mooloolaba (no direction, no other place marked), the van bouncing
-//   0:43 verse 2: landscape postcards dealt onto the table, the passport stamp, waving goodbye
-//   1:00 chorus: all three at the beach singing along and waving to camera
-//   1:17 bridge: night over the van, stars, Ruby writing, Gran and Sam looking up
+//   0:43 verse 2: the words, shown: a red dirt road, rainforest rain, a sandy beach, a sunburnt plain (cut on the sung word),
+//        the passport stamp, waving goodbye in a country town
+//   1:00 chorus: singing along in snow country, then in a big city
+//   1:17 bridge: an outback night by the van, stars, Ruby writing, Gran and Sam looking up
+// (Jeff, 24 Dec: "the clip is very beach" → Mooloolaba only where the story needs it: the start, stamp 1, Gran's line, the end card)
 //   1:34 final chorus: landscapes flashing on the beat, stamp 1, confetti
 //   1:51 outro: "Where to next?" over the map with a "?", Gran's line, the van drives off, end card
 // Only Mooloolaba is ever named or shown; the landscapes are generic.
@@ -125,7 +127,24 @@ const LAND = [
   ['Islands', () => `<rect width="${PW}" height="${PH}" fill="#c6ecf4"/>${sun(830, 720, 90)}${waves(1000, '#38a2c2', 10)}<ellipse cx="380" cy="1040" rx="260" ry="70" fill="#efd9a8"/>${palm(360, 1010, 1)}${palm(470, 1020, 0.7)}<ellipse cx="880" cy="1080" rx="120" ry="34" fill="#efd9a8"/>${waves(1250, '#2f8fb8', 14, 1)}`],
   ['Big cities', () => `<rect width="${PW}" height="${PH}" fill="#f6d8b8"/>${sun(540, 700, 150, '#f7b267')}${[[40, 160, 620], [210, 130, 820], [350, 170, 520], [530, 140, 900], [680, 160, 640], [850, 190, 760]].map(([x, w, h], i) => `<rect x="${x}" y="${1500 - h}" width="${w}" height="${h}" fill="${['#6b8fb5', '#4f6f93', '#7fa3c4'][i % 3]}"/>${Array.from({ length: Math.floor(h / 90) }, (_, r) => `<rect x="${x + 24}" y="${1500 - h + 40 + r * 90}" width="${w - 48}" height="30" fill="#fbe7b8" opacity="0.7"/>`).join('')}`).join('')}<rect y="1500" width="${PW}" height="${PH}" fill="#8a8f96"/><rect y="1600" width="${PW}" height="12" fill="#f2e6c8" stroke-dasharray="0"/>${Array.from({ length: 8 }, (_, i) => `<rect x="${i * 150 + 20}" y="1640" width="90" height="14" fill="#f7f1e1"/>`).join('')}`],
   ['Tiny towns', () => `<rect width="${PW}" height="${PH}" fill="#cfe9f0"/>${sun(830, 720, 90)}${hills(1200, 40, '#c9d79a', 1, 2)}<rect y="1380" width="${PW}" height="${PH}" fill="#d9c49a"/>${[[60, 260], [340, 300], [660, 260]].map(([x, w], i) => `<g><rect x="${x}" y="1040" width="${w}" height="340" fill="${['#f3d6a4', '#e8b4a0', '#bfd8c6'][i]}"/><path d="M${x - 20} 1210 L${x + w + 20} 1210 L${x + w} 1170 L${x} 1170 Z" fill="${C.terra}"/>${[0, 1, 2].map((p) => `<rect x="${x + 20 + p * (w - 40) / 2.5}" y="1210" width="8" height="170" fill="#7a5a3a"/>`).join('')}<rect x="${x + w / 2 - 40}" y="1260" width="80" height="120" fill="#7a5a3a"/></g>`).join('')}<g transform="translate(960 1060)"><rect x="-8" y="0" width="16" height="320" fill="#8a8a8a"/><g>${[0, 60, 120, 180, 240, 300].map((a) => `<path d="M0 0 L${80 * Math.cos(a * Math.PI / 180)} ${80 * Math.sin(a * Math.PI / 180)}" stroke="#8a8a8a" stroke-width="10"/>`).join('')}</g></g>`],
+  ['Sunburnt plains', () => `<rect width="${PW}" height="${PH}" fill="#f7dca0"/>${sun(300, 1120, 120, '#f7a64a')}<rect y="1250" width="${PW}" height="${PH}" fill="#e0b55a"/><rect y="1250" width="${PW}" height="26" fill="#c99a45"/>${[[180, 1300, 0.7], [820, 1330, 0.9], [560, 1270, 0.45]].map(([x, y, k]) => `<g transform="translate(${x} ${y}) scale(${k})"><path d="M0 0 C-6 -90 10 -170 -4 -250 M-2 -170 q50 -30 70 -90" stroke="#efe6d6" stroke-width="22" fill="none" stroke-linecap="round"/><ellipse cx="-20" cy="-290" rx="120" ry="56" fill="#8aa36a"/><ellipse cx="70" cy="-250" rx="80" ry="40" fill="#7c9660"/></g>`).join('')}${Array.from({ length: 26 }, (_, i) => { const x = (i * 211) % PW, y = 1420 + ((i * 97) % 260); return `<path d="M${x} ${y} l-14 -40 M${x} ${y} l0 -48 M${x} ${y} l14 -40" stroke="#c48d32" stroke-width="7" stroke-linecap="round"/>`; }).join('')}`],
 ];
+const LI = Object.fromEntries(LAND.map(([n], i) => [n, i]));
+// a landscape across the whole frame (the portrait art scaled to width, the same crop as the final chorus), a slow push-in,
+// and a ground strip where the cast stand
+const GROUNDS = { 'Red deserts': '#b9542a', Rainforests: '#3d5f33', 'Snow country': '#f4f9fc', 'Big cities': '#7d838b', 'Tiny towns': '#d9c49a', Beaches: '#efd9a8', 'Sunburnt plains': '#d9a64a' };
+function land(name, t, from, len, { road = false, rain = false } = {}) {
+  const sc = W / PW, z = 1 + 0.05 * clamp((t - from) / len), gy = GROUND - 34;
+  let s = `<g transform="translate(${W / 2} ${H / 2}) scale(${z}) translate(${-W / 2} ${-H / 2})"><g transform="translate(0 ${-1080 * sc + 40}) scale(${sc})">${LAND[LI[name]][1]()}</g>`;
+  let d = `M0 ${H} L0 ${gy}`; for (let x = 0; x <= W; x += 40) d += ` L${x} ${(gy + Math.sin(x / 170 + name.length) * 7).toFixed(1)}`;
+  s += `<path d="${d} L${W} ${H} Z" fill="${GROUNDS[name] || C.sand}"/>`;
+  if (road) s += `<path d="M0 ${GROUND - 14} L${W} ${GROUND - 14} L${W} ${GROUND + 40} L0 ${GROUND + 40} Z" fill="#9c4322"/>${Array.from({ length: 12 }, (_, i) => `<rect x="${((i * 190 - t * 260) % (W + 190) + W + 190) % (W + 190) - 190}" y="${GROUND + 10}" width="90" height="8" rx="4" fill="#d98a5a"/>`).join('')}`;
+  s += '</g>';
+  if (rain) for (let i = 0; i < 90; i++) { const x = (i * 263 + t * 120) % (W + 100) - 50, y = ((i * 149) + t * 1500) % (H + 120) - 60; s += `<path d="M${x.toFixed(0)} ${y.toFixed(0)} l-10 34" stroke="#d6ecf4" stroke-width="4" stroke-linecap="round" opacity="0.6"/>`; }
+  return s;
+}
+// the moment a sung word starts (from the real word times), so pictures change on the word
+const wordT = (sec, word, fallback) => { const w = LYR.filter((l) => l.sec === sec).flatMap((l) => l.words).find((x) => x.w.toLowerCase().replace(/[^a-z]/g, '').startsWith(word)); return w ? w.s - 0.12 : fallback; };
 function postcard(i, x, y, w, rot, k) {
   if (k <= 0) return ''; const h = w * 1.42, [name, draw] = LAND[i], sc = w / PW;
   return `<g transform="translate(${x} ${y + (1 - k) * 260}) rotate(${rot * k}) scale(${0.6 + 0.4 * k})" opacity="${Math.min(1, k * 2)}">
@@ -146,7 +165,7 @@ function intro(t) {
 }
 function verse1(t) {
   const k = Math.min(3, Math.floor((t - S.v1) / (BAR * 2))), a = S.v1 + k * BAR * 2, m = singing(t);
-  let s = beach(t, S.v1, SEC, 0.02);
+  let s = land(['Red deserts', 'Rainforests', 'Beaches', 'Tiny towns'][k], t, a, BAR * 2);
   if (k === 0) s += P.gran({ x: W / 2, y: H * 1.02, scale: 1.1, facing: 1, t, blink: blink(0.3, t), mouth: m, arm: 80 - 60 * ease(a, a + 0.6, t) });
   if (k === 1) s += P.ruby({ x: W / 2, y: H * 1.02, scale: 1.1 * REL.ruby * 1.25, facing: -1, t, blink: blink(1.4, t), mouth: m, write: 1 });
   if (k === 2) s += P.sam({ x: W / 2, y: H * 1.02, scale: 1.1 * REL.sam * 1.5, facing: 1, t, blink: blink(2.2, t), mouth: m, binocs: ease(a + 0.2, a + 0.6, t), arm: 80 - 192 * ease(a + 0.2, a + 0.6, t), look: Math.sin((t - a) * 1.4) * 0.6 });
@@ -164,21 +183,32 @@ function chorus1(t) {
   return m + P.van({ x: mx - 40, y: my - 20 - b, scale: 0.16, facing: -1, roll: t * 300, t }) + `<g transform="translate(${mx - 330} ${my - 120})"><rect x="0" y="0" width="250" height="64" rx="32" fill="${C.paper}" stroke="${C.edge}" stroke-width="3"/><text x="125" y="44" text-anchor="middle" font-family="Patrick Hand" font-size="40" fill="${C.ink}">Mooloolaba</text></g>`;
 }
 function verse2(t) {
-  let s = paper('#e9dcc2') + `<rect y="${H * 0.08}" width="${W}" height="${H * 0.84}" fill="#d7c29b" opacity="0.35"/>`;
-  const deal = [[2, 0], [3, 0], [0, 1], [7, 1]], cardsX = [W * 0.2, W * 0.4, W * 0.6, W * 0.8];
-  deal.forEach(([li, line], n) => { const a = S.v2 + line * BAR * 2 + (n % 2) * BEAT * 2; s += postcard(li, cardsX[n], H * 0.4, 300, [-6, 4, -3, 6][n], ease(a, a + 0.45, t)); });
-  const k = Math.floor((t - S.v2) / (BAR * 2));
-  if (k >= 2) { const f = ease(S.v2 + BAR * 4, S.v2 + BAR * 4 + 0.4, t);
-    s = paper('#e9dcc2') + `<g opacity="${1 - f}">${s}</g>` + `<g opacity="${f}"><rect x="${W * 0.27}" y="${H * 0.1}" width="${W * 0.46}" height="${H * 0.66}" rx="18" fill="${C.deep}"/><rect x="${W * 0.27 + 22}" y="${H * 0.1 + 22}" width="${W * 0.46 - 44}" height="${H * 0.66 - 44}" rx="10" fill="${C.paper}"/>`
+  const tRain = wordT('v2', 'rainforest', S.v2 + BAR), tSand = wordT('v2', 'sandy', S.v2 + BAR * 2), tPlain = wordT('v2', 'sunburnt', S.v2 + BAR * 3),
+    tStamp = wordT('v2', 'stamp', S.v2 + BAR * 4), tWave = wordT('v2', 'wave', S.v2 + BAR * 6);
+  const drive = (a, b, from = -500, to = W + 500, facing = 1, scale = 0.62) => { const vx = from + (to - from) * clamp((t - a) / (b - a)); return P.van({ x: vx, y: GROUND, scale, facing, roll: vx * 0.6 * facing, t }); };
+  let s;
+  if (t < tRain) s = land('Red deserts', t, S.v2 - 0.2, tRain - S.v2, { road: true }) + drive(S.v2 - 0.4, tRain + 0.6, W * 0.05, W * 0.75);
+  else if (t < tSand) s = land('Rainforests', t, tRain, tSand - tRain, { rain: true }) + P.van({ x: W * 0.7, y: GROUND, scale: 0.62, facing: -1, t })
+    + cast(t, { sing: 1, gx: W * 0.22, rx: W * 0.36, sx: W * 0.48, sam: { lookY: -0.5 }, ruby: { lookY: -0.4 } });
+  else if (t < tPlain) s = land('Beaches', t, tSand, tPlain - tSand) + cast(t, { sing: 1, gx: W * 0.3, rx: W * 0.46, sx: W * 0.6 });
+  else if (t < tStamp) s = land('Sunburnt plains', t, tPlain, tStamp - tPlain) + drive(tPlain - 0.3, tStamp + 0.8, W + 300, W * 0.2, -1, 0.5);
+  else if (t < tWave) {
+    const f = ease(tStamp, tStamp + 0.4, t);
+    s = paper('#e9dcc2') + `<g opacity="${f}"><rect x="${W * 0.27}" y="${H * 0.1}" width="${W * 0.46}" height="${H * 0.66}" rx="18" fill="${C.deep}"/><rect x="${W * 0.27 + 22}" y="${H * 0.1 + 22}" width="${W * 0.46 - 44}" height="${H * 0.66 - 44}" rx="10" fill="${C.paper}"/>`
       + Array.from({ length: 12 }, (_, i) => { const cx = W * 0.27 + 22 + (W * 0.46 - 44) * ((i % 4) + 0.5) / 4, cy = H * 0.1 + 22 + (H * 0.66 - 44) * (Math.floor(i / 4) + 0.5) / 3; return i ? `<circle cx="${cx}" cy="${cy}" r="58" fill="none" stroke="#d6c9a8" stroke-width="5" stroke-dasharray="10 9"/>` : ''; }).join('') + '</g>';
-    s += stampLand(t, S.v2 + BAR * 4 + 0.3, W * 0.27 + 22 + (W * 0.46 - 44) / 8, H * 0.1 + 22 + (H * 0.66 - 44) / 6, 0.62); }
-  if (k >= 3) { s = beach(t, S.v2 + BAR * 6, BAR * 2) + cast(t, { wave: 1, sing: 1 }) + P.van({ x: W * 0.84, y: GROUND, scale: 0.6, facing: -1, t }); }
+    s += stampLand(t, tStamp + 0.3, W * 0.27 + 22 + (W * 0.46 - 44) / 8, H * 0.1 + 22 + (H * 0.66 - 44) / 6, 0.62);
+  } else s = land('Tiny towns', t, tWave, S.c2 - tWave) + cast(t, { wave: 1, sing: 1 }) + P.van({ x: W * 0.84, y: GROUND, scale: 0.6, facing: -1, t });
+  for (const c of [tRain, tSand, tPlain, tStamp, tWave]) s += wipe(t, c - 0.1, C.paper, 0.22);
   return s;
 }
-function chorus2(t) { return beach(t, S.c2, SEC, 0.04) + P.van({ x: W * 0.82, y: GROUND, scale: 0.6, facing: -1, t }) + cast(t, { sing: 1, wave: Math.floor((t - S.c2) / BAR) % 2 === 1 }); }
+function chorus2(t) {
+  const mid = S.c2 + BAR * 4, snow = t < mid;
+  return land(snow ? 'Snow country' : 'Big cities', t, snow ? S.c2 : mid, BAR * 4) + P.van({ x: W * 0.82, y: GROUND, scale: 0.6, facing: -1, t })
+    + cast(t, { sing: 1, wave: Math.floor((t - S.c2) / BAR) % 2 === 1 }) + wipe(t, mid - 0.17, C.ocean);
+}
 function bridge(t) {
   const lift = ease(S.c3 - BAR * 2, S.c3, t);
-  let s = beach(t, S.br, SEC, 0.02) + `<rect width="${W}" height="${H}" fill="${C.night}" opacity="${0.72 * (1 - lift)}"/>`;
+  let s = land('Red deserts', t, S.br, SEC) + `<rect width="${W}" height="${H}" fill="${C.night}" opacity="${0.72 * (1 - lift)}"/>`;
   for (let i = 0; i < 70; i++) { const x = (i * 271) % W, y = (i * 137) % (H * 0.5), tw = 0.5 + 0.5 * Math.sin(t * 2 + i); s += `<circle cx="${x}" cy="${y}" r="${1.5 + (i % 3)}" fill="#fff" opacity="${(0.5 + 0.5 * tw) * (1 - lift)}"/>`; }
   s += `<circle cx="${W * 0.82}" cy="${H * 0.16}" r="56" fill="#fff6d8" opacity="${1 - lift}"/>`;
   s += P.van({ x: W * 0.78, y: GROUND, scale: 0.6, facing: -1, t });
@@ -222,7 +252,10 @@ function frame(t) {
 const render = (body) => new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs>${body}</svg>`,
   { font: { fontFiles: fonts, loadSystemFonts: false, defaultFontFamily: 'Fraunces' } }).render().asPng();
 
-const BOARD = [['intro', 5.6], ['verse 1, Gran', S.v1 + 2], ['verse 1, Ruby', S.v1 + BAR * 2 + 2], ['verse 1, Sam', S.v1 + BAR * 4 + 2], ['verse 1, one two three', S.v1 + BAR * 6 + 3.2], ['chorus 1', S.c1 + 5], ['verse 2, postcards', S.v2 + BAR * 2 + 2.5], ['verse 2, stamp', S.v2 + BAR * 4 + 1.6], ['verse 2, wave goodbye', S.v2 + BAR * 6 + 2], ['chorus 2', S.c2 + 6], ['bridge', S.br + 6], ['final chorus', S.c3 + BAR * 4 + 1], ['final chorus, confetti', S.c3 + BAR * 7], ['outro, where to next', S.out + 1.6], ['outro, Gran', S.out + 4], ['end card', S.out + 8.2]];
+const V2 = { rain: wordT('v2', 'rainforest', S.v2 + BAR), sand: wordT('v2', 'sandy', S.v2 + BAR * 2), plain: wordT('v2', 'sunburnt', S.v2 + BAR * 3), stamp: wordT('v2', 'stamp', S.v2 + BAR * 4), wave: wordT('v2', 'wave', S.v2 + BAR * 6) };
+const BOARD = [['intro, Mooloolaba', 5.6], ['verse 1, Gran, red desert', S.v1 + 2], ['verse 1, Ruby, rainforest', S.v1 + BAR * 2 + 2], ['verse 1, Sam, the coast', S.v1 + BAR * 4 + 2], ['verse 1, one two three, country town', S.v1 + BAR * 6 + 3.2], ['chorus 1, the map', S.c1 + 5],
+  ['verse 2, red dirt road', S.v2 + 0.9], ['verse 2, rainforest rain', V2.rain + 1], ['verse 2, sandy beach', V2.sand + 1], ['verse 2, sunburnt plain', V2.plain + 1.2], ['verse 2, stamp', V2.stamp + 1.6], ['verse 2, wave goodbye, country town', V2.wave + 1.5],
+  ['chorus 2, snow country', S.c2 + 4], ['chorus 2, big city', S.c2 + BAR * 4 + 4], ['bridge, outback night', S.br + 6], ['final chorus', S.c3 + BAR * 4 + 1], ['final chorus, confetti', S.c3 + BAR * 7], ['outro, where to next', S.out + 1.6], ['outro, Gran at Mooloolaba', S.out + 4], ['end card', S.out + 8.2]];
 if (process.env.BOARD) { BOARD.forEach(([name, t], i) => writeFileSync(`${out}.${String(i).padStart(2, '0')}.png`, render(frame(t)))); writeFileSync(`${out}.board.json`, JSON.stringify(BOARD)); console.log('board', BOARD.length); }
 else if (process.env.STILLS) { for (const t of process.env.STILLS.split(',').map(Number)) writeFileSync(`${out}.${t}.png`, render(frame(t))); console.log('stills'); }
 else {
