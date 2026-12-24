@@ -235,3 +235,24 @@ p { margin: 0; }
 .pn .locked { display: grid; gap: 4px; padding: 18px 20px; border-radius: 20px; border: 1px dashed var(--line); color: var(--ink-soft); font: 600 1.05rem/1.25 var(--serif); font-variation-settings: 'SOFT' 100; }
 .pn .locked span { font: 600 .88rem/1 var(--sans); }
 .pn-next.locked { text-align: right; }
+
+/* ---- the creator (Jeff, 24 Dec 2026): a real photo, taped into the scrapbook like a postcard ---- */
+.pcard { position: relative; margin: 0; background: #fffdf6; padding: 12px 12px 44px; border-radius: 6px; box-shadow: 0 1px 0 rgba(26,46,58,.06), 0 18px 40px -18px rgba(26,46,58,.35); transform: rotate(-2.2deg); }
+.pcard img { display: block; width: 100%; height: auto; border-radius: 3px; aspect-ratio: 4 / 5; object-fit: cover; }
+.pcard figcaption { position: absolute; left: 0; right: 0; bottom: 12px; text-align: center; font: 600 .95rem/1 var(--serif); font-variation-settings: 'SOFT' 100; color: var(--ink-soft); }
+.pcard .tape { position: absolute; top: -14px; left: 50%; width: 112px; height: 30px; margin-left: -56px; background: rgba(216,110,89,.55); transform: rotate(3deg); border-radius: 2px; }
+.creator { padding: clamp(40px, 7vw, 96px) 0 clamp(56px, 8vw, 104px); }
+.creator-in { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 6vw, 88px); align-items: center; }
+.pcard.big { max-width: 440px; justify-self: center; width: 100%; }
+.creator-copy { display: grid; gap: 18px; justify-items: start; }
+.creator-copy > p { max-width: 36em; color: var(--ink-soft); }
+.creator-copy .lede { color: var(--ink); }
+.maker { padding: clamp(48px, 7vw, 88px) 0; background: var(--mist); }
+.maker-in { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: clamp(24px, 5vw, 56px); align-items: center; }
+.maker-in > div { display: grid; gap: 12px; justify-items: start; max-width: 620px; }
+.maker-in p { color: var(--ink-soft); font-size: 1.1rem; margin: 0; }
+.pcard.small { padding: 8px 8px 30px; }
+.pcard.small figcaption { font-size: .78rem; bottom: 9px; }
+.pcard.small .tape { width: 72px; margin-left: -36px; height: 22px; top: -10px; }
+@media (max-width: 860px) { .creator-in { grid-template-columns: 1fr; } .pcard.big { max-width: 340px; } }
+@media (max-width: 560px) { .maker-in { grid-template-columns: 1fr; } .pcard.small { width: 160px; } }

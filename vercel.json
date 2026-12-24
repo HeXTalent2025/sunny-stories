@@ -50,6 +50,10 @@
       "destination": "/next/homeschool.html"
     },
     {
+      "source": "/about",
+      "destination": "/next/about.html"
+    },
+    {
       "source": "/place/:slug/print",
       "destination": "/next/place/:slug-print.html"
     },

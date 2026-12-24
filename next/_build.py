@@ -163,7 +163,7 @@ def page(path, title, desc, body, active=''):
   <div class="wrap">
     <p class="foot-mark">Sunny Stories</p>
     <p>Made on the Sunshine Coast, on Kabi Kabi and Jinibara Country.</p>
-    <p><a href="/season">Season 1</a> <a href="/homeschool">Homeschool</a> <a href="https://www.youtube.com/@GransVan" rel="noopener">Gran's Van on YouTube</a> <a href="/legal">Privacy and terms</a></p>
+    <p><a href="/season">Season 1</a> <a href="/homeschool">Homeschool</a> <a href="/about">Meet the creator</a> <a href="https://www.youtube.com/@GransVan" rel="noopener">Gran's Van on YouTube</a> <a href="/legal">Privacy and terms</a></p>
   </div>
 </footer>
 <script src="/next/site.js" defer></script>
@@ -311,9 +311,48 @@ def home():
   </div>
 </section>
 
+<section class="maker" aria-labelledby="maker-h">
+  <div class="wrap maker-in">
+    {photo_card('small')}
+    <div>
+      <h2 id="maker-h">Who makes Gran\'s Van</h2>
+      <p>{E(BIO.split(' In another life')[0])}</p>
+      <a class="link" href="/about">Meet the creator</a>
+    </div>
+  </div>
+</section>
+
 {join()}
 '''
     return page('/', 'Sunny Stories: learn Australia, one place at a time', 'A new Australian place every Monday in 2027: a story your child steps into, then checked facts, a question to talk about and a passport stamp.', body)
+
+
+# ---------- THE CREATOR (Jeff, 24 Dec 2026: a real person behind Gran's Van). The bio is Jeff's own words: change them only with him ----------
+BIO = "I'm Jeff Teale, dad of three (6, 4 and 2) on the Sunshine Coast. In another life I travelled the world as a singer with The Ten Tenors, performed with Opera Australia and in professional musical theatre — and one of my most memorable, fulfilling experiences was taking the original adaptation of the children's picture book Pete the Sheep to theatres in every state and territory of Australia. Gran's Van takes me back to that joy: stories, songs and a van full of kids discovering this country. Only now the audience is my own three — and, I hope, yours. Every Monday in 2027, Gran, Ruby and Sam visit a real Australian place. Come along."
+PHOTO_ALT = 'Jeff Teale, creator of Gran\'s Van, smiling in a navy jacket'
+def photo_card(cls=''):
+    return f'''<figure class="pcard {cls}"><span class="tape" aria-hidden="true"></span><img src="/jeff-teale.jpg" width="900" height="1125" alt="{E(PHOTO_ALT)}" loading="lazy" decoding="async"><figcaption>Jeff Teale, creator</figcaption></figure>'''
+
+def about():
+    import re
+    sents = re.split(r'(?<=[.!?]) (?=[A-Z])', BIO)          # Jeff's words, only broken into paragraphs
+    first, rest = sents[0], sents[1:]
+    groups = [' '.join(x for x in rest if x.startswith('In another life')), ' '.join(x for x in rest if x.startswith(("Gran's Van takes", 'Only now'))), ' '.join(x for x in rest if x.startswith(('Every Monday', 'Come along')))]
+    body = f'''
+<section class="creator">
+  <div class="wrap creator-in">
+    {photo_card('big')}
+    <div class="creator-copy">
+      <h1>Meet the creator</h1>
+      <p class="lede">{E(first)}</p>
+      {''.join(f'<p>{E(g)}</p>' for g in groups if g)}
+      <div class="hero-cta"><a class="btn" href="https://www.youtube.com/@GransVan" rel="noopener">Gran\'s Van on YouTube</a><a class="link" href="/season">See all 52 places</a></div>
+    </div>
+  </div>
+</section>
+{join()}
+'''
+    return page('/about', 'Meet the creator of Gran\'s Van | Sunny Stories', 'Jeff Teale, dad of three on the Sunshine Coast and former touring singer, made Gran\'s Van: a real Australian place every Monday in 2027.', body, 'about')
 
 # ---------- SEASON ----------
 def season():
@@ -459,6 +498,7 @@ def write(p, s):
 write('index.html', home())
 write('season.html', season())
 write('homeschool.html', homeschool())
+write('about.html', about())
 import shutil
 shutil.rmtree(os.path.join(HERE, 'place'), ignore_errors=True)   # locked places must not linger from an older build
 live = [x for x in S if known(x)]
