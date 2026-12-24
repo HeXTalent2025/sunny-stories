@@ -932,6 +932,17 @@ export default async function handler(req, res) {
       all.full = url; await redis.set('season_song', all);
       return res.json({ ok: true });
     }
+    if (action === 'songWords') { // every sung word with its time (ElevenLabs speech-to-text on a vocal stem), for the music video's sing-along lyrics
+      const url = String(req.body.url || '');
+      if (!/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url)) return res.status(400).json({ error: 'A Blob url' });
+      const fd = new FormData();
+      fd.append('model_id', 'scribe_v1'); fd.append('timestamps_granularity', 'word'); fd.append('tag_audio_events', 'false'); fd.append('language_code', 'en');
+      fd.append('file', new Blob([await fetch(url).then((r) => r.arrayBuffer())], { type: 'audio/mpeg' }), 'vocals.mp3');
+      const r = await fetch('https://api.elevenlabs.io/v1/speech-to-text', { method: 'POST', headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY }, body: fd });
+      if (!r.ok) throw new Error(`ElevenLabs speech-to-text ${r.status}: ${(await r.text()).slice(0, 200)}`);
+      const words = ((await r.json()).words || []).filter((w) => w.type === 'word').map((w) => ({ text: w.text, start: w.start, end: w.end }));
+      return res.json({ words });
+    }
     if (action === 'songChoose') {
       const all = (await redis.get('season_song')) || { options: [] };
       if (!all.options.some((o) => o.url === req.body.url)) return res.status(400).json({ error: 'Unknown option' });
