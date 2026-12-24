@@ -71,28 +71,43 @@ try {
   else if (heard.length) console.error(`word times: heard ${heard.length}, expected ${need}; using estimates`);
 } catch (e) { console.error('word times unavailable, using estimates'); }
 const lineAt = (t) => LYR.find((l) => t >= l.start - 0.25 && t <= l.end + 0.6);
-const singing = (t) => { const l = LYR.find((x) => t >= x.start && t <= x.end); if (!l) return 0; const w = l.words.find((x) => t >= x.s && t <= x.e); return w ? 0.25 + 0.55 * Math.abs(Math.sin((t - w.s) / Math.max(0.12, w.e - w.s) * Math.PI)) : 0.05; };
+const singing = (t) => 0; // Jeff, 25 Dec: the cast don't sing (it isn't their voices on the track)
+const singingOld = (t) => { const l = LYR.find((x) => t >= x.start && t <= x.end); if (!l) return 0; const w = l.words.find((x) => t >= x.s && t <= x.e); return w ? 0.25 + 0.55 * Math.abs(Math.sin((t - w.s) / Math.max(0.12, w.e - w.s) * Math.PI)) : 0.05; };
 
 // the sing-along strip: the line on a paper band, each word filling in as it's sung (kids read along; parents on mute)
 function lyrics(t) {
-  const l = lineAt(t); if (!l) return '';
-  const fs = l.text.length > 42 ? 56 : 64, k = ease(l.start - 0.25, l.start, t) * (1 - ease(l.end + 0.35, l.end + 0.6, t)), tw = Math.min(W - 120, l.text.length * fs * 0.5 + 110);
+  const l = lineAt(t); if (!l || !String(l.sec).startsWith('c')) return ''; // Jeff, 25 Dec: the words got in the way; only the choruses keep them
+  const fs = l.text.length > 42 ? 42 : 48, k = ease(l.start - 0.25, l.start, t) * (1 - ease(l.end + 0.35, l.end + 0.6, t)), tw = Math.min(W - 160, l.text.length * fs * 0.5 + 80);
   const spans = l.words.map((w, i) => `<tspan fill="${t >= w.s ? C.deep : '#a9b8c3'}">${i ? ' ' : ''}${E(w.w)}</tspan>`).join('');
-  return `<g opacity="${k}"><rect x="${W / 2 - tw / 2}" y="${H - 172}" width="${tw}" height="122" rx="61" fill="${C.paper}" opacity="0.95"/><text x="${W / 2}" y="${H - 90}" text-anchor="middle" font-family="Fraunces" font-size="${fs}" xml:space="preserve">${spans}</text></g>`;
+  return `<g opacity="${k}"><rect x="${W / 2 - tw / 2}" y="${H - 112}" width="${tw}" height="80" rx="40" fill="${C.paper}" opacity="0.88"/><text x="${W / 2}" y="${H - 57}" text-anchor="middle" font-family="Fraunces" font-size="${fs}" xml:space="preserve">${spans}</text></g>`;
 }
 
 // ---- shared pieces
 const MAPD = JSON.parse(readFileSync(join(here, 'segments-map.json'), 'utf8'));
 const MOOL = MAPD.dots[0];
+// THE LAP (Jeff, 25 Dec: the van should drive all the way round): a smooth loop just inside the mainland's coast, from its
+// distance to the centre at every angle (averaged over ±18° so it rounds off the gulfs), scaled to run through Mooloolaba
+const LAP = (() => {
+  const pts = MAPD.coast[0].match(/-?[\d.]+ -?[\d.]+/g).map((q) => q.split(' ').map(Number));
+  const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  const N = 180, raw = new Array(N).fill(0);
+  for (const [x, y] of pts) { const i = ((Math.round(Math.atan2(y - cy, x - cx) / (2 * Math.PI) * N) % N) + N) % N; raw[i] = Math.max(raw[i], Math.hypot(x - cx, y - cy)); }
+  for (let k = 0; k < 3; k++) for (let i = 0; i < N; i++) if (!raw[i]) raw[i] = raw[(i + N - 1) % N] || raw[(i + 1) % N];
+  const sm = raw.map((_, i) => { let a = 0; for (let j = -9; j <= 9; j++) a += raw[(i + j + N) % N]; return a / 19; });
+  const th0 = Math.atan2(MOOL.y - cy, MOOL.x - cx), rAt = (th) => { const f = ((th / (2 * Math.PI) * N) % N + N) % N, i = Math.floor(f), u = f - i; return sm[i] * (1 - u) + sm[(i + 1) % N] * u; };
+  const f = Math.hypot(MOOL.x - cx, MOOL.y - cy) / rAt(th0);
+  return (q) => { const th = th0 - q * Math.PI * 2, r = rAt(th) * f * (1 - 0.1 * Math.sin(q * Math.PI)); return [cx + r * Math.cos(th), cy + r * Math.sin(th)]; }; // a little inland mid-lap
+})();
 function map(t, { ring = 1, ask = 0 } = {}) {
   const MS = (H - 220) / MAPD.h, MX = (W - MAPD.w * MS) / 2, MY = 70, mp = (x, y) => [MX + x * MS, MY + y * MS];
   let s = paper(C.stone) + `<g transform="translate(${MX} ${MY}) scale(${MS})">${MAPD.coast.map((d) => `<path d="${d}" fill="#efcf93" stroke="#d9b26a" stroke-width="${3 / MS}"/>`).join('')}</g>`;
-  if (ring > 0) { const [mx, my] = mp(MOOL.x, MOOL.y), R = Math.hypot(W, H) * ring; let d = ''; for (let i = 0; i <= 120; i++) { const th = (i / 120) * Math.PI * 2; const [x, y] = mp(255 + 158 * Math.cos(th), 150 + 104 * Math.sin(th)); d += `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`; }
+  if (ring > 0) { const [mx, my] = mp(MOOL.x, MOOL.y), R = Math.hypot(W, H) * ring; let d = ''; for (let i = 0; i <= 160; i++) { const [x, y] = mp(...LAP(i / 160)); d += `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`; }
     s += `<clipPath id="grow"><circle cx="${mx}" cy="${my}" r="${R.toFixed(0)}"/></clipPath><path d="${d}Z" fill="none" stroke="${C.terra}" stroke-width="8" stroke-dasharray="4 20" stroke-linecap="round" clip-path="url(#grow)"/>`; }
   const [mx, my] = mp(MOOL.x, MOOL.y);
   s += `<circle cx="${mx}" cy="${my}" r="16" fill="${C.terra}"/><circle cx="${mx}" cy="${my}" r="7" fill="#fff"/>`;
   if (ask > 0) { const [qx, qy] = mp(200, 140); s += `<g transform="translate(${qx} ${qy}) scale(${ask})"><circle r="90" fill="${C.paper}" stroke="${C.terra}" stroke-width="8"/><text x="0" y="40" text-anchor="middle" font-family="Fraunces" font-size="120" fill="${C.terra}">?</text></g>`; }
-  return { s, mx, my };
+  const ringAt = (q) => mp(...LAP(q));
+  return { s, mx, my, ringAt };
 }
 function stampLand(t, a, x, y, size = 1) {
   if (t < a) return ''; const land = a + 0.3, k = clamp((t - a) / 0.3), sc = (t >= land ? 1 + 0.07 * Math.exp(-(t - land) * 14) * Math.cos((t - land) * 42) : 3 - 2 * k * k) * size;
@@ -106,11 +121,12 @@ function titleStamp(t, a, x, y, size = 1) {
     <text x="0" y="28" text-anchor="middle" font-family="Fraunces" font-size="138" fill="${C.deep}">Gran's Van</text></g>`;
 }
 const GROUND = H * 0.86, SC = 0.56;
+const bob = (t, k = 1) => -5 * k * Math.abs(Math.sin(t / BEAT * Math.PI)); // a little nod along to the beat
 const cast = (t, o = {}) => {
-  const m = o.sing ? singing(t) : 0, wave = o.wave ? 80 - 150 + 16 * Math.sin(t * 9) : 80;
-  return P.gran({ x: o.gx ?? W * 0.34, y: GROUND, scale: SC, facing: 1, t, blink: blink(0.3, t), mouth: m, arm: o.wave ? wave : o.garm ?? 80, ...(o.gran || {}) })
-    + P.ruby({ x: o.rx ?? W * 0.52, y: GROUND, scale: SC * REL.ruby, facing: -1, t, blink: blink(1.4, t), mouth: m * 0.9, arm: o.wave ? 80 - 140 + 16 * Math.sin(t * 9 + 1) : 80, ...(o.ruby || {}) })
-    + P.sam({ x: o.sx ?? W * 0.66, y: GROUND + 6, scale: SC * REL.sam, facing: -1, t, blink: blink(2.2, t), mouth: m * 0.9, arm: o.wave ? 80 - 150 + 16 * Math.sin(t * 9 + 2) : 80, ...(o.sam || {}) });
+  const m = 0, wave = o.wave ? 80 - 150 + 16 * Math.sin(t * 9) : 80;
+  return P.gran({ x: o.gx ?? W * 0.34, y: GROUND + bob(t), scale: SC, facing: 1, t, blink: blink(0.3, t), mouth: m, arm: o.wave ? wave : o.garm ?? 80, ...(o.gran || {}) })
+    + P.ruby({ x: o.rx ?? W * 0.52, y: GROUND + bob(t + 0.12), scale: SC * REL.ruby, facing: -1, t, blink: blink(1.4, t), mouth: m * 0.9, arm: o.wave ? 80 - 140 + 16 * Math.sin(t * 9 + 1) : 80, ...(o.ruby || {}) })
+    + P.sam({ x: o.sx ?? W * 0.66, y: GROUND + 6 + bob(t + 0.24), scale: SC * REL.sam, facing: -1, t, blink: blink(2.2, t), mouth: m * 0.9, arm: o.wave ? 80 - 150 + 16 * Math.sin(t * 9 + 2) : 80, ...(o.sam || {}) });
 };
 // the eight landscapes from the journey reel, drawn portrait and dealt as postcards
 const g = (fill, d, extra = '') => `<path d="${d}" fill="${fill}" ${extra}/>`;
@@ -173,14 +189,16 @@ function verse1(t) {
     const vx = W * 0.72, hop = (who) => { const b = Math.floor((t - a) / BEAT); return b >= who && b < who + 1 ? -40 * Math.sin(((t - a) / BEAT - b) * Math.PI) : 0; };
     s += P.van({ x: vx, y: GROUND, scale: 0.72, facing: -1, roll: 0, t });
     s += cast(t, { sing: 1, gran: { y: GROUND + hop(0) }, ruby: { y: GROUND + hop(1) }, sam: { y: GROUND + 6 + hop(2) }, gx: W * 0.18, rx: W * 0.32, sx: W * 0.44 });
-    for (let n = 0; n < 3; n++) { const p = pop(a + 1.6 + n * BEAT, t, 0.35); if (p > 0) s += `<g transform="translate(${W * (0.2 + n * 0.12)} 300) scale(${p})"><circle r="78" fill="${C.sun}"/><text x="0" y="34" text-anchor="middle" font-family="Fraunces" font-size="100" fill="${C.ink}">${n + 1}</text></g>`; }
   }
   return s;
 }
 function chorus1(t) {
-  const { s: m, mx, my } = map(t, { ring: ease(S.c1 + 0.2, S.c1 + 3.5, t) });
-  const b = Math.abs(Math.sin((t - S.c1) / BEAT * Math.PI)) * 14;
-  return m + P.van({ x: mx - 40, y: my - 20 - b, scale: 0.16, facing: -1, roll: t * 300, t }) + `<g transform="translate(${mx - 330} ${my - 120})"><rect x="0" y="0" width="250" height="64" rx="32" fill="${C.paper}" stroke="${C.edge}" stroke-width="3"/><text x="125" y="44" text-anchor="middle" font-family="Patrick Hand" font-size="40" fill="${C.ink}">Mooloolaba</text></g>`;
+  const { s: m, mx, my, ringAt } = map(t, { ring: ease(S.c1 + 0.2, S.c1 + 2.2, t) });
+  // a full lap of the ring (round the top first, the way the season goes), easing out of Mooloolaba and back into it
+  const k = ease(S.c1 + 1.2, S.v2 - 0.6, t), q = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+  const [vx, vy] = ringAt(q), [ax] = ringAt(Math.max(0, q - 0.004)), [bx] = ringAt(Math.min(1, q + 0.004));
+  const moving = q > 0.001 && q < 0.999, b = moving ? Math.abs(Math.sin((t - S.c1) / BEAT * Math.PI)) * 10 : 0;
+  return m + P.van({ x: vx, y: vy - 8 - b, scale: 0.2, facing: bx >= ax ? 1 : -1, roll: q * 9000, t }) + `<g transform="translate(${mx - 330} ${my - 120})"><rect x="0" y="0" width="250" height="64" rx="32" fill="${C.paper}" stroke="${C.edge}" stroke-width="3"/><text x="125" y="44" text-anchor="middle" font-family="Patrick Hand" font-size="40" fill="${C.ink}">Mooloolaba</text></g>`;
 }
 function verse2(t) {
   const tRain = wordT('v2', 'rainforest', S.v2 + BAR), tSand = wordT('v2', 'sandy', S.v2 + BAR * 2), tPlain = wordT('v2', 'sunburnt', S.v2 + BAR * 3),
