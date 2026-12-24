@@ -895,6 +895,14 @@ export default async function handler(req, res) {
       await redis.set('season_song', all);
       return res.json({ made });
     }
+    if (action === 'songAdd') { // a take put together outside (e.g. our whistle spliced onto an earlier take's singing), added to the choices
+      const { url, label, lyrics } = req.body;
+      if (!/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url || '')) return res.status(400).json({ error: 'A Blob url' });
+      const all = (await redis.get('season_song')) || { options: [] };
+      all.options = [{ url, label: String(label || '').slice(0, 120), lyrics: String(lyrics || '').slice(0, 3000), at: Date.now() }, ...(all.options || [])].slice(0, 30);
+      await redis.set('season_song', all);
+      return res.json({ ok: true });
+    }
     if (action === 'songChoose') {
       const all = (await redis.get('season_song')) || { options: [] };
       if (!all.options.some((o) => o.url === req.body.url)) return res.status(400).json({ error: 'Unknown option' });
