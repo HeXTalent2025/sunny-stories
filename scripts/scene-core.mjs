@@ -226,7 +226,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       if (target && stage.moves.some((m) => m.kind === 'point' && i >= m.from && i <= (m.to ?? m.from))) { for (const p of people) if (free(p)) push(p, l.start - 0.1, toward(p, target.x, l.start)); return; }
       const sp = people.find((p) => p.who === l.who); if (!sp) return; // narration: everyone stays as they are
       const sx = xAt(sp, l.start);
-      if (free(sp)) {
+      if (free(sp) && !watcher(sp)) {
         let prev = null; for (let j = i - 1; j >= 0 && !prev; j--) if (times[j].who !== l.who) prev = people.find((p) => p.who === times[j].who) || (times[j].who === 'narrator' ? null : undefined);
         const others = people.filter((q) => q !== sp), sides = new Set(others.map((q) => Math.sign(xAt(q, l.start) - sx)));
         if (prev) push(sp, l.start - 0.3, toward(sp, xAt(prev, l.start), l.start));
