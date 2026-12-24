@@ -60,6 +60,14 @@ let LYR = LINES.map(([sec, text]) => { const k = (counts[sec] = (counts[sec] ?? 
   const end = sec === 'out' ? start + [2.0, 2.4, 2.0][k] : start + BAR * 2 - 0.5; const words = text.split(' ');
   return { sec, text, start, end, words: words.map((w, i) => ({ w, s: start + (end - start) * i / words.length, e: start + (end - start) * (i + 1) / words.length })) }; });
 if (LYRIC_TIMES && existsSync(LYRIC_TIMES)) LYR = JSON.parse(readFileSync(LYRIC_TIMES, 'utf8'));
+// the real timing: speech-to-text on the vocal stem heard all 174 sung words, in order (24 sung lines; the outro is spoken and keeps its estimate)
+const WORDS_URL = process.env.WORDS || 'https://tjd5m5ojj6a2txyd.public.blob.vercel-storage.com/episodes/1/music-video-words.json';
+try {
+  const heard = LOCAL && !process.env.WORDS ? [] : await (await fetch(WORDS_URL)).json();
+  const sung = LYR.filter((l) => l.sec !== 'out'), need = sung.reduce((n, l) => n + l.words.length, 0);
+  if (heard.length === need) { let i = 0; for (const l of sung) { l.words = l.words.map((w) => { const h = heard[i++]; return { w: w.w, s: h.start, e: h.end }; }); l.start = l.words[0].s; l.end = l.words.at(-1).e; } }
+  else if (heard.length) console.error(`word times: heard ${heard.length}, expected ${need}; using estimates`);
+} catch (e) { console.error('word times unavailable, using estimates'); }
 const lineAt = (t) => LYR.find((l) => t >= l.start - 0.25 && t <= l.end + 0.6);
 const singing = (t) => { const l = LYR.find((x) => t >= x.start && t <= x.end); if (!l) return 0; const w = l.words.find((x) => t >= x.s && t <= x.e); return w ? 0.25 + 0.55 * Math.abs(Math.sin((t - w.s) / Math.max(0.12, w.e - w.s) * Math.PI)) : 0.05; };
 
