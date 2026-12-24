@@ -25,7 +25,6 @@ render(svg(`
     <rect x="-326" y="-401" width="652" height="842" rx="10" fill="${C.card}"/>
     <image href="${img}" x="-300" y="-375" width="600" height="750" preserveAspectRatio="xMidYMid slice" clip-path="url(#ph)"/>
     <text x="0" y="420" text-anchor="middle" font-family="Patrick Hand" font-size="34" fill="${C.soft}">Jeff Teale, creator</text>
-    <rect x="-80" y="-422" width="160" height="44" rx="3" fill="${C.terra}" opacity="0.6" transform="rotate(3)"/>
   </g>
   ${P.gran({ x: 905, y: 1075, scale: 0.42, t: 1, facing: -1, arm: -55 })}
   ${P.sam({ x: 1010, y: 1080, scale: 0.28, t: 0.6, facing: -1, arm: -62 })}
