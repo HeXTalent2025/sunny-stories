@@ -109,8 +109,10 @@ if (one) {
 const segEnv = { N: String(N), PLACE: ep.brief?.place || '', STATE: ep.brief?.state || 'QLD', THEME: seg.theme || 'coast', LON: String(seg.lon ?? 153.12), LAT: String(seg.lat ?? -26.68),
   HINT: seg.hint || 'Somewhere new', NEXT_DLAT: String(seg.nextDLat ?? 0), NEXT_DLON: String(seg.nextDLon ?? 0), NOTE: ep.script.notebook || '' };
 if (!PREVIEW || PREVIEW === 'ending') await Promise.all(['map'].map((k) => sh(process.execPath, [join(here, 'segments.mjs'), k, `/tmp/seg-${k}.mp4`], segEnv))); // side by side: each is one core
-// the theme tune (chosen on /episode, Redis season_theme): its opening under the title card, its ending under the end card
-const theme = ep.theme?.chosen ? await get(ep.theme.chosen, '/tmp/theme.mp3') : null;
+// the theme tune: the sung theme song when one is chosen (Studio > Theme song, Redis season_song; Jeff, 24 Dec 2026),
+// else the instrumental theme (Redis season_theme). It carries the opening titles and the play-out at the end.
+const themeUrl = ep.song?.chosen || ep.theme?.chosen;
+const theme = themeUrl ? await get(themeUrl, '/tmp/theme.mp3') : null;
 const themeLen = theme ? await dur(theme) : 0;
 const card = async (url, seconds, out, music) => { await get(url, `${out}.png`);
   const audio = music ? ['-ss', String(music.from), '-t', String(seconds), '-i', theme] : ['-f', 'lavfi', '-t', String(seconds), '-i', 'anullsrc=r=48000:cl=stereo'];
