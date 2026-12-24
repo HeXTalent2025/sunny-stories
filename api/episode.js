@@ -901,10 +901,10 @@ export default async function handler(req, res) {
         body: JSON.stringify({ model_id: 'music_v2_5', composition_plan: { chunks: chunks.map(fix) } }) });
       if (!r.ok) throw new Error(`ElevenLabs music ${r.status}: ${(await r.text()).slice(0, 300)}`);
       const url = (await put(`season/song-${Date.now().toString(36)}.mp3`, Buffer.from(await r.arrayBuffer()), { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false })).url;
-      const all = (await redis.get('season_song')) || { options: [] };
       const made = { url, label: String(label || '').slice(0, 120), lyrics: String(lyrics || '').slice(0, 3000), at: Date.now() };
-      all.options = [made, ...(all.options || [])].slice(0, 30);
-      await redis.set('season_song', all);
+      for (let i = 0; i < 40 && !(await redis.set('season_song_lock', 1, { nx: true, ex: 10 })); i++) await new Promise((r) => setTimeout(r, 250)); // two takes finishing together must not overwrite each other
+      try { const all = (await redis.get('season_song')) || { options: [] }; all.options = [made, ...(all.options || [])].slice(0, 30); await redis.set('season_song', all); }
+      finally { await redis.del('season_song_lock'); }
       return res.json({ made });
     }
     if (action === 'songAdd') { // a take put together outside (e.g. our whistle spliced onto an earlier take's singing), added to the choices
@@ -925,9 +925,11 @@ export default async function handler(req, res) {
       return res.json({ zip });
     }
     if (action === 'songFull') { // the full-length theme song (music video, YouTube, playlists); the short chosen take stays the episode theme
+      const url = String(req.body.url || '');
+      if (!/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url)) return res.status(400).json({ error: 'A Blob url' });
       const all = (await redis.get('season_song')) || { options: [] };
-      if (!all.options.some((o) => o.url === req.body.url)) return res.status(400).json({ error: 'Unknown option' });
-      all.full = req.body.url; await redis.set('season_song', all);
+      if (!all.options.some((o) => o.url === url)) all.options = [{ url, label: String(req.body.label || 'Full song').slice(0, 120), lyrics: String(req.body.lyrics || '').slice(0, 3000), at: Date.now() }, ...all.options].slice(0, 30);
+      all.full = url; await redis.set('season_song', all);
       return res.json({ ok: true });
     }
     if (action === 'songChoose') {
