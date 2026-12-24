@@ -735,7 +735,7 @@ export default async function handler(req, res) {
   const ep = (await redis.get(KEY(n))) || { n };
   // Steps can run side by side (audio and pictures), so each save merges only its own fields into the latest copy.
   const save = async (patch) => { Object.assign(ep, patch); const now = (await redis.get(KEY(n))) || { n }; await redis.set(KEY(n), { ...now, ...patch, updatedAt: Date.now() }); };
-  if (req.method === 'GET') return res.json({ ...ep, voices: (await redis.get('season_voices')) || {}, auditions: (await redis.get('season_auditions')) || {}, theme: (await redis.get('season_theme')) || null, cues: (await redis.get('season_cues')) || {}, costs: (await redis.hgetall(`episode_cost_${n}`).catch(() => null)) || {}, brief: await brief(n).then((x) => ({ place: x.place, state: x.state, area: x.area, segments: x.segments || null, airDate: airDate(n) })).catch(() => null) });
+  if (req.method === 'GET') return res.json({ ...ep, voices: (await redis.get('season_voices')) || {}, auditions: (await redis.get('season_auditions')) || {}, theme: (await redis.get('season_theme')) || null, song: (await redis.get('season_song')) || null, cues: (await redis.get('season_cues')) || {}, costs: (await redis.hgetall(`episode_cost_${n}`).catch(() => null)) || {}, brief: await brief(n).then((x) => ({ place: x.place, state: x.state, area: x.area, segments: x.segments || null, airDate: airDate(n) })).catch(() => null) });
   const { action, only } = req.body || {};
   // every paid call made while this runs also counts towards this episode's stage (shown on the tracker)
   return costScope.run({ key: `episode_cost_${n}`, stage: STAGE_OF[action] || 'other' }, async () => {
@@ -866,6 +866,40 @@ export default async function handler(req, res) {
       cues[mood] = { url, prompt: String(prompt).slice(0, 1500), at: Date.now() };
       await redis.set('season_cues', cues);
       return res.json({ mood, url });
+    }
+    if (action === 'songUpload') { // the theme SONG (Jeff, 24 Dec): store the chosen instrumental theme with ElevenLabs so songs can start from it and stay close to it
+      const all = (await redis.get('season_theme')) || {};
+      if (!all.chosen) return res.status(400).json({ error: 'Choose the theme first' });
+      if (all.songId && all.songIdFor === all.chosen && !req.body.force) return res.json({ songId: all.songId });
+      const audio = await fetch(all.chosen).then((r) => r.arrayBuffer());
+      const fd = new FormData(); fd.append('file', new Blob([audio], { type: 'audio/mpeg' }), 'theme.mp3');
+      const r = await fetch('https://api.elevenlabs.io/v1/music/upload', { method: 'POST', headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY }, body: fd });
+      if (!r.ok) throw new Error(`ElevenLabs upload ${r.status}: ${(await r.text()).slice(0, 300)}`);
+      const { song_id } = await r.json();
+      await redis.set('season_theme', { ...all, songId: song_id, songIdFor: all.chosen });
+      return res.json({ songId: song_id });
+    }
+    if (action === 'songTry') { // a sung version: composition plan chunks (music_v2_5); song_id "THEME" means the uploaded theme
+      const { chunks, label, lyrics } = req.body;
+      const theme = (await redis.get('season_theme')) || {};
+      if (!Array.isArray(chunks) || !chunks.length || chunks.length > 30) return res.status(400).json({ error: 'chunks' });
+      const fix = (c) => JSON.parse(JSON.stringify(c).replaceAll('"THEME"', JSON.stringify(theme.songId || 'THEME')));
+      if (JSON.stringify(chunks).includes('"THEME"') && !theme.songId) return res.status(400).json({ error: 'Run songUpload first' });
+      const r = await fetch('https://api.elevenlabs.io/v1/music?output_format=mp3_44100_192', { method: 'POST', headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model_id: 'music_v2_5', composition_plan: { chunks: chunks.map(fix) } }) });
+      if (!r.ok) throw new Error(`ElevenLabs music ${r.status}: ${(await r.text()).slice(0, 300)}`);
+      const url = (await put(`season/song-${Date.now().toString(36)}.mp3`, Buffer.from(await r.arrayBuffer()), { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false })).url;
+      const all = (await redis.get('season_song')) || { options: [] };
+      const made = { url, label: String(label || '').slice(0, 120), lyrics: String(lyrics || '').slice(0, 3000), at: Date.now() };
+      all.options = [made, ...(all.options || [])].slice(0, 30);
+      await redis.set('season_song', all);
+      return res.json({ made });
+    }
+    if (action === 'songChoose') {
+      const all = (await redis.get('season_song')) || { options: [] };
+      if (!all.options.some((o) => o.url === req.body.url)) return res.status(400).json({ error: 'Unknown option' });
+      all.chosen = req.body.url; await redis.set('season_song', all);
+      return res.json({ ok: true });
     }
     if (action === 'themeAdd') { // a version made outside (e.g. a softened mix of an option), added to the choices
       const { url, note } = req.body;

@@ -31,6 +31,11 @@
     <a class="tile card" href="/voice-lab"><img src="https://tjd5m5ojj6a2txyd.public.blob.vercel-storage.com/episodes/1/muse-character-gran.png" alt=""/><b>Voices</b><span>Audition and set the cast’s voices.</span></a>
     <a class="tile card" href="/episode?n=1"><img src="https://tjd5m5ojj6a2txyd.public.blob.vercel-storage.com/episodes/1/muse-character-van.png" alt=""/><b>Theme and music</b><span>The theme tune and the cues under scenes. Kept on episode 1’s page.</span></a>
   </div>
+  <section id="song" hidden>
+    <h2>Theme song</h2>
+    <p class="lede" style="margin:-4px 2px 12px">The sung Gran's Van theme, built from the opening theme. Listen, then pick one.</p>
+    <div class="stack" id="songs"></div>
+  </section>
   <h2>Brand art</h2>
   <div class="card"><div class="art">
 
@@ -39,6 +44,19 @@
 <script>
 const B = 'https://tjd5m5ojj6a2txyd.public.blob.vercel-storage.com/episodes/1/';
 const ART = [['muse-character-gran.png', 'Gran'], ['muse-character-ruby.png', 'Ruby'], ['muse-character-sam.png', 'Sam'], ['muse-character-mum.png', 'Mum'], ['muse-character-dad.png', 'Dad'], ['muse-character-van.png', 'Gran’s van'], ['muse-sunny-stories-profile-1080-v3.png', 'Sunny Stories profile'], ['muse-grans-van-profile-1080-v3.png', 'Gran’s Van profile'], ['muse-grans-van-youtube-banner-2560x1440-v3.png', 'YouTube banner'], ['muse-sunny-stories-facebook-cover-1640x924-v3.png', 'Facebook cover']];
+const KEY = sessionStorage.getItem('ss_admin') || '';
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+async function songs() {
+  const r = await fetch('/api/episode?n=1', { headers: { 'x-admin-key': KEY } }); if (!r.ok) return;
+  const song = (await r.json()).song; if (!song?.options?.length) return;
+  document.getElementById('song').hidden = false;
+  document.getElementById('songs').innerHTML = song.options.map((o) => `<div class="card stack"><div class="row" style="justify-content:space-between"><b style="font-family:Fraunces,serif;color:var(--deep)">${esc(o.label || 'Take')}</b>
+    <button class="btn ${song.chosen === o.url ? '' : 'primary'}" data-song="${esc(o.url)}" ${song.chosen === o.url ? 'disabled' : ''}>${song.chosen === o.url ? 'The theme song' : 'Use this one'}</button></div>
+    <audio controls preload="none" src="${esc(o.url)}" style="width:100%"></audio>${o.lyrics ? `<details><summary class="muted">Lyrics</summary><p style="white-space:pre-wrap;margin-top:6px;font-size:.9rem">${esc(o.lyrics)}</p></details>` : ''}</div>`).join('');
+}
+document.addEventListener('click', async (e) => { const b = e.target.closest('[data-song]'); if (!b) return; b.disabled = true;
+  await fetch('/api/episode?n=1', { method: 'POST', headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'songChoose', url: b.dataset.song }) }); songs(); });
+songs();
 document.querySelector('.art').innerHTML = ART.map(([f, l]) => `<a href="${B + f}" target="_blank" rel="noopener"><img src="${B + f}" alt="" loading="lazy"/>${l}</a>`).join('');
 </script>
 </body>
