@@ -58,7 +58,7 @@ const fmtDay = (d) => dayOf(d).toLocaleDateString('en-AU', { weekday: 'short', d
 const bare = (t) => String(t).replace(/[.!?]+$/, '');
 const fmtTime = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`; };
 const WHERE = { instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', shorts: 'YouTube Shorts' };
-const STATUS = { needs_ok: 'Needs your OK', approved: 'Approved', with_muse: 'With Muse', scheduled: 'Scheduled', posted: 'Posted' };
+const STATUS = { needs_ok: 'Needs your OK', approved: 'Approved', with_muse: 'With Muse', scheduled: 'Scheduled', posted: 'Posted', held: 'Held by Muse' };
 
 function signin() {
   $('#app').innerHTML = `<form class="signin" onsubmit="event.preventDefault();KEY=this.pw.value.trim();sessionStorage.setItem('ss_admin',KEY);load()">
@@ -104,6 +104,8 @@ function render({ posts, today }, eps, fol, mail) {
   const ok = posts.filter((x) => x.status === 'needs_ok').sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
   if (ok.length) needs.push(`<a class="need card" href="/content#ok"><span class="ic">${ok.length}</span><div><b>${ok.length === 1 ? 'A post needs' : ok.length + ' posts need'} your OK</b><span>${esc(ok.slice(0, 3).map((x) => x.title).join(', '))}${ok.length > 3 ? '…' : ''}</span>
     <div class="thumbs">${ok.slice(0, 6).map((x) => x.cover || x.files.find((f) => /\.(png|jpe?g)$/i.test(f.url))?.url).filter(Boolean).map((u) => `<img src="${esc(u)}" alt="" loading="lazy"/>`).join('')}</div></div><span class="go" aria-hidden="true">›</span></a>`);
+  const held = posts.filter((x) => x.status === 'held');
+  if (held.length) needs.push(`<a class="need card" href="/content#${esc(held[0].id)}"><span class="ic">${held.length}</span><div><b>Muse is holding ${held.length === 1 ? 'a post' : held.length + ' posts'}</b><span>${esc(held.map((x) => `${x.title}: ${x.muse?.reason || ''}`).join(' · '))}</span></div><span class="go" aria-hidden="true">›</span></a>`);
   const late = posts.filter((x) => x.date && (x.date < today) && x.status !== 'posted');
   if (late.length) needs.push(`<a class="need card" href="/content#past"><span class="ic blue">${late.length}</span><div><b>Did ${late.length === 1 ? 'this' : 'these'} go up?</b><span>${esc(late.map((x) => x.title).join(', '))}. Tick ${late.length === 1 ? 'it' : 'them'} posted.</span></div><span class="go" aria-hidden="true">›</span></a>`);
   const fp = followPlan(fol);

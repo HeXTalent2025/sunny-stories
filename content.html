@@ -90,7 +90,7 @@ const fmtDay = (d) => dayOf(d).toLocaleDateString('en-AU', { weekday: 'short', d
 const fmtTime = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? ':' + String(m).padStart(2, '0') : ''} ${h < 12 ? 'am' : 'pm'}`; };
 const WHERE = { instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', shorts: 'Shorts' };
 const STEPS = [['needs_ok', 'Your OK'], ['approved', 'Approved'], ['with_muse', 'With Muse'], ['scheduled', 'Scheduled'], ['posted', 'Posted']];
-const NEXT = { needs_ok: ['approved', 'Approve'], approved: ['with_muse', 'Handed to Muse'], with_muse: ['scheduled', 'Muse scheduled it'], scheduled: ['posted', 'It’s posted'] };
+const NEXT = { held: ['approved', 'Back to approved'], needs_ok: ['approved', 'Approve'], approved: ['with_muse', 'Handed to Muse'], with_muse: ['scheduled', 'Muse scheduled it'], scheduled: ['posted', 'It’s posted'] };
 const TABS = [['ok', 'Needs your OK'], ['up', 'Coming up'], ['grid', 'Grid'], ['done', 'Posted'], ['all', 'All']];
 const sortKey = (p) => (p.date || '9999') + (p.time || '');
 const api = (body) => fetch('/api/posts', { method: body ? 'POST' : 'GET', headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -129,6 +129,8 @@ function card(p) {
     <h3>${esc(p.title)}</h3>
     <div class="steps" role="group" aria-label="Status">${STEPS.map(([k, l], i) => `<button type="button" data-set="${k}" class="${i <= at ? 'on' : ''} ${i === at ? 'cur ' + k : ''}" aria-pressed="${i === at}">${l}</button>`).join('')}</div>
     ${p.changedSinceOk ? '<p class="changed">Caption changed since your OK</p>' : ''}
+    ${p.status === 'held' ? `<p class="changed">Muse ${p.muse?.failed ? 'couldn’t post this' : 'is holding this'}: ${esc(p.muse?.reason || '')}</p>` : ''}
+    ${p.muse && (Object.keys(p.muse.liveUrls || {}).length || Object.keys(p.muse.platformIds || {}).length) ? `<p class="note">From Muse${p.muse.last ? ' · ' + esc(new Date(p.muse.last.at).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : ''}: ${Object.entries(p.muse.liveUrls || {}).map(([k, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">Live on ${WHERE[k] || esc(k)}</a>`).join(' · ') || Object.keys(p.muse.platformIds).map((k) => `scheduled on ${WHERE[k] || esc(k)}`).join(', ')}</p>` : ''}
     ${p.notes ? `<p class="note">${esc(p.notes)}</p>` : ''}
     <div class="cap">${esc(p.caption)}</div>
     <div class="row">${nx ? `<button type="button" class="btn ${p.status === 'needs_ok' ? 'go' : 'primary'}" data-set="${nx[0]}">${nx[1]}</button>` : ''}<button type="button" class="btn" data-copy>Copy caption</button>${p.episode ? `<a class="btn quiet" href="/episode?n=${p.episode}">Episode page</a>` : ''}</div>

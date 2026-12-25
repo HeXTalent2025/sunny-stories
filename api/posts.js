@@ -1,30 +1,19 @@
 // /api/posts: the Gran's Van post run (admin > Content). One record per post in Redis hash 'posts'.
 // GET → { posts, today }. POST actions (x-admin-key):
 //   status {id, status}            needs_ok → approved → with_muse → scheduled → posted (any order; Jeff taps)
-//   edit   {id, caption?, alt?, date?, time?, notes?, title?}
+//   edit   {id, caption?, alt?, date?, time?, notes?, title?, youtubeTitle?, tags?, adEligible?}
+// Muse reads and reports back through /api/muse (api/muse.js), never this endpoint.
 //   add    {post}                  a new post (Claude adds next week's run here)
 //   remove {id}
 // Approving a post tied to an episode (post.episode) also approves that episode's final cut, so there is one yes, not two.
-import { Redis } from '@upstash/redis';
 import { adminFromBasic } from './_guard.js';
-import { SEED } from './_posts-seed.js';
+import { redis, HASH, STATUSES, qldToday, allPosts as all } from './_posts-store.js';
+export { STATUSES };
 
-const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
-const HASH = 'posts';
-export const STATUSES = ['needs_ok', 'approved', 'with_muse', 'scheduled', 'posted'];
-const qldToday = () => new Date(Date.now() + 10 * 3600e3).toISOString().slice(0, 10);
 const clean = (s, n = 4000) => String(s ?? '').slice(0, n);
 const isDate = (d) => d === null || /^\d{4}-\d{2}-\d{2}$/.test(d);
 const isTime = (t) => t === null || /^\d{2}:\d{2}$/.test(t);
-
-async function all() {
-  if (await redis.set('posts_seeded', 1, { nx: true })) {
-    const now = Date.now();
-    await redis.hset(HASH, Object.fromEntries(SEED.map((p) => [p.id, { ...p, createdAt: now, updatedAt: now }])));
-  }
-  const h = (await redis.hgetall(HASH)) || {};
-  return Object.values(h).map((p) => (typeof p === 'string' ? JSON.parse(p) : p));
-}
+const tags = (t) => (Array.isArray(t) ? t : String(t || '').split(',')).map((x) => clean(x, 60).trim()).filter(Boolean).slice(0, 30);
 
 export default async function handler(req, res) {
   if (!adminFromBasic(req)) return res.status(401).json({ error: 'Sign in' });
@@ -39,7 +28,7 @@ export default async function handler(req, res) {
     const id = clean(n.id || `${n.date || 'post'}-${Math.random().toString(36).slice(2, 7)}`, 80).replace(/[^a-z0-9-]/gi, '-').toLowerCase();
     if (posts.some((x) => x.id === id)) return res.status(409).json({ error: 'That id is taken' });
     if (!isDate(n.date ?? null) || !isTime(n.time ?? null)) return res.status(400).json({ error: 'Date YYYY-MM-DD, time HH:MM' });
-    const post = { id, date: n.date ?? null, time: n.time ?? null, where: Array.isArray(n.where) ? n.where : ['instagram', 'facebook'], kind: clean(n.kind || 'tile', 20), title: clean(n.title, 120), files: (n.files || []).filter((f) => /^https:\/\//.test(f.url)).map((f) => ({ label: clean(f.label, 40), url: f.url })), cover: /^https:\/\//.test(n.cover || '') ? n.cover : null, caption: clean(n.caption), alt: clean(n.alt), notes: clean(n.notes, 1000), episode: n.episode ? Number(n.episode) : null, status: STATUSES.includes(n.status) ? n.status : 'needs_ok', createdAt: Date.now(), updatedAt: Date.now() };
+    const post = { id, date: n.date ?? null, time: n.time ?? null, where: Array.isArray(n.where) ? n.where : ['instagram', 'facebook'], kind: clean(n.kind || 'tile', 20), title: clean(n.title, 120), files: (n.files || []).filter((f) => /^https:\/\//.test(f.url)).map((f) => ({ label: clean(f.label, 40), url: f.url })), cover: /^https:\/\//.test(n.cover || '') ? n.cover : null, caption: clean(n.caption), alt: clean(n.alt), notes: clean(n.notes, 1000), episode: n.episode ? Number(n.episode) : null, type: n.type ? clean(n.type, 20) : null, youtubeTitle: n.youtubeTitle ? clean(n.youtubeTitle, 100) : null, tags: tags(n.tags), adEligible: n.adEligible === true, status: STATUSES.includes(n.status) ? n.status : 'needs_ok', createdAt: Date.now(), updatedAt: Date.now() };
     await redis.hset(HASH, { [id]: post });
     return res.json({ post });
   }
@@ -59,6 +48,10 @@ export default async function handler(req, res) {
   if (b.action === 'edit') {
     const next = { ...p };
     for (const k of ['caption', 'alt', 'notes', 'title']) if (b[k] !== undefined) next[k] = clean(b[k], k === 'title' ? 120 : 4000);
+    if (b.youtubeTitle !== undefined) next.youtubeTitle = clean(b.youtubeTitle, 100) || null;
+    if (b.tags !== undefined) next.tags = tags(b.tags);
+    if (b.adEligible !== undefined) next.adEligible = b.adEligible === true;
+    if (b.type !== undefined) next.type = b.type ? clean(b.type, 20) : null;
     if (b.date !== undefined) { if (!isDate(b.date || null)) return res.status(400).json({ error: 'Date YYYY-MM-DD' }); next.date = b.date || null; }
     if (b.time !== undefined) { if (!isTime(b.time || null)) return res.status(400).json({ error: 'Time HH:MM' }); next.time = b.time || null; }
     next.updatedAt = Date.now();

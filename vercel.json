@@ -178,6 +178,14 @@
       "destination": "/api/posts.js"
     },
     {
+      "source": "/api/muse",
+      "destination": "/api/muse.js"
+    },
+    {
+      "source": "/api/muse/(.*)",
+      "destination": "/api/muse.js?path=$1"
+    },
+    {
       "source": "/follow",
       "destination": "/follow.html"
     },
