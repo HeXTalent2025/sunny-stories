@@ -1,7 +1,8 @@
 // /api/posts: the Gran's Van post run (admin > Content). One record per post in Redis hash 'posts'.
 // GET → { posts, today }. POST actions (x-admin-key):
 //   status {id, status}            needs_ok → approved → with_muse → scheduled → posted (any order; Jeff taps)
-//   edit   {id, caption?, alt?, date?, time?, notes?, title?, youtubeTitle?, tags?, adEligible?}
+//   edit   {id, caption?, alt?, date?, time?, notes?, title?, youtubeTitle?, tags?, adEligible?, pin?}
+//                                  pin 1–3 = pinned on the Instagram profile in that slot (null unpins; a slot holds one post)
 // Muse reads and reports back through /api/muse (api/muse.js), never this endpoint.
 //   add    {post}                  a new post (Claude adds next week's run here)
 //   ad     {id, state?, spend?, follows?, profileVisits?, impressions?, reach?, from?, to?}  ad results typed in by hand (Muse normally reports them)
@@ -55,7 +56,15 @@ export default async function handler(req, res) {
     if (b.type !== undefined) next.type = b.type ? clean(b.type, 20) : null;
     if (b.date !== undefined) { if (!isDate(b.date || null)) return res.status(400).json({ error: 'Date YYYY-MM-DD' }); next.date = b.date || null; }
     if (b.time !== undefined) { if (!isTime(b.time || null)) return res.status(400).json({ error: 'Time HH:MM' }); next.time = b.time || null; }
+    let unpin = [];
+    if (b.pin !== undefined) {
+      const n = b.pin === null || b.pin === '' ? null : Number(b.pin);
+      if (n !== null && ![1, 2, 3].includes(n)) return res.status(400).json({ error: 'Pin 1, 2 or 3' });
+      next.pin = n;
+      if (n) unpin = posts.filter((x) => x.id !== p.id && x.pin === n).map((x) => ({ ...x, pin: null, updatedAt: Date.now() }));
+    }
     next.updatedAt = Date.now();
+    for (const x of unpin) await redis.hset(HASH, { [x.id]: x });
     // words changed after a yes need a fresh yes (Muse posts captions word for word)
     if ((b.caption !== undefined && b.caption !== p.caption) && p.status !== 'needs_ok' && p.status !== 'posted') { next.status = 'needs_ok'; next.changedSinceOk = true; }
     await redis.hset(HASH, { [p.id]: next });
