@@ -29,6 +29,7 @@ export const config = { maxDuration: 300 };
 
 const MODEL = 'claude-sonnet-4-6';
 import { SEASON } from './_season-mail.js';
+import { allPosts, savePost, stampChange } from './_posts-store.js';
 const KEY = (n) => `episode_${n}`;
 const brief = async (n) => JSON.parse(await readFile(new URL(`../content/episodes/${String(n).padStart(2, '0')}-${(await slugFor(n))}.json`, import.meta.url), 'utf8'));
 const SLUGS = { 1: 'mooloolaba' };
@@ -512,6 +513,32 @@ async function drawBoard(ep, sceneId, n) {
 }
 
 // The YouTube thumbnail: a close-up of one of the kids from a storyboarded scene, with the place's name big and clear.
+// EPISODES IN MUSE'S FEED (Muse brief, 26 Dec 2026): the episode becomes a post on Content (ep{n}-youtube), so Jeff
+// approves it there and Muse reads it from the feed like everything else: title, description with chapters, tags,
+// thumbnail, captions file, 6:00 am Monday, playlist, and the related Short. A new render or new words send an
+// approved episode back to Jeff for a fresh OK (Muse sees it as withdrawn until then).
+async function episodeToFeed(ep, b, n, thumb) {
+  const yt = youtubeText(ep, b, n), posts = await allPosts(), id = `ep${n}-youtube`, shortId = `ep${n}-short`;
+  const prev = posts.find((p) => p.id === id), short = posts.find((p) => p.id === shortId);
+  const v = ep.video.main;
+  const files = [{ label: 'Episode MP4', url: v.url }, thumb && { label: 'Thumbnail', url: thumb }, v.captions && { label: 'Captions .srt', url: v.captions }].filter(Boolean);
+  const now = Date.now();
+  let next = {
+    ...(prev || { id, createdAt: now, contentAt: now, status: 'needs_ok', adEligible: false }),
+    where: ['youtube'], kind: 'episode', type: 'episode', episode: n,
+    title: `Episode ${n}: ${b.place}`, files, cover: thumb || null,
+    caption: yt.description, youtubeTitle: yt.title, tags: yt.tags,
+    date: airDate(n), time: '06:00', playlist: "Gran's Van: Season 1", relatedShort: short ? shortId : null, alt: '',
+    notes: `Made for kids. Upload the captions file in YouTube Studio: Subtitles, English, Upload file, With timing.${short ? ' Link the Short to this as its related video.' : ''}`,
+    updatedAt: now,
+  };
+  next = stampChange(prev, next, 'claude');
+  if (prev && next.contentAt !== prev.contentAt && !['needs_ok', 'posted'].includes(prev.status)) { next.status = 'needs_ok'; next.changedSinceOk = true; }
+  await savePost(next);
+  if (short && short.relatedEpisode !== id) await savePost({ ...short, relatedEpisode: id, updatedAt: now });
+  return next;
+}
+
 async function thumbnail(ep, b, n) {
   const { Resvg } = await import('@resvg/resvg-js');
   const { planScene, W: SW, H: SH } = await import('../scripts/scene-core.mjs');
@@ -676,7 +703,7 @@ async function spliceTake(ep, n, sceneId, i, takeUrl, redo) {
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
 const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', lineTakes: 'voices', useTake: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
-  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse' };
+  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse' };
 const firstMonday = '2027-01-04';
 const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
 const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -1263,6 +1290,7 @@ Description:
 
 ${yt.shortDescription}` : '\n- Not made yet.'}
 `;
+      const feedPost = await episodeToFeed(ep, b, n, thumb).catch((e) => { console.error('toFeed', e.message); return null; });
       const mdUrl = (await put(`episodes/${n}/youtube-episode-${n}.md`, md, { access: 'public', contentType: 'text/markdown; charset=utf-8', addRandomSuffix: false, allowOverwrite: true })).url;
       const muse = { ...(ep.muse || {}), md: mdUrl, thumb, yt, date, builtAt: Date.now() };
       await save({ muse });
@@ -1273,7 +1301,13 @@ ${yt.shortDescription}` : '\n- Not made yet.'}
           <p><a href="${mdUrl}">Instructions, title and description</a><br><a href="${ep.video.main.url}">The episode</a>${ep.video.short?.url ? `<br><a href="${ep.video.short.url}">The Short</a>` : ''}${thumb ? `<br><a href="${thumb}">The thumbnail</a>` : ''}</p>
           <p>Pass it to Muse, then tap <b>Handed to Muse</b> on sunnystories.co/episode?n=${n}.</p>`,
       }).catch((e) => console.error('muse email', e.message));
-      return res.json({ muse });
+      return res.json({ muse, feedPost });
+    }
+    if (action === 'toFeed') { // put (or refresh) the episode in Muse's feed as a post waiting for Jeff's OK
+      if (!ep.video?.main?.final) return res.status(409).json({ error: 'Make the final cut first' });
+      const posts = await allPosts(), had = posts.find((p) => p.id === `ep${n}-youtube`);
+      const thumb = ep.muse?.thumb || had?.cover || await thumbnail(ep, b, n).catch(() => null);
+      return res.json({ post: await episodeToFeed(ep, b, n, thumb) });
     }
     if (action === 'museStatus') { // handed → scheduled → live, and the YouTube links once it's up
       const { step, youtube, short } = req.body;

@@ -7,9 +7,11 @@
 //   add    {post}                  a new post (Claude adds next week's run here)
 //   ad     {id, state?, spend?, follows?, profileVisits?, impressions?, reach?, from?, to?}  ad results typed in by hand (Muse normally reports them)
 //   remove {id}
+//   assets {id?}                   work out file details (bytes, sha256, pixels, length) for the feed; all approved posts without id
 // Approving a post tied to an episode (post.episode) also approves that episode's final cut, so there is one yes, not two.
 import { adminFromBasic } from './_guard.js';
-import { redis, HASH, STATUSES, qldToday, allPosts as all, mergeAd } from './_posts-store.js';
+import { redis, HASH, STATUSES, qldToday, allPosts as all, mergeAd, stampChange } from './_posts-store.js';
+import { assetMeta } from './_assets.js';
 export { STATUSES };
 
 const clean = (s, n = 4000) => String(s ?? '').slice(0, n);
@@ -30,9 +32,15 @@ export default async function handler(req, res) {
     const id = clean(n.id || `${n.date || 'post'}-${Math.random().toString(36).slice(2, 7)}`, 80).replace(/[^a-z0-9-]/gi, '-').toLowerCase();
     if (posts.some((x) => x.id === id)) return res.status(409).json({ error: 'That id is taken' });
     if (!isDate(n.date ?? null) || !isTime(n.time ?? null)) return res.status(400).json({ error: 'Date YYYY-MM-DD, time HH:MM' });
-    const post = { id, date: n.date ?? null, time: n.time ?? null, where: Array.isArray(n.where) ? n.where : ['instagram', 'facebook'], kind: clean(n.kind || 'tile', 20), title: clean(n.title, 120), files: (n.files || []).filter((f) => /^https:\/\//.test(f.url)).map((f) => ({ label: clean(f.label, 40), url: f.url })), cover: /^https:\/\//.test(n.cover || '') ? n.cover : null, caption: clean(n.caption), alt: clean(n.alt), notes: clean(n.notes, 1000), episode: n.episode ? Number(n.episode) : null, type: n.type ? clean(n.type, 20) : null, youtubeTitle: n.youtubeTitle ? clean(n.youtubeTitle, 100) : null, tags: tags(n.tags), adEligible: n.adEligible === true, status: STATUSES.includes(n.status) ? n.status : 'needs_ok', createdAt: Date.now(), updatedAt: Date.now() };
+    const post = { id, date: n.date ?? null, time: n.time ?? null, where: Array.isArray(n.where) ? n.where : ['instagram', 'facebook'], kind: clean(n.kind || 'tile', 20), title: clean(n.title, 120), files: (n.files || []).filter((f) => /^https:\/\//.test(f.url)).map((f) => ({ label: clean(f.label, 40), url: f.url })), cover: /^https:\/\//.test(n.cover || '') ? n.cover : null, caption: clean(n.caption), alt: clean(n.alt), notes: clean(n.notes, 1000), episode: n.episode ? Number(n.episode) : null, type: n.type ? clean(n.type, 20) : null, youtubeTitle: n.youtubeTitle ? clean(n.youtubeTitle, 100) : null, tags: tags(n.tags), adEligible: n.adEligible === true, status: STATUSES.includes(n.status) ? n.status : 'needs_ok', createdAt: Date.now(), updatedAt: Date.now(), contentAt: Date.now() };
     await redis.hset(HASH, { [id]: post });
     return res.json({ post });
+  }
+  if (b.action === 'assets') { // work out file details (size, checksum, size in pixels, length) ahead of Muse's first read
+    const list = b.id ? posts.filter((x) => x.id === b.id) : posts.filter((x) => x.status !== 'needs_ok');
+    const urls = list.flatMap((x) => [...(x.files || []).map((f) => f.url), x.cover]);
+    const meta = await assetMeta(urls, 50000);
+    return res.json({ total: new Set(urls.filter(Boolean)).size, done: Object.values(meta).filter((m) => m.ok).length, failed: Object.values(meta).filter((m) => !m.ok).map((m) => ({ url: m.url, error: m.error })) });
   }
   if (!p) return res.status(404).json({ error: 'No such post' });
 
@@ -67,8 +75,9 @@ export default async function handler(req, res) {
     for (const x of unpin) await redis.hset(HASH, { [x.id]: x });
     // words changed after a yes need a fresh yes (Muse posts captions word for word)
     if ((b.caption !== undefined && b.caption !== p.caption) && p.status !== 'needs_ok' && p.status !== 'posted') { next.status = 'needs_ok'; next.changedSinceOk = true; }
-    await redis.hset(HASH, { [p.id]: next });
-    return res.json({ post: next });
+    const stamped = stampChange(p, next, 'jeff'); // the feed tells Muse what changed
+    await redis.hset(HASH, { [p.id]: stamped });
+    return res.json({ post: stamped });
   }
   if (b.action === 'ad') {
     const { ad, error } = mergeAd(p.ad, b, 'jeff');

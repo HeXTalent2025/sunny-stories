@@ -35,3 +35,14 @@ export function mergeAd(prev = {}, b = {}, by = 'muse') {
   out.updatedAt = Date.now(); out.by = by;
   return { ad: out };
 }
+
+// CHANGES (Muse brief, 26 Dec 2026): every change to what Muse posts is stamped on the post, so the feed can say what
+// changed and flag edits to something Muse has already scheduled. post.changes = last 10 [{at, fields, by}],
+// post.contentAt = when the content last changed.
+export const CONTENT_FIELDS = ['caption', 'alt', 'files', 'cover', 'date', 'time', 'where', 'title', 'youtubeTitle', 'tags', 'notes', 'playlist'];
+export function stampChange(prev, next, by = 'jeff') {
+  const fields = CONTENT_FIELDS.filter((k) => JSON.stringify(prev?.[k] ?? null) !== JSON.stringify(next[k] ?? null));
+  if (!prev || !fields.length) return next;
+  const at = Date.now();
+  return { ...next, contentAt: at, changes: [...(prev.changes || []), { at, fields, by }].slice(-10) };
+}

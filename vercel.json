@@ -24,6 +24,14 @@
       "maxDuration": 300,
       "memory": 2048,
       "includeFiles": "{node_modules/ffmpeg-static/ffmpeg,content/fonts/**,content/episodes/**,scripts/scene-core.mjs,scripts/puppets.mjs,scripts/scenery.mjs}"
+    },
+    "api/posts.js": {
+      "maxDuration": 120,
+      "memory": 1024
+    },
+    "api/muse.js": {
+      "maxDuration": 60,
+      "memory": 1024
     }
   },
   "crons": [

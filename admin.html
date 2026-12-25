@@ -104,6 +104,8 @@ function render({ posts, today }, eps, fol, mail) {
   const ok = posts.filter((x) => x.status === 'needs_ok').sort((a, b) => (a.date || '9').localeCompare(b.date || '9'));
   if (ok.length) needs.push(`<a class="need card" href="/content#ok"><span class="ic">${ok.length}</span><div><b>${ok.length === 1 ? 'A post needs' : ok.length + ' posts need'} your OK</b><span>${esc(ok.slice(0, 3).map((x) => x.title).join(', '))}${ok.length > 3 ? '…' : ''}</span>
     <div class="thumbs">${ok.slice(0, 6).map((x) => x.cover || x.files.find((f) => /\.(png|jpe?g)$/i.test(f.url))?.url).filter(Boolean).map((u) => `<img src="${esc(u)}" alt="" loading="lazy"/>`).join('')}</div></div><span class="go" aria-hidden="true">›</span></a>`);
+  const unok = posts.filter((x) => x.ad?.state === 'live' && !x.adEligible);
+  if (unok.length) needs.push(`<a class="need card" href="/content#ads"><span class="ic">${unok.length}</span><div><b>Running in ads without your OK</b><span>${esc(unok.map((x) => x.title).join(' · '))}: switch it on for ads, or ask Muse to pause it</span></div><span class="go" aria-hidden="true">›</span></a>`);
   const held = posts.filter((x) => x.status === 'held');
   if (held.length) needs.push(`<a class="need card" href="/content#${esc(held[0].id)}"><span class="ic">${held.length}</span><div><b>Muse is holding ${held.length === 1 ? 'a post' : held.length + ' posts'}</b><span>${esc(held.map((x) => `${x.title}: ${x.muse?.reason || ''}`).join(' · '))}</span></div><span class="go" aria-hidden="true">›</span></a>`);
   const late = posts.filter((x) => x.date && (x.date < today) && x.status !== 'posted');
