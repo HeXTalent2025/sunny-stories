@@ -96,7 +96,11 @@ const LAP = (() => {
   const sm = raw.map((_, i) => { let a = 0; for (let j = -9; j <= 9; j++) a += raw[(i + j + N) % N]; return a / 19; });
   const th0 = Math.atan2(MOOL.y - cy, MOOL.x - cx), rAt = (th) => { const f = ((th / (2 * Math.PI) * N) % N + N) % N, i = Math.floor(f), u = f - i; return sm[i] * (1 - u) + sm[(i + 1) % N] * u; };
   const f = Math.hypot(MOOL.x - cx, MOOL.y - cy) / rAt(th0);
-  return (q) => { const th = th0 - q * Math.PI * 2, r = rAt(th) * f * (1 - 0.1 * Math.sin(q * Math.PI)); return [cx + r * Math.cos(th), cy + r * Math.sin(th)]; }; // a little inland mid-lap
+  const inside = (x, y) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const [xi, yi] = pts[i], [xj, yj] = pts[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+  const M = 10, safe = (x, y) => [[0, 0], [M, 0], [-M, 0], [0, M], [0, -M], [M * 0.7, M * 0.7], [-M * 0.7, M * 0.7], [M * 0.7, -M * 0.7], [-M * 0.7, -M * 0.7]].every(([dx, dy]) => inside(x + dx, y + dy));
+  const K = 360, rs = Array.from({ length: K }, (_, i) => { const th = th0 - i / K * Math.PI * 2; let r = rAt(th) * f; while (r > 20 && !safe(cx + r * Math.cos(th), cy + r * Math.sin(th))) r *= 0.98; return r; });
+  for (let pass = 0; pass < 2; pass++) { const sm2 = rs.map((_, i) => { let a = 0; for (let j = -4; j <= 4; j++) a += rs[(i + j + K) % K]; return a / 9; }); for (let i = 0; i < K; i++) { const th = th0 - i / K * Math.PI * 2; let r = Math.min(sm2[i], rs[i] * 1.02); while (r > 20 && !safe(cx + r * Math.cos(th), cy + r * Math.sin(th))) r *= 0.98; rs[i] = r; } }
+  return (q) => { const f2 = ((q % 1) + 1) % 1 * K, i = Math.floor(f2), u = f2 - i, r = rs[i % K] * (1 - u) + rs[(i + 1) % K] * u, th = th0 - q * Math.PI * 2; return [cx + r * Math.cos(th), cy + r * Math.sin(th)]; };
 })();
 function map(t, { ring = 1, ask = 0 } = {}) {
   const MS = (H - 220) / MAPD.h, MX = (W - MAPD.w * MS) / 2, MY = 70, mp = (x, y) => [MX + x * MS, MY + y * MS];
@@ -177,6 +181,9 @@ function intro(t) {
   const vx = -500 + ease(0.6, 4.2, t) * (W * 0.72 + 500);
   s += P.van({ x: vx, y: GROUND, scale: 0.72, facing: 1, roll: vx * 0.6, t });
   s += titleStamp(t, 4.6, W / 2, 300);
+  // Jeff, 25 Dec: something small after the title so the intro doesn't sit still: the first episode's date, as a ticket
+  const k = ease(5.5, 5.9, t), pop = k < 1 ? 0.6 + 0.4 * k + Math.sin(k * Math.PI) * 0.12 : 1;
+  if (t > 5.5) s += `<g transform="translate(${W / 2} 452) rotate(2.5) scale(${pop.toFixed(3)})" opacity="${Math.min(1, k * 1.6).toFixed(2)}"><rect x="-370" y="-46" width="740" height="92" rx="46" fill="#2a1d10" opacity="0.14" transform="translate(6 8)"/><rect x="-370" y="-46" width="740" height="92" rx="46" fill="${C.deep}"/><text x="0" y="16" text-anchor="middle" font-family="Plus Jakarta Sans SemiBold" font-size="44" fill="#fff">Episode 1 · Monday 4 January</text></g>`;
   return s;
 }
 function verse1(t) {
@@ -213,8 +220,10 @@ function verse2(t) {
   else if (t < tWave) {
     const f = ease(tStamp, tStamp + 0.4, t);
     s = paper('#e9dcc2') + `<g opacity="${f}"><rect x="${W * 0.27}" y="${H * 0.1}" width="${W * 0.46}" height="${H * 0.66}" rx="18" fill="${C.deep}"/><rect x="${W * 0.27 + 22}" y="${H * 0.1 + 22}" width="${W * 0.46 - 44}" height="${H * 0.66 - 44}" rx="10" fill="${C.paper}"/>`
-      + Array.from({ length: 12 }, (_, i) => { const cx = W * 0.27 + 22 + (W * 0.46 - 44) * ((i % 4) + 0.5) / 4, cy = H * 0.1 + 22 + (H * 0.66 - 44) * (Math.floor(i / 4) + 0.5) / 3; return i ? `<circle cx="${cx}" cy="${cy}" r="58" fill="none" stroke="#d6c9a8" stroke-width="5" stroke-dasharray="10 9"/>` : ''; }).join('') + '</g>';
-    s += stampLand(t, tStamp + 0.3, W * 0.27 + 22 + (W * 0.46 - 44) / 8, H * 0.1 + 22 + (H * 0.66 - 44) / 6, 0.62);
+      + Array.from({ length: 12 }, (_, i) => { const cx = W * 0.27 + 22 + (W * 0.46 - 44) * ((i % 4) + 0.5) / 4, cy = H * 0.1 + 150 + (H * 0.66 - 172) * (Math.floor(i / 4) + 0.5) / 3; return i ? `<circle cx="${cx}" cy="${cy}" r="58" fill="none" stroke="#d6c9a8" stroke-width="5" stroke-dasharray="10 9"/>` : ''; }).join('') + '</g>';
+    s += `<g opacity="${f}"><rect x="${W * 0.27 + 22}" y="${H * 0.1 + 22}" width="${W * 0.46 - 44}" height="96" fill="${C.paper}"/><text x="${W / 2}" y="${H * 0.1 + 92}" text-anchor="middle" font-family="Fraunces" font-size="62" fill="${C.deep}">My Gran's Van Passport</text><line x1="${W * 0.27 + 70}" y1="${H * 0.1 + 122}" x2="${W * 0.73 - 70}" y2="${H * 0.1 + 122}" stroke="${C.edge}" stroke-width="3"/>
+      <text x="${W / 2}" y="${H * 0.1 + H * 0.66 + 70}" text-anchor="middle" font-family="Plus Jakarta Sans SemiBold" font-size="40" fill="${C.ink}">Stamp 1 of 52</text></g>`;
+    s += stampLand(t, tStamp + 0.3, W * 0.27 + 22 + (W * 0.46 - 44) / 8, H * 0.1 + 150 + (H * 0.66 - 172) / 6, 0.62);
   } else s = land('Tiny towns', t, tWave, S.c2 - tWave) + cast(t, { wave: 1, sing: 1 }) + P.van({ x: W * 0.84, y: GROUND, scale: 0.6, facing: -1, t });
   for (const c of [tRain, tSand, tPlain, tStamp, tWave]) s += wipe(t, c - 0.1, C.paper, 0.22);
   return s;
@@ -222,7 +231,28 @@ function verse2(t) {
 function chorus2(t) {
   const mid = S.c2 + BAR * 4, snow = t < mid;
   return land(snow ? 'Snow country' : 'Big cities', t, snow ? S.c2 : mid, BAR * 4) + P.van({ x: W * 0.82, y: GROUND, scale: 0.6, facing: -1, t })
-    + cast(t, { sing: 1, wave: Math.floor((t - S.c2) / BAR) % 2 === 1 }) + wipe(t, mid - 0.17, C.ocean);
+    + chorus2Cast(t);
+}
+// Jeff, 25 Dec: not four waves. One beat of business a bar: snow — look round, Gran points at the peaks, Ruby writes and
+// Sam spots something, all three hop on the beats; city — Gran waves to us, Ruby points up at the towers, Ruby and Sam hop,
+// then everyone waves goodbye to the chorus
+function chorus2Cast(t) {
+  const b = Math.floor((t - S.c2) / BAR), u = (t - S.c2) / BAR - b, beat = (t - S.c2 - b * BAR) / BEAT;
+  const hop = (who) => { const k = beat - who; return k > 0 && k < 1 ? -46 * Math.sin(k * Math.PI) : 0; };
+  const up = ease(0, 0.15, u) * (1 - ease(0.85, 1, u)), waveArm = (ph) => 80 - 150 * up + 16 * Math.sin(t * 9 + ph) * up;
+  const o = { gran: {}, ruby: {}, sam: {} };
+  if (b === 0) { o.gran.look = Math.sin(u * 6) * 0.6; o.ruby.look = Math.sin(u * 6 + 1) * 0.6; o.sam.lookY = -0.4; }
+  if (b === 1) { o.gran.point = up; o.gran.arm = 80 - 115 * up; o.ruby.lookY = -0.5; o.sam.lookY = -0.5; }
+  if (b === 2) { o.ruby.write = up; o.sam.binocs = up; o.sam.arm = 80 - 192 * up; }
+  if (b === 3) { o.gran.y = hop(0); o.ruby.y = hop(1); o.sam.y = hop(2); }
+  if (b === 4) { o.gran.arm = waveArm(0); }
+  if (b === 5) { o.ruby.point = up; o.ruby.arm = 80 - 125 * up; o.ruby.facing = 1; o.gran.lookY = -0.6; o.sam.lookY = -0.6; }
+  if (b === 6) { o.ruby.y = hop(1); o.sam.y = hop(2); }
+  if (b === 7) { o.gran.arm = waveArm(0); o.ruby.arm = waveArm(1); o.sam.arm = waveArm(2); }
+  const gy = o.gran.y || 0, ry = o.ruby.y || 0, sy = o.sam.y || 0; delete o.gran.y; delete o.ruby.y; delete o.sam.y;
+  return P.gran({ x: W * 0.34, y: GROUND + bob(t) + gy, scale: SC, facing: 1, t, blink: blink(0.3, t), ...o.gran })
+    + P.ruby({ x: W * 0.52, y: GROUND + bob(t + 0.12) + ry, scale: SC * REL.ruby, facing: -1, t, blink: blink(1.4, t), ...o.ruby })
+    + P.sam({ x: W * 0.66, y: GROUND + 6 + bob(t + 0.24) + sy, scale: SC * REL.sam, facing: -1, t, blink: blink(2.2, t), ...o.sam });
 }
 // THE BRIDGE (Jeff, 25 Dec: "the image is still for the entire bridge"): four pictures, one per line, cut on its first word.
 // "Every place has a story to tell" a campfire by the van · "Old as the hills…" moonlit hills, then on "ocean" the swell
