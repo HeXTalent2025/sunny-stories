@@ -46,6 +46,14 @@
   .cap { white-space:pre-wrap; font-size:.9rem; background:var(--bg); border-radius:12px; padding:10px 12px; }
   .note { font-size:.84rem; color:#7a4a12; background:#fff6e2; border-radius:12px; padding:9px 12px; }
   .changed { font-size:.8rem; font-weight:700; color:var(--s-needs); }
+  .ads { display:flex; align-items:center; gap:10px; font-size:.84rem; color:var(--ink-soft, #4a6070); cursor:pointer; user-select:none; width:max-content; }
+  .ads input { position:absolute; opacity:0; width:1px; height:1px; }
+  .ads .sw { width:38px; height:22px; border-radius:999px; background:#d5dde3; position:relative; transition:background .2s; flex:none; }
+  .ads .sw::after { content:''; position:absolute; top:3px; left:3px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.2); transition:transform .2s; }
+  .ads input:checked + .sw { background:var(--s-muse, #5b45a0); }
+  .ads input:checked + .sw::after { transform:translateX(16px); }
+  .ads input:focus-visible + .sw { outline:2px solid var(--s-appr, #246f8c); outline-offset:2px; }
+  @media (prefers-reduced-motion: reduce) { .ads .sw, .ads .sw::after { transition:none; } }
   details.more > summary { font-size:.84rem; font-weight:600; color:var(--deep); padding:2px 0; }
   details.more[open] > summary { margin-bottom:8px; }
   .files { display:flex; flex-wrap:wrap; gap:6px; }
@@ -133,6 +141,7 @@ function card(p) {
     ${p.muse && (Object.keys(p.muse.liveUrls || {}).length || Object.keys(p.muse.platformIds || {}).length) ? `<p class="note">From Muse${p.muse.last ? ' · ' + esc(new Date(p.muse.last.at).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) : ''}: ${Object.entries(p.muse.liveUrls || {}).map(([k, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">Live on ${WHERE[k] || esc(k)}</a>`).join(' · ') || Object.keys(p.muse.platformIds).map((k) => `scheduled on ${WHERE[k] || esc(k)}`).join(', ')}</p>` : ''}
     ${p.notes ? `<p class="note">${esc(p.notes)}</p>` : ''}
     <div class="cap">${esc(p.caption)}</div>
+    <label class="ads"><input type="checkbox" data-ads ${p.adEligible ? 'checked' : ''}/><span class="sw" aria-hidden="true"></span><span>${p.adEligible ? 'Muse may add this to ads' : 'Organic only, not for ads'}</span></label>
     <div class="row">${nx ? `<button type="button" class="btn ${p.status === 'needs_ok' ? 'go' : 'primary'}" data-set="${nx[0]}">${nx[1]}</button>` : ''}<button type="button" class="btn" data-copy>Copy caption</button>${p.episode ? `<a class="btn quiet" href="/episode?n=${p.episode}">Episode page</a>` : ''}</div>
     <details class="more"><summary>Files, alt text and edit</summary><div class="stack">
       <div class="files">${p.files.map((f) => `<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.label)}</a>`).join('')}${p.cover && !p.files.some((f) => f.url === p.cover) ? `<a href="${esc(p.cover)}" target="_blank" rel="noopener">Cover</a>` : ''}</div>
@@ -165,7 +174,7 @@ function render() {
   if (t === 'grid') body = grid();
   if (t === 'done') body = done.length ? `<div class="posts" style="margin-top:14px">${done.map(card).join('')}</div>` : '<div class="card empty"><b>Nothing posted yet.</b></div>';
   if (t === 'all') body = groups(P);
-  $('#app').innerHTML = `<h1>Content</h1><p class="lede">Gran’s Van on Instagram, Facebook and YouTube, in posting order. Brisbane times. You approve here, and Muse posts from the handover doc.</p>
+  $('#app').innerHTML = `<h1>Content</h1><p class="lede">Gran’s Van on Instagram, Facebook and YouTube, in posting order. Brisbane times. You approve here, and Muse picks up approved posts from here and reports back when they’re scheduled and live.</p>
     <nav class="tabs">${TABS.map(([k, l]) => `<a href="#${k}"${k === t ? ' aria-current="page"' : ''}>${l}${k === 'ok' && ok.length ? `<span class="n">${ok.length}</span>` : ''}</a>`).join('')}</nav>${body}`;
   const h = location.hash.slice(1), el = h && document.getElementById(h);
   if (el && el.classList.contains('post')) { el.scrollIntoView({ block: 'start' }); el.classList.add('flash'); }
@@ -181,13 +190,25 @@ document.addEventListener('click', async (ev) => {
     const r = await api({ action: 'status', id: p.id, status: set.dataset.set });
     if (!r.ok) { set.disabled = false; return toast('Couldn’t save. Try again.'); }
     Object.assign(p, (await r.json()).post);
-    toast(`${p.title}: ${STEPS.find(([k]) => k === p.status)[1]}`);
+    toast(`${p.title}: ${(STEPS.find(([k]) => k === p.status) || [, 'Held'])[1]}`);
     if (location.hash.slice(1) !== p.id) history.replaceState(null, '', '#' + tab());
     render();
     if (tab() !== 'ok') document.getElementById(p.id)?.scrollIntoView({ block: 'nearest' });
     return;
   }
   if (ev.target.closest('[data-copy]')) { try { await navigator.clipboard.writeText(p.caption); toast('Caption copied'); } catch { toast('Copy didn’t work on this browser'); } }
+});
+// the ads switch (Jeff, 26 Dec): off = organic only; on = Muse may add it to a campaign. Muse reads it as rules.ad_eligible
+document.addEventListener('change', async (ev) => {
+  const box = ev.target.closest('[data-ads]'); if (!box) return;
+  const id = box.closest('.post').id, want = box.checked;
+  box.disabled = true;
+  const r = await api({ action: 'edit', id, adEligible: want });
+  const j = await r.json().catch(() => ({}));
+  box.disabled = false;
+  if (!r.ok) { box.checked = !want; return toast(j.error || 'Couldn’t save'); }
+  Object.assign(D.posts.find((x) => x.id === id), j.post);
+  toast(want ? 'Muse may add this to ads' : 'Organic only'); render();
 });
 document.addEventListener('submit', async (ev) => {
   const f = ev.target.closest('[data-edit]'); if (!f) return;
