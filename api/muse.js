@@ -8,11 +8,15 @@
 //   GET  /api/muse/content/{id}           → one item
 //   POST /api/muse/content/{id}/status    → {status: scheduled|posted|held|failed, scheduled_at?, platform_ids?,
 //                                           live_urls?, reason?, version?}
+//   POST /api/muse/content/{id}/ads       → this creative in the Followers campaign: {state: not_added|live|paused|ended,
+//                                           campaign_id?, ad_id?, spend, follows, profile_visits, impressions?, reach?,
+//                                           date_from?, date_to?}: the campaign's running totals for it, in AUD.
+//                                           Reporting never adds anything to ads: that stays Jeff's call.
 // Auth: "Authorization: Bearer <key>". Keys live in the Vercel env var MUSE_API_KEY (comma-separated, so a new key can
 // be added before the old one is removed: that's the rotation). Without it the feed is off.
 // Drafts (waiting for Jeff's OK) are never returned and can never be scheduled or posted.
 import crypto from 'node:crypto';
-import { STATUSES, allPosts, savePost } from './_posts-store.js';
+import { STATUSES, allPosts, savePost, mergeAd } from './_posts-store.js';
 
 const OUT = { approved: 'approved', with_muse: 'approved', scheduled: 'scheduled', posted: 'posted', held: 'held' }; // needs_ok = draft, never served
 const READY = ['approved', 'with_muse', 'scheduled', 'held'];   // what Muse may report on
@@ -55,6 +59,7 @@ function item(p) {
     },
     episode: p.episode || null,
     muse: p.muse || null,                  // what Muse last reported (ids, live links, reason)
+    ad: p.ad ? { state: p.ad.state, campaign_id: p.ad.campaignId || null, ad_id: p.ad.adId || null, results: p.ad.results || {}, updated_at: new Date(p.ad.updatedAt).toISOString() } : null,
     updated_at: new Date(p.updatedAt || p.createdAt || 0).toISOString(),
     version: version(p),
   };
@@ -66,7 +71,7 @@ export default async function handler(req, res) {
   if (!parts.length && req.method === 'GET') return res.json({
     name: 'Sunny Stories content feed for Muse',
     auth: 'Authorization: Bearer <key>',
-    endpoints: ['GET /api/muse/content?status=&from=&to=&since=', 'GET /api/muse/content/{id}', 'POST /api/muse/content/{id}/status'],
+    endpoints: ['GET /api/muse/content?status=&from=&to=&since=', 'GET /api/muse/content/{id}', 'POST /api/muse/content/{id}/status', 'POST /api/muse/content/{id}/ads'],
     statuses_in: ['approved', 'scheduled', 'posted', 'held'], statuses_out: ['scheduled', 'posted', 'held', 'failed'],
   });
   const ok = authed(req);
@@ -112,5 +117,17 @@ export default async function handler(req, res) {
     await savePost(next);
     return res.json({ item: item(next) });
   }
-  return res.status(405).json({ error: 'Use GET, or POST …/status' });
+  if (req.method === 'POST' && id && parts[2] === 'ads') {
+    const b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    const all = await allPosts(), p = all.find((x) => x.id === id);
+    if (!p) return res.status(404).json({ error: 'No such item' });
+    if (p.status === 'needs_ok') return res.status(409).json({ error: 'Not approved by Jeff yet' });
+    if (b.state === 'live' && !p.adEligible && p.ad?.state !== 'live') return res.status(409).json({ error: 'Jeff hasn’t cleared this one for ads (rules.ad_eligible is false): don’t add it to a campaign' });
+    const { ad, error } = mergeAd(p.ad, b, 'muse');
+    if (error) return res.status(400).json({ error });
+    const next = { ...p, ad, updatedAt: Date.now() };
+    await savePost(next);
+    return res.json({ item: item(next) });
+  }
+  return res.status(405).json({ error: 'Use GET, or POST …/status or …/ads' });
 }

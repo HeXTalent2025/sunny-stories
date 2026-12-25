@@ -4,10 +4,11 @@
 //   edit   {id, caption?, alt?, date?, time?, notes?, title?, youtubeTitle?, tags?, adEligible?}
 // Muse reads and reports back through /api/muse (api/muse.js), never this endpoint.
 //   add    {post}                  a new post (Claude adds next week's run here)
+//   ad     {id, state?, spend?, follows?, profileVisits?, impressions?, reach?, from?, to?}  ad results typed in by hand (Muse normally reports them)
 //   remove {id}
 // Approving a post tied to an episode (post.episode) also approves that episode's final cut, so there is one yes, not two.
 import { adminFromBasic } from './_guard.js';
-import { redis, HASH, STATUSES, qldToday, allPosts as all } from './_posts-store.js';
+import { redis, HASH, STATUSES, qldToday, allPosts as all, mergeAd } from './_posts-store.js';
 export { STATUSES };
 
 const clean = (s, n = 4000) => String(s ?? '').slice(0, n);
@@ -57,6 +58,13 @@ export default async function handler(req, res) {
     next.updatedAt = Date.now();
     // words changed after a yes need a fresh yes (Muse posts captions word for word)
     if ((b.caption !== undefined && b.caption !== p.caption) && p.status !== 'needs_ok' && p.status !== 'posted') { next.status = 'needs_ok'; next.changedSinceOk = true; }
+    await redis.hset(HASH, { [p.id]: next });
+    return res.json({ post: next });
+  }
+  if (b.action === 'ad') {
+    const { ad, error } = mergeAd(p.ad, b, 'jeff');
+    if (error) return res.status(400).json({ error });
+    const next = { ...p, ad, updatedAt: Date.now() };
     await redis.hset(HASH, { [p.id]: next });
     return res.json({ post: next });
   }

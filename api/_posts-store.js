@@ -17,3 +17,21 @@ export async function allPosts() {
   return Object.values(h).map((p) => (typeof p === 'string' ? JSON.parse(p) : p));
 }
 export const savePost = (p) => redis.hset(HASH, { [p.id]: p });
+
+// ADS (Jeff, 26 Dec 2026: an Ads tab in Content). post.ad = { state: not_added|live|paused|ended, campaignId, adId,
+// results: { spend (AUD), follows, profileVisits, impressions, reach, from, to }, updatedAt, by: 'muse'|'jeff' }.
+// Results are the campaign's running totals for that creative (Meta's own figures), replaced on each report.
+export const AD_STATES = ['not_added', 'live', 'paused', 'ended'];
+const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v) * 100) / 100 : NaN);
+export function mergeAd(prev = {}, b = {}, by = 'muse') {
+  const out = { ...prev, results: { ...(prev.results || {}) } };
+  if (b.state !== undefined) { if (!AD_STATES.includes(b.state)) return { error: `state must be one of ${AD_STATES.join(', ')}` }; out.state = b.state; }
+  for (const [k, src] of [['campaignId', 'campaign_id'], ['adId', 'ad_id']]) if (b[src] !== undefined || b[k] !== undefined) out[k] = String(b[src] ?? b[k] ?? '').slice(0, 80) || null;
+  for (const [k, src] of [['spend', 'spend'], ['follows', 'follows'], ['profileVisits', 'profile_visits'], ['impressions', 'impressions'], ['reach', 'reach']]) {
+    const v = num(b[src] ?? b[k]); if (Number.isNaN(v)) return { error: `${src} must be a number` }; if (v !== undefined) out.results[k] = v;
+  }
+  for (const [k, src] of [['from', 'date_from'], ['to', 'date_to']]) { const v = b[src] ?? b[k]; if (v !== undefined) { if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return { error: `${src} is YYYY-MM-DD` }; out.results[k] = v || null; } }
+  out.state ||= Object.keys(out.results).length ? 'live' : 'not_added';
+  out.updatedAt = Date.now(); out.by = by;
+  return { ad: out };
+}

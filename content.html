@@ -46,6 +46,25 @@
   .cap { white-space:pre-wrap; font-size:.9rem; background:var(--bg); border-radius:12px; padding:10px 12px; }
   .note { font-size:.84rem; color:#7a4a12; background:#fff6e2; border-radius:12px; padding:9px 12px; }
   .changed { font-size:.8rem; font-weight:700; color:var(--s-needs); }
+  /* ADS tab (Jeff, 26 Dec): every creative cleared for ads or running, ranked by cost per follower */
+  .adsum { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:10px; margin:16px 0 6px; }
+  .adsum div { background:#fff; border-radius:16px; padding:14px 16px; box-shadow:0 1px 0 rgba(26,46,58,.05); }
+  .adsum b { display:block; font:700 1.5rem/1.1 var(--serif, Fraunces, Georgia, serif); color:var(--deep, #306ca4); }
+  .adsum span { font-size:.78rem; color:#4a6070; }
+  .adlist { display:grid; gap:10px; margin-top:12px; }
+  .ad { display:grid; grid-template-columns:64px minmax(0,1fr); gap:14px; align-items:start; background:#fff; border-radius:16px; padding:14px; box-shadow:0 1px 0 rgba(26,46,58,.05); }
+  .ad img, .ad .ph { width:64px; height:80px; border-radius:10px; object-fit:cover; background:#eef6fa; display:block; }
+  .ad h3 { font-size:1rem; margin:0 0 6px; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .ad .best { font-size:.7rem; font-weight:800; color:#fff; background:#2f7d4f; border-radius:999px; padding:2px 8px; }
+  .ad .m { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:6px 12px; }
+  .ad .m div { font-size:.72rem; color:#4a6070; } .ad .m b { display:block; font-size:1rem; color:#1a2e3a; font-variant-numeric:tabular-nums; }
+  .ad .src { font-size:.74rem; color:#6b7c88; margin-top:8px; }
+  .ad details { margin-top:8px; } .ad summary { font-size:.8rem; color:var(--s-appr, #246f8c); cursor:pointer; font-weight:600; }
+  .ad form { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:8px; margin-top:8px; }
+  .ad form label { font-size:.72rem; color:#4a6070; display:grid; gap:3px; } .ad form input, .ad form select { font:inherit; font-size:.9rem; padding:7px 9px; border:1px solid #d5dde3; border-radius:10px; background:#fff; }
+  .ad form .row { grid-column:1/-1; }
+  .st-live { color:#2f7d4f; background:#e4f4ea; } .st-paused { color:#8a6a12; background:#fbf3dc; } .st-ended, .st-not_added { color:#5d6b75; background:#eef1f3; }
+  @media (max-width:560px) { .adsum { grid-template-columns:1fr 1fr 1fr; } .adsum b { font-size:1.15rem; } .ad .m { grid-template-columns:repeat(2, minmax(0,1fr)); } }
   .ads { display:flex; align-items:center; gap:10px; font-size:.84rem; color:var(--ink-soft, #4a6070); cursor:pointer; user-select:none; width:max-content; }
   .ads input { position:absolute; opacity:0; width:1px; height:1px; }
   .ads .sw { width:38px; height:22px; border-radius:999px; background:#d5dde3; position:relative; transition:background .2s; flex:none; }
@@ -99,7 +118,7 @@ const fmtTime = (t) => { if (!t) return ''; const [h, m] = t.split(':').map(Numb
 const WHERE = { instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', shorts: 'Shorts' };
 const STEPS = [['needs_ok', 'Your OK'], ['approved', 'Approved'], ['with_muse', 'With Muse'], ['scheduled', 'Scheduled'], ['posted', 'Posted']];
 const NEXT = { held: ['approved', 'Back to approved'], needs_ok: ['approved', 'Approve'], approved: ['with_muse', 'Handed to Muse'], with_muse: ['scheduled', 'Muse scheduled it'], scheduled: ['posted', 'It’s posted'] };
-const TABS = [['ok', 'Needs your OK'], ['up', 'Coming up'], ['grid', 'Grid'], ['done', 'Posted'], ['all', 'All']];
+const TABS = [['ok', 'Needs your OK'], ['up', 'Coming up'], ['grid', 'Grid'], ['ads', 'Ads'], ['done', 'Posted'], ['all', 'All']];
 const sortKey = (p) => (p.date || '9999') + (p.time || '');
 const api = (body) => fetch('/api/posts', { method: body ? 'POST' : 'GET', headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
 
@@ -155,6 +174,37 @@ function groups(list) {
   const g = []; for (const p of list) { const w = weekOf(p.date); const l = g.at(-1); if (l && l.name === w) l.posts.push(p); else g.push({ name: w, posts: [p] }); }
   return g.map((x) => `<div class="group"><h2>${esc(x.name)}</h2><span class="muted">${x.posts.length} post${x.posts.length > 1 ? 's' : ''}</span></div><div class="posts">${x.posts.map(card).join('')}</div>`).join('');
 }
+const AD_LABEL = { live: 'Running', paused: 'Paused', ended: 'Ended', not_added: 'Not in the campaign' };
+const aud = (n) => (n == null ? '–' : 'A$' + Number(n).toFixed(2));
+function adsTab(P) {
+  const list = P.filter((p) => p.adEligible || p.ad);
+  if (!list.length) return '<div class="card empty"><b>No ad creatives yet.</b><p class="muted" style="margin-top:4px">Turn on “Muse may add this to ads” on a post and it shows here. Muse reports each creative’s numbers from the campaign.</p></div>';
+  const r = (p) => p.ad?.results || {}, cpf = (p) => (r(p).spend != null && r(p).follows ? r(p).spend / r(p).follows : null);
+  const conv = (p) => (r(p).follows != null && r(p).profileVisits ? r(p).follows / r(p).profileVisits : null);
+  const ranked = [...list].sort((a, b) => (cpf(a) ?? 1e9) - (cpf(b) ?? 1e9) || (r(b).follows || 0) - (r(a).follows || 0));
+  const withSpend = list.filter((p) => r(p).spend != null), spend = withSpend.reduce((a, p) => a + r(p).spend, 0), fol = withSpend.reduce((a, p) => a + (r(p).follows || 0), 0);
+  const best = ranked.find((p) => cpf(p) != null && (p.ad?.state === 'live' || p.ad?.state === 'paused' || p.ad?.state === 'ended'));
+  const row = (p) => {
+    const img = p.cover || p.files.find((f) => /\.(png|jpe?g)(\?|$)/i.test(f.url))?.url, st = p.ad?.state || 'not_added', c = conv(p);
+    const warn = !p.adEligible && st === 'live' ? '<p class="changed">Running in the campaign but not switched on for ads</p>' : '';
+    const v = (k) => (r(p)[k] ?? '');
+    return `<article class="ad post" id="${esc(p.id)}">${img ? `<img src="${esc(img)}" alt="" loading="lazy"/>` : '<span class="ph"></span>'}<div>
+      <h3>${esc(p.title)} <span class="pill st-${st}">${AD_LABEL[st]}</span>${p === best ? '<span class="best">Best value</span>' : ''}</h3>${warn}
+      <div class="m"><div>Spend<b>${aud(r(p).spend)}</b></div><div>Follows<b>${r(p).follows ?? '–'}</b></div><div>Per follower<b>${cpf(p) == null ? '–' : aud(cpf(p))}</b></div><div>Visits → follows<b>${c == null ? '–' : Math.round(c * 100) + '%'}</b></div></div>
+      <p class="src">${p.ad?.updatedAt ? `Updated ${new Date(p.ad.updatedAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })} by ${p.ad.by === 'muse' ? 'Muse' : 'you'}${r(p).from ? ` · ${fmtDay(r(p).from)}${r(p).to ? ' to ' + fmtDay(r(p).to) : ''}` : ''}` : 'No numbers yet. Muse adds them once it’s running.'}</p>
+      <details><summary>Update the numbers</summary><form data-ad>
+        <label>State<select name="state">${Object.entries(AD_LABEL).map(([k, l]) => `<option value="${k}"${k === st ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>Spend (A$)<input name="spend" inputmode="decimal" value="${esc(v('spend'))}"/></label>
+        <label>Follows<input name="follows" inputmode="numeric" value="${esc(v('follows'))}"/></label>
+        <label>Profile visits<input name="profileVisits" inputmode="numeric" value="${esc(v('profileVisits'))}"/></label>
+        <label>From<input type="date" name="from" value="${esc(v('from'))}"/></label><label>To<input type="date" name="to" value="${esc(v('to'))}"/></label>
+        <div class="row"><button class="btn primary">Save</button></div></form></details>
+    </div></article>`;
+  };
+  return `<div class="adsum"><div><b>${aud(spend)}</b><span>Spent</span></div><div><b>${fol}</b><span>Follows from ads</span></div><div><b>${fol ? aud(spend / fol) : '–'}</b><span>Per follower</span></div></div>
+    <p class="muted" style="font-size:.8rem">Every creative cleared for ads, cheapest follower first. Muse reports the numbers from the Followers campaign; nothing goes into ads without your say-so.</p>
+    <div class="adlist">${ranked.map(row).join('')}</div>`;
+}
 function grid() {
   const ig = D.posts.filter((p) => p.where.includes('instagram') && p.date).sort((a, b) => sortKey(b).localeCompare(sortKey(a)));
   return `<div class="phone"><div class="head"><img src="https://tjd5m5ojj6a2txyd.public.blob.vercel-storage.com/episodes/1/muse-sunny-stories-profile-1080-v3.png" alt=""/><div><b>sunnystoriesco</b><span>${ig.filter((p) => p.status === 'posted').length} posted · ${ig.filter((p) => p.status !== 'posted').length} to come</span></div></div>
@@ -172,6 +222,7 @@ function render() {
   if (t === 'ok') body = ok.length ? groups(ok) : '<div class="card empty"><b>Nothing waiting on you.</b><p class="muted" style="margin-top:4px">New posts land here first.</p></div>';
   if (t === 'up') body = (late.length ? `<div class="group"><h2>Did these go up?</h2><span class="muted">Tick Posted once they’re live</span></div><div class="posts">${late.map(card).join('')}</div>` : '') + (up.length ? groups(up) : '');
   if (t === 'grid') body = grid();
+  if (t === 'ads') body = adsTab(P);
   if (t === 'done') body = done.length ? `<div class="posts" style="margin-top:14px">${done.map(card).join('')}</div>` : '<div class="card empty"><b>Nothing posted yet.</b></div>';
   if (t === 'all') body = groups(P);
   $('#app').innerHTML = `<h1>Content</h1><p class="lede">Gran’s Van on Instagram, Facebook and YouTube, in posting order. Brisbane times. You approve here, and Muse picks up approved posts from here and reports back when they’re scheduled and live.</p>
@@ -211,6 +262,15 @@ document.addEventListener('change', async (ev) => {
   toast(want ? 'Muse may add this to ads' : 'Organic only'); render();
 });
 document.addEventListener('submit', async (ev) => {
+  const af = ev.target.closest('[data-ad]');
+  if (af) {
+    ev.preventDefault();
+    const id = af.closest('.post').id, fd = Object.fromEntries(new FormData(af));
+    const r = await api({ action: 'ad', id, ...fd });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return toast(j.error || 'Couldn’t save');
+    Object.assign(D.posts.find((x) => x.id === id), j.post); toast('Numbers saved'); render(); return;
+  }
   const f = ev.target.closest('[data-edit]'); if (!f) return;
   ev.preventDefault();
   const id = f.closest('.post').id;
