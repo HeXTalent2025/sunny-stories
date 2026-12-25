@@ -347,6 +347,12 @@ const V2 = { rain: wordT('v2', 'rainforest', S.v2 + BAR), sand: wordT('v2', 'san
 const BOARD = [['intro, Mooloolaba', 5.6], ['verse 1, Gran, red desert', S.v1 + 2], ['verse 1, Ruby, rainforest', S.v1 + BAR * 2 + 2], ['verse 1, Sam, the coast', S.v1 + BAR * 4 + 2], ['verse 1, one two three, country town', S.v1 + BAR * 6 + 3.2], ['chorus 1, the map', S.c1 + 5],
   ['verse 2, red dirt road', S.v2 + 0.9], ['verse 2, rainforest rain', V2.rain + 1], ['verse 2, sandy beach', V2.sand + 1], ['verse 2, sunburnt plain', V2.plain + 1.2], ['verse 2, stamp', V2.stamp + 1.6], ['verse 2, wave goodbye, country town', V2.wave + 1.5],
   ['chorus 2, snow country', S.c2 + 4], ['chorus 2, big city', S.c2 + BAR * 4 + 4], ['bridge, campfire', S.br + 2], ['bridge, hills', S.br + BAR * 2 + 1], ['bridge, ocean swell', S.br + BAR * 3 + 1], ['bridge, listen close', S.br + BAR * 4 + 2], ['bridge, sunrise', S.br + BAR * 7], ['final chorus', S.c3 + BAR * 4 + 1], ['final chorus, confetti', S.c3 + BAR * 7], ['outro, where to next', S.out + 1.6], ['outro, Gran at Mooloolaba', S.out + 4], ['end card', S.out + 8.2]];
+// SRT=file: the sung words as YouTube captions, one cue a line, from the real word times (Boxing Day release, Jeff 25 Dec)
+if (process.env.SRT) {
+  const ts = (x) => { const ms = Math.round(x * 1000), h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, sec = Math.floor(ms / 1000) % 60; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')},${String(ms % 1000).padStart(3, '0')}`; };
+  const cues = LYR.map((l, i) => { const nx = LYR[i + 1]; const end = Math.min(l.end + 0.6, nx ? nx.start - 0.15 : DUR); return `${i + 1}\n${ts(Math.max(0, l.start - 0.1))} --> ${ts(end)}\n${l.text}\n`; });
+  writeFileSync(process.env.SRT, cues.join('\n')); console.log('srt', cues.length); process.exit(0);
+}
 if (process.env.BOARD) { BOARD.forEach(([name, t], i) => writeFileSync(`${out}.${String(i).padStart(2, '0')}.png`, render(frame(t)))); writeFileSync(`${out}.board.json`, JSON.stringify(BOARD)); console.log('board', BOARD.length); }
 else if (process.env.STILLS) { for (const t of process.env.STILLS.split(',').map(Number)) writeFileSync(`${out}.${t}.png`, render(frame(t))); console.log('stills'); }
 else {
