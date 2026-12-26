@@ -92,7 +92,7 @@ if (reacts.length) {
   const files = [];
   for (const [i, r] of reacts.entries()) { const f = `${T}/react-${i}.mp3`; writeFileSync(f, Buffer.from(await (await fetch(ep.reactions[r.who][r.sound])).arrayBuffer())); files.push(f); }
   execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-t', String(DUR + 0.5), '-i', 'anullsrc=r=48000:cl=stereo', ...files.flatMap((f) => ['-i', f]), '-filter_complex',
-    reacts.map((r, i) => `[${i + 1}:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-24:TP=-3,adelay=${Math.round(Math.max(0, r.t) * 1000)}|${Math.round(Math.max(0, r.t) * 1000)}[r${i}]`).join(';') + `;[0:a]${reacts.map((_, i) => `[r${i}]`).join('')}amix=inputs=${reacts.length + 1}:duration=first:normalize=0[a]`,
+    reacts.map((r, i) => `[${i + 1}:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-24:TP=-3${r.max ? `,atrim=0:${r.max},afade=t=out:st=${Math.max(0, r.max - 0.15).toFixed(2)}:d=0.15` : ''},adelay=${Math.round(Math.max(0, r.t) * 1000)}|${Math.round(Math.max(0, r.t) * 1000)}[r${i}]`).join(';') + `;[0:a]${reacts.map((_, i) => `[r${i}]`).join('')}amix=inputs=${reacts.length + 1}:duration=first:normalize=0[a]`,
     '-map', '[a]', `${T}/reacts.wav`]);
 } else execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-t', String(DUR + 0.5), '-i', 'anullsrc=r=48000:cl=stereo', `${T}/reacts.wav`]);
 execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', `${T}/parts.txt`, '-i', `${T}/voice.mp3`, '-i', `${T}/amb.wav`, '-i', `${T}/fx.wav`, '-i', `${T}/reacts.wav`,

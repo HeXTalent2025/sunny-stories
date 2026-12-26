@@ -32,7 +32,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const scene = ep.script.scenes.find((s) => s.id === SCENE);
   const FFMPEG = ffmpeg;
   const base = ep.stage?.[SCENE] || STAGE[SCENE] || { cast: {}, moves: [] }; // staging reviewed on /episode, else the built-in plan
-  const stage = { ...base, moves: [...(base.moves || []), ...(base.acting || [])] }; // + the acting pass (faces, reactions, physical play), kept apart so a restage keeps it                  // a copy: the automatic moves below are never saved
+  const stage = { ...base, moves: [...(base.moves || []), ...(base.acting || [])].map((m) => ({ ...m })) }; // + the acting pass (faces, reactions, physical play), kept apart so a restage keeps it                  // a copy: the automatic moves below are never saved
   const GROUND = (stage.groundY ? Math.min(0.985, Math.max(0.6, stage.groundY)) : 0.955) * H; // where feet stand in this place
   const SIZE = Math.min(1.3, Math.max(0.55, stage.size || 1)); // the cast smaller for a far view, larger for a near one
   const img = ep.images[SCENE];
@@ -137,6 +137,43 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const cuts = best(0, -1)[1];
     return scene.lines.map((l, i) => ({ who: l.who, start: startOf(i ? cuts[i - 1] : -1), end: endOf(i < n - 1 ? cuts[i] : G) }));
   }
+  // RUBY WRITES ON THE WORD (Jeff, 26 Dec 2026: the notebook came up early, a restage had widened a timed write to the
+  // whole line): a write staged across a line that also has a word card starts on that word and lasts a short beat
+  for (const m of stage.moves.filter((q) => q.who === 'ruby' && q.kind === 'write' && q.from != null && q.at == null)) {
+    const card = stage.moves.find((q) => q.kind === 'word' && q.from === m.from && q.match);
+    const w = card && times[m.from]?.words?.find((x) => String(x[2] || '').toLowerCase().replace(/[^a-z]/g, '').startsWith(String(card.match).toLowerCase()));
+    if (w) { m.at = w[0]; m.dur = 2.6; delete m.from; delete m.to; }
+  }
+  const castHere = Object.keys(stage.cast || {});
+  // HELLO ON THEIR NAMES (Jeff, 26 Dec 2026: the introduction close-ups were lost in a restage): in the episode's first
+  // story scene, when the narrator says a cast member's name, cut to them waving to the audience, unless the staging
+  // already has a hello for them
+  const firstStory = ep.script.scenes.find((x) => x.id !== ep.hook)?.id === SCENE;
+  if (firstStory) times.forEach((l, i) => {
+    if (l.who !== 'narrator' || !l.words?.length) return;
+    const names = l.words.map((x) => [x[0], String(x[2] || '').toLowerCase().replace(/[^a-z]/g, '')]).filter(([, w]) => castHere.includes(w));
+    names.forEach(([at, who], k) => {
+      if (stage.moves.some((m) => m.kind === 'wave' && m.cam && m.who === who)) return;
+      const next = names[k + 1]?.[0] ?? l.end + 0.6;
+      stage.moves.push({ who, kind: 'wave', at, dur: Math.max(1.2, Math.min(2.2, next - at - 0.15)), cam: true, auto: true });
+    });
+  });
+  // SOMETHING TO DO WHILE THE NARRATOR TALKS (Jeff, 26 Dec 2026: "on the narrated parts the cast could be doing things"):
+  // anyone on stage with nothing staged during a narrated stretch gets small business of their own, in character, spaced
+  // out so it reads as life rather than a routine. Never during a walk, never over someone's own staged move.
+  const BUSINESS = { gran: [['lookup', 1.8], ['nod', 1.2], ['think', 1.6]], ruby: [['lookdown', 1.6], ['think', 1.5], ['lookup', 1.4]], sam: [['binoculars', 2.6], ['crouch', 1.8], ['jump', 0.9]] };
+  const busyAt = (who, a, b) => stage.moves.some((m) => m.who === who && (() => { const [x, y] = m.at != null ? [m.at - 0.2, m.at + (m.dur || 1.8)] : m.from != null && times[m.from] ? [times[m.from].start - 0.35, (times[m.to ?? m.from] || times[m.from]).end + 0.25] : [1e9, 1e9]; return x < b && y > a; })());
+  const walkEnd = Math.max(0, ...stage.moves.filter((m) => ['walkin', 'walkto', 'run'].includes(m.kind)).map((m) => (m.at ?? 0) + (m.dur || 2.4)));
+  times.forEach((l, i) => {
+    if (l.who !== 'narrator' || l.end - l.start < 3) return;
+    castHere.forEach((who, ci) => {
+      const bank = BUSINESS[who]; if (!bank) return;
+      for (let t = Math.max(l.start + 0.6 + ci * 1.3, walkEnd + 0.4), k = i + ci; t < l.end - 1.2; t += 4.2 + ci * 0.9, k++) {
+        const [kind, dur] = bank[k % bank.length];
+        if (!busyAt(who, t - 0.3, t + dur + 0.3)) stage.moves.push({ who, kind, at: t, dur, auto: 'business' });
+      }
+    });
+  });
   // Ruby writes whenever she says she's writing (Jeff, 24 Dec: "she is going to be doing this a lot"): the notebook comes
   // up as the word is said and she keeps writing a moment after the line, unless the staging already has her writing then
   const WRITE_RE = /\b(writ\w*|put(?:ting)? (?:that|it) (?:in|down)|jot\w*|note (?:that|it))\b/i;
@@ -248,7 +285,12 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // LISTENER NOISES (Jeff, 26 Dec 2026): a 'react' move is a listener's little sound (laugh, giggle, ooh, gasp, hmm, aww)
   // just after the line it reacts to (or at a set time), with the face that goes with it; puppet-scene mixes the sound
   const REACT_FACE = { laugh: 'laugh', giggle: 'laugh', ooh: 'wow', gasp: 'wow', hmm: 'think', aww: 'grin' };
-  const reactMoves = stage.moves.filter((m) => m.kind === 'react' && REACT_FACE[m.sound]).map((m) => ({ ...m, at: m.at ?? lineAt(m.from ?? 0).end - 0.05, dur: 0.9 }));
+  // a reaction is over before anyone's next line starts (Jeff, 26 Dec 2026: Gran's laugh after "Rude" ran over her own
+  // next line): it's cut to fit the gap (faded), or left out if the gap is too short to hear it
+  const reactMoves = stage.moves.filter((m) => m.kind === 'react' && REACT_FACE[m.sound]).map((m) => {
+    const at = m.at ?? lineAt(m.from ?? 0).end - 0.05, next = times.find((l) => l.start > at + 0.05)?.start ?? Infinity, room = next - at - 0.12;
+    return { ...m, at, dur: Math.min(0.9, Math.max(0, room)), max: room };
+  }).filter((m) => m.max >= 0.35);
   const reactOn = (who, faces, t) => reactMoves.filter((m) => m.who === who && faces.includes(REACT_FACE[m.sound])).reduce((a, m) => Math.max(a, on({ at: m.at, dur: m.dur }, t)), 0);
   const target = mark?.found ? { x: mark.x * W, y: (mark.y - 0.07) * H } : null;
   const people = Object.entries(stage.cast).map(([who, c]) => ({ who, c, pos: { x: c.x * W, y: GROUND, scale: (HEIGHT[who] * H * SIZE) / 1000, facing: c.facing } }));
@@ -437,6 +479,12 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       let face = W_.wow > 0.4 ? 'wow' : W_.think > 0.4 ? 'think' : (['giggle', 'grin', 'smirk', 'proud', 'unsure', 'sad', 'eyeroll', 'sideeye'].find((k) => W_[k] > 0.4) || '');
       let blink = blinkAt(p.who)(t) ? 1 : 0;
       if (W_.laugh > 0.4) { blink = 1; mouth = Math.max(mouth, 0.55 + Math.abs(Math.sin(t * 11)) * 0.35); }
+      // EYES OPEN WHILE TALKING (Jeff, 26 Dec 2026): no blinks, laughing squints, happy closed arcs or heavy lids while
+      // someone is saying their line; the face keeps its feeling through the brows and mouth instead
+      if (talking) {
+        blink = 0;
+        face = { grin: 'proud', giggle: 'proud', eyeroll: '', sideeye: '', sad: 'unsure', smirk: 'proud' }[face] ?? face;
+      }
       if (W_.giggle > 0.4) pos = { ...pos, y: pos.y - Math.abs(Math.sin(t * 12)) * 8 * pos.scale * W_.giggle }; // a giggle shakes the shoulders
       const lookY = W_.lookdown + W_.crouch * 0.8 - W_.lookup - W_.think * 0.7 + (p.who === 'ruby' ? W_.write * 0.8 : 0) - W_.eyeroll * 1.8 + W_.sad * 0.6;
       let look = 0;
@@ -467,7 +515,11 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   function closeOn(who, at = 0) {
     const p = people.find((q) => q.who === who); const s = p.pos.scale;
     const X = (q) => posAt(q, at).x, F = (q) => posAt(q, at).facing; // where everyone is when the shot starts
-    const top = GROUND - 1010 * s, boxH = 620 * s;                    // hat to chest
+    // a crouch lowers the head (puppets fold to 58% height), and Ruby writing needs her notebook in shot (Jeff, 26 Dec
+    // 2026: a close-up framed at standing height showed only the sea; the notebook was cut off at the bottom)
+    const wOf = (kind) => Math.max(...[0, 0.4, 0.8, 1.2].map((d) => stage.moves.filter((m) => m.who === who && m.kind === kind).reduce((a, m) => Math.max(a, on(m, at + d)), 0)));
+    const cw = wOf('crouch'), ww = who === 'ruby' ? wOf('write') : 0;
+    const top = GROUND - 1010 * s * (1 - 0.42 * cw), boxH = 620 * s * (1 + 0.45 * ww);
     let z = Math.min(3.1, Math.max(1.6, (H * 0.86) / boxH));
     // nobody half in frame: push a neighbour fully out or fully in, whichever moves the camera less; if neither fits, widen a little and try again
     for (let tries = 0; tries < 6; tries++) {
@@ -580,7 +632,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const near = people.filter((q) => q !== me).sort((a, b) => Math.abs(mx(a) - mx(me)) - Math.abs(mx(b) - mx(me)))[0];
     if (!near) continue; // nobody else in shot: hold the close
     const xs = [mx(me), mx(near)], top = GROUND - 1010 * Math.max(me.pos.scale, near.pos.scale);
-    const z = Math.max(1.2, Math.min(1.8, W / ((Math.max(...xs) - Math.min(...xs) + 520) * 1.1)));
+    const writing = [me, near].some((q) => q.who === 'ruby' && stage.moves.some((m) => m.who === 'ruby' && m.kind === 'write' && on(m, midAt) > 0.2));
+    const z = Math.max(1.2, Math.min(1.8, W / ((Math.max(...xs) - Math.min(...xs) + 520) * 1.1))) * (writing ? 0.86 : 1); // Ruby's notebook stays in shot
     const mid = { kind: `mid:${who}`, from: s.from + (s.to - s.from) / 2, to: s.to, cam: clampCam({ z, cx: (xs[0] + xs[1]) / 2, cy: top + (H / z) / 2 - 40 }) };
     s.to = mid.from; shots.splice(i + 1, 0, mid); i++;
   }
@@ -736,7 +789,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // keep it tasteful: no two sounds within 0.6 s, no two stings within 6 s
   cues.sort((a, b) => a.t - b.t); const fx = []; let lastS = -99;
   for (const c of cues) { if (fx.length && c.t - fx.at(-1).t < 0.6) continue; if (STING.has(c.sound)) { if (c.t - lastS < 6) continue; lastS = c.t; } fx.push(c); }
-  const sounds = { reacts: reactMoves.filter((m) => people.some((q) => q.who === m.who)).map((m) => ({ t: m.at, who: m.who, sound: m.sound })), env: stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none'), steps: steps.sort((a, b) => a.t - b.t), fx, wind: WINDY,
+  const sounds = { reacts: reactMoves.filter((m) => people.some((q) => q.who === m.who)).map((m) => ({ t: m.at, who: m.who, sound: m.sound, max: Number.isFinite(m.max) ? +m.max.toFixed(2) : null })), env: stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none'), steps: steps.sort((a, b) => a.t - b.t), fx, wind: WINDY,
     // SOUND FOLLOWS THE CAMERA (Jeff, 26 Dec 2026): the place's sound fuller on wide shots, tucked back on close-ups and
     // prop looks (as a real microphone would hear it), easing over 0.4 s at each cut. [from, gain] per shot.
     perspective: shots.map((q) => [q.from, q.kind === 'wide' || q.kind.startsWith('point:') ? 1.15 : q.kind.startsWith('mid:') ? 0.9 : 0.68]) };

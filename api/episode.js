@@ -1223,7 +1223,7 @@ export default async function handler(req, res) {
           if (m.found) for (const mv of st.moves.filter((x) => x.kind === 'point')) { const c = st.cast[mv.who]; if (c) c.facing = m.x >= c.x ? 1 : -1; } // pointers face the thing
         }
         // words on screen and the hidden secret letters are placed by hand: a restage keeps them
-        const keep = (stage[s.id]?.moves || []).filter((m) => m.kind === 'word' || m.kind === 'secret');
+        const keep = (stage[s.id]?.moves || []).filter((m) => m.kind === 'word' || m.kind === 'secret' || (m.kind === 'wave' && m.cam) || (m.kind === 'write' && m.at != null)); // placed by hand: word cards, secret letters, hello cuts, timed writes
         if (stage[s.id]?.cast) stageHist[s.id] = [{ ...stage[s.id], replacedAt: Date.now() }, ...(stageHist[s.id] || [])].slice(0, 5);
         stage[s.id] = { ...st, moves: [...st.moves, ...keep], ...(stage[s.id]?.acting && !req.body.freshActing ? { acting: stage[s.id].acting } : {}), at: Date.now(), ok: false, note: stage[s.id]?.note || '' };
       }));
