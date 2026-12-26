@@ -169,7 +169,8 @@ function skyPixels(img) {
       for (const j of [i - 1, i + 1, i - W, i + W]) { if (j < 0 || j >= n || (j === i - 1 && x === 0) || (j === i + 1 && x === W - 1)) { edgeSky++; continue; }
         if (seen[j]) continue;
         if (!sky[j] && white(j)) { seen[j] = 1; comp.push(j); st.push(j); }
-        else if (sky[j]) edgeSky++; else edgeOther++; } }
+        // a cloud's soft edge (between white and blue) counts as sky; land, trees and buildings don't
+        else if (sky[j] || (L(j) > 0.6 && B(j) < 0.005)) edgeSky++; else edgeOther++; } }
     if (edgeSky > 0 && edgeSky / (edgeSky + edgeOther) > 0.6) { for (const i of comp) sky[i] = 2; clouds += comp.length; } }
   // 3. the soft fringe round each cloud (blends of white and blue): light, unsaturated pixels next to the sky, twice over
   for (let pass = 0; pass < 2; pass++) { const add = [];
