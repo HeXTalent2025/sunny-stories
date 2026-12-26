@@ -125,7 +125,8 @@ R.stamp = () => {
     const hit = t >= land, shake = hit ? Math.exp(-(t - land) * 10) * Math.sin((t - land) * 60) * 6 : 0;
     let s = `<g transform="translate(${W / 2} ${H / 2}) scale(${z}) translate(${-W / 2} ${-H / 2 - camY}) translate(0 ${shake})">`;
     s += `<rect x="70" y="330" width="${W - 140}" height="1860" rx="34" fill="#2a1d10" opacity="0.14" transform="translate(12 14)"/><rect x="70" y="330" width="${W - 140}" height="1860" rx="34" fill="${C.paper}" stroke="${C.edge}" stroke-width="5"/>`;
-    s += `<text x="${W / 2}" y="440" text-anchor="middle" font-family="Fraunces" font-size="58" fill="${C.deep}" letter-spacing="3">GRAN'S VAN PASSPORT</text><text x="${W / 2}" y="520" text-anchor="middle" font-family="Patrick Hand" font-size="46" fill="${C.soft}">Season 1 · 52 places</text>`;
+    // the page's title only shows once the camera has pulled back far enough to see it whole (cut off, it read as broken)
+    s += `<g opacity="${clamp((1.5 - z) / 0.25).toFixed(2)}"><text x="${W / 2}" y="440" text-anchor="middle" font-family="Fraunces" font-size="58" fill="${C.deep}" letter-spacing="3">GRAN'S VAN PASSPORT</text><text x="${W / 2}" y="520" text-anchor="middle" font-family="Patrick Hand" font-size="46" fill="${C.soft}">Season 1 · 52 places</text></g>`;
     for (let i = 0; i < 52; i++) { const c = cell(i); s += `<circle cx="${c.x}" cy="${c.y}" r="48" fill="none" stroke="#c9bfa7" stroke-width="3" stroke-dasharray="6 7"/>`; }
     if (hit) { const c = cell(0); s += `<g transform="translate(${c.x} ${c.y}) rotate(-8) scale(0.86) translate(-60 -60)">${stampMark()}</g>`; }
     return s + '</g>';
@@ -337,8 +338,8 @@ R.postcard = () => {
         s += `<rect x="${-cw / 2}" y="${-ch / 2}" width="${cw}" height="${ch}" rx="18" fill="${C.paper}" stroke="${C.edge}" stroke-width="3"/>
           <line x1="40" y1="${-ch / 2 + 60}" x2="40" y2="${ch / 2 - 60}" stroke="#d4cab2" stroke-width="3"/>
           ${[0, 1, 2].map((i) => `<line x1="80" y1="${-20 + i * 80}" x2="${cw / 2 - 50}" y2="${-20 + i * 80}" stroke="#d4cab2" stroke-width="3"/>`).join('')}
-          <text x="80" y="-36" font-family="Patrick Hand" font-size="44" fill="${C.soft}">To: the kids at home</text>
-          <g transform="translate(${cw / 2 - 150} ${-ch / 2 + 40}) rotate(6) scale(0.9)"><rect x="0" y="0" width="120" height="140" rx="6" fill="#fff" stroke="#d4cab2" stroke-width="3" stroke-dasharray="6 5"/><g transform="translate(0 10)">${stampMark()}</g></g>`;
+          <text x="80" y="-36" font-family="Patrick Hand" font-size="54" fill="${C.soft}">To: the kids at home</text>
+          <g transform="translate(${cw / 2 - 170} ${-ch / 2 + 44}) rotate(6) scale(0.88)"><rect x="0" y="0" width="120" height="140" rx="6" fill="#fff" stroke="#d4cab2" stroke-width="3" stroke-dasharray="6 5"/><g transform="translate(0 10)">${stampMark()}</g></g>`;
         // the handwriting appears as if written, line by line, letter by letter
         msg.forEach((m, i) => { const a = flipAt + 0.9 + i * 0.9, k = clamp((t - a) / 0.8), n = Math.floor(m.length * k);
           if (n > 0) s += `<text x="${-cw / 2 + 50}" y="${-ch / 2 + 130 + i * 112}" font-family="Patrick Hand" font-size="${i === 3 ? 60 : 64}" fill="${C.deep}">${E(m.slice(0, n))}</text>`; });
