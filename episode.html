@@ -132,6 +132,7 @@
   .vlist { display: grid; gap: 6px; } .vrow { display: grid; grid-template-columns: minmax(0, 14em) minmax(0, 1fr); gap: 12px; align-items: center; font-size: .95rem; }
   @media (max-width: 560px) { details.sc > summary { grid-template-columns: 72px minmax(0, 1fr); } details.sc > summary .chip { grid-column: 2; justify-self: start; } details.sc > summary img, .nothumb { width: 72px; } .vrow { grid-template-columns: 1fr; gap: 2px; } .photo-row { grid-template-columns: 1fr 1fr; } .photo-row > div { grid-column: 1 / -1; } }
   .sent { margin: 0; padding: 10px 14px; border-radius: 12px; background: #e3f3e8; color: var(--ink); font-size: .95rem; } .sent b { color: var(--ok); } .sent ul { margin: 6px 0 0; padding-left: 1.2em; }
+  .looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; } .looks figure { margin: 0; } .looks img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; display: block; } .looks figcaption { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 6px; }
 </style>
 <script src="/admin-shell.js"></script>
 </head>
@@ -169,11 +170,25 @@ async function load() {
   $('#app').innerHTML = `
     <header><p class="eyebrow">Episode ${n}${e.brief?.airDate ? `, on YouTube ${esc(longDay(e.brief.airDate))}` : ''}</p><h1>${esc(sc.title)}</h1></header>
     ${tracker(e)}
+    ${looksHtml(e)}
     <section class="scenes" aria-labelledby="sc"><div class="sc-head"><h2 id="sc">Scenes</h2><p>${boards ? `${okd} of ${ids.length} approved` : `${ids.length} scenes`}</p></div>
       <div class="sc-list">${sc.scenes.map((s, i) => sceneCard(s, i, e)).join('')}</div></section>
     ${extras(e, prob)}`;
 }
 let OPEN = null;
+// Looks for the places, side by side (Jeff, 26 Dec): the current one and each trial, with the cast standing in it.
+const LOOK_NAME = { paint: 'Painted', paper: 'Cut paper (now)', bold: 'Bold and simple', diorama: 'Paper diorama', storybook: 'Storybook painting', shapes: 'Clean shapes' };
+function looksHtml(e) {
+  const ids = (e.script?.scenes || []).map((x) => x.id).filter((id) => Object.keys(e.images?.[id]?.alt || {}).some((k) => k !== 'paper' || e.images[id].look !== 'paper'));
+  if (!ids.length) return '';
+  return `<section class="track" aria-labelledby="lk"><div class="track-head"><h2 id="lk">Choose a look for the places</h2><p>The same view drawn different ways. Pick the one that feels most like the show; every place is then redrawn that way.</p></div>
+    ${ids.map((id) => { const img = e.images[id], sc = e.script.scenes.find((x) => x.id === id);
+      const opts = [[img.look || 'paint', img.bg, true], ...Object.entries(img.alt || {}).filter(([k]) => k !== img.look).map(([k, a]) => [k, a.bg, false])];
+      return `<div><h3 style="margin-bottom:10px">${esc(sc.title)}</h3><div class="looks">${opts.map(([k, url, cur]) => `<figure><img src="${esc(url)}" alt="${esc(LOOK_NAME[k] || k)}" loading="lazy"><figcaption><b>${esc(LOOK_NAME[k] || k)}</b>${e.placeLook === k ? ' <span class="chip ok">Your choice</span>' : cur ? ' <span class="chip">In use now</span>' : `<button type="button" class="ghost slim" data-picklook="${esc(k)}">Choose this look</button>`}</figcaption></figure>`).join('')}</div></div>`; }).join('')}
+    <span class="ph-status" id="look-st"></span></section>`;
+}
+document.addEventListener('click', async (ev) => { const b = ev.target.closest('[data-picklook]'); if (!b) return; const st = document.getElementById('look-st');
+  b.disabled = true; try { await post({ action: 'chooseLook', look: b.dataset.picklook }); st.textContent = 'Saved. Every place will now be redrawn in that look.'; load(); } catch (err) { st.textContent = err.message; b.disabled = false; } });
 document.addEventListener('toggle', (ev) => { const d = ev.target; if (!d.matches?.('details.sc')) return; d.open ? OPEN.add(d.dataset.id) : OPEN.delete(d.dataset.id); }, true);
 // One scene: a single line when closed (picture, title, state); open shows the stills and Approve, with the rest folded under "Details".
 function sceneCard(s, i, e) {

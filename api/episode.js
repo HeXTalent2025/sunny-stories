@@ -243,7 +243,14 @@ async function castSheet(urls) {
 }
 const WHO_SAYS = { ruby: 'Ruby (the girl in the teal shirt)', sam: 'Sam (the small boy in the khaki hat)', gran: 'Gran (the grandmother)', sunny: "Gran's yellow campervan" };
 // the places in the cast's own look (Jeff, 18 Dec: painted grainy places didn't belong with the flat paper cast)
+// Place looks (Jeff, 26 Dec: "paper" can still read too like a photo, so these redraw rather than trace).
+// SIMPLIFY looks keep the layout but may drop detail: fewer, bigger shapes, so the place reads as a cartoon.
+const SIMPLIFY = ['bold', 'diorama', 'storybook', 'shapes'];
 const PLACE_LOOKS = {
+  bold: 'Bold, simple cut-paper cartoon background for a TV show for young children. Big simple shapes only, about ten flat colours in all. Trees are simple rounded or layered paper shapes with no individual leaves; buildings are plain blocks with a few simple windows; paths and grass are clean flat bands; the sky is one flat blue with two or three simple paper clouds. No photographic detail, no texture, no gradients, no outlines. Each layer casts a small soft shadow on the one behind it.',
+  diorama: 'A handmade layered paper diorama, like a stage set built from thick coloured card in five or six layers from front to back, each layer cut as one simple shape with slightly hand-cut edges and a clear soft shadow behind it. A faint card fibre texture. Shapes are simplified and slightly playful; no small details, no photographic texture. Warm, bright, friendly colours.',
+  storybook: 'A modern flat picture-book painting for young children: simplified shapes, flat areas of colour painted in matte gouache with a soft visible brush texture, gentle shapes, no outlines, no photographic detail. Trees are simple rounded masses, buildings simple blocks. Warm, bright and calm.',
+  shapes: 'A clean, flat, geometric cartoon background like a modern animated TV show for preschoolers: everything is built from simple geometric shapes with crisp edges, about eight flat colours, a soft gradient in the sky only. Trees are simple lollipop and triangle shapes, buildings simple rectangles, paths smooth curves. No texture, no outlines, no small detail.',
   paper: 'Flat cut-paper collage, made of layered sheets of smooth coloured card. Every area is one solid flat colour: no texture, no grain, no gradients, no brush marks, no outlines. Shapes are simplified into clean cut edges, and each layer (sky, sea, sand, headland, trees, buildings) casts a small soft shadow onto the layer behind it, like paper stacked a few millimetres apart. Bright, warm, clear colours: deep sky blue, teal sea, pale warm sand, leafy greens, crisp white foam. The style of a modern cut-paper animated TV show for kids.',
 };
 async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null, lookKey = null, aspect = '16:9') {
@@ -263,6 +270,8 @@ async function drawScene(scene, cast, truth, tries = 3, trees = '', photo = null
           // the tall version for reels (Jeff, 21 Dec: reels made for the phone, not cut down from the episode): the same
           // flat paper picture, recomposed upright, nothing new in it
           ? `Make a tall upright version of this flat cut-paper picture. Keep exactly the same style, colours and shapes, and the same view: the horizon, the shoreline, the water and any buildings stay as they are, centred. Fill the extra height with more of the same plain sky above and more of the same ground below. Do not add anything that is not in the picture: no lighthouse, no village, no houses, no hills, no boats, no plants, no people, no text.`
+          : SIMPLIFY.includes(lookKey)
+          ? `Redraw this picture as a cartoon background. ${look} Keep the same layout: the horizon, the ground and paths, where the big trees and any buildings stand, and the view. Simplify everything else: merge small things into big shapes and leave out small details, cars, signs, rubbish bins and clutter. Do not add anything that is not in the picture. Remove all people. No text.`
           : lookKey
           // naming landmarks in the prompt made Kontext add them (a lighthouse and village on views that have none), so the
           // flat look traces only what is in the picture
@@ -771,7 +780,7 @@ async function spliceTake(ep, n, sceneId, i, takeUrl, redo) {
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
 const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', lineTakes: 'voices', useTake: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
-  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', undoStage: 'storyboard', reactions: 'voices', score: 'cut' };
+  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', undoStage: 'storyboard', chooseLook: 'storyboard', reactions: 'voices', score: 'cut' };
 const firstMonday = '2027-01-04';
 const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
 const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -1109,6 +1118,12 @@ export default async function handler(req, res) {
       if (typeof notebook === 'string' && ep.script) patch.script = { ...ep.script, notebook: notebook.slice(0, 120) };
       await save(patch);
       return res.json({ ok: true, ...patch.env ? { env: patch.env } : {} });
+    }
+    if (action === 'chooseLook') { // Jeff's pick from the place-look trials; Claude then redraws every place in it
+      const { look } = req.body;
+      if (!PLACE_LOOKS[look]) return res.status(400).json({ error: `look: ${Object.keys(PLACE_LOOKS).join(', ')}` });
+      await save({ placeLook: look, placeLookAt: Date.now() });
+      return res.json({ ok: true });
     }
     if (action === 'undoStage') { // put back the staging from before the last restage (the current one is kept in the history too)
       const { sceneId } = req.body, h = ep.stageHist?.[sceneId] || [];
