@@ -54,6 +54,11 @@ ${body}
 const button = (href, label, primary = true) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px;"><tr><td style="border-radius:999px;background:${primary ? '#306ca4' : '#ffffff'};${primary ? '' : 'border:1.5px solid #306ca4;'}">
 <a href="${href}" style="display:inline-block;padding:13px 24px;font:700 16px/1 'Helvetica Neue',Helvetica,Arial,sans-serif;color:${primary ? '#ffffff' : '#306ca4'};text-decoration:none;border-radius:999px;">${E(label)}</a></td></tr></table>`;
 
+// FOLLOW THE JOURNEY (Muse's brief, 26 Dec 2026): three plain buttons near the top of the welcome email
+const IG = 'https://www.instagram.com/sunnystoriesco/', FB = 'https://www.facebook.com/sunnystoriesco', YT_SUB = 'https://www.youtube.com/@GransVan?sub_confirmation=1';
+const pill = (href, label, bg) => `<td style="padding:0 8px 8px 0;"><a href="${href}" style="display:inline-block;padding:12px 18px;font:700 15px/1 'Helvetica Neue',Helvetica,Arial,sans-serif;color:#ffffff;background:${bg};text-decoration:none;border-radius:999px;">${E(label)}</a></td>`;
+const followRow = () => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px;"><tr>${pill(IG, 'Follow on Instagram', '#b23a6b')}${pill(YT_SUB, 'Subscribe on YouTube', '#c4302b')}</tr><tr>${pill(FB, 'Follow on Facebook', '#2a5bb7')}</tr></table>`;
+
 const h1 = t => `<h1 style="margin:0 0 14px;font:500 34px/1.1 Georgia,'Times New Roman',serif;letter-spacing:-0.01em;color:#1a2e3a;">${E(t)}</h1>`;
 const p = (t, style = '') => `<p style="margin:0 0 18px;${style}">${t}</p>`;
 
@@ -65,6 +70,8 @@ export function welcomeEmail(email, homeschool, day = qldToday()) {
   const body = `${h1('You’re on the list')}
 ${p('Every Monday, one Australian place: where it is, a question to talk about together, and a new episode of Gran’s Van.')}
 ${p(when)}
+${p('Follow the journey between Mondays, all the way around Australia:', 'margin:0 0 10px;font-weight:700;')}
+${followRow()}
 ${homeschool ? p('Because you homeschool, each email also links the printable activity page when the place has one.') : ''}
 <div style="height:6px"></div>
 ${button(`${SITE}/season`, 'See the season map')}
@@ -75,7 +82,7 @@ ${p(`<a href="${SONG.url}" style="color:#306ca4;font-weight:700;">Watch the Gran
   return {
     subject: 'You’re on the list for Gran’s Van',
     html: shell({ preheader: when.replace(/<[^>]+>/g, ''), body, email }),
-    text: `You're on the list.\n\nEvery Monday, one Australian place: where it is, a question to talk about together, and a new episode of Gran's Van.\n\n${when}\n\nSee the season map: ${SITE}/season\n\nWhile you wait, learn the song: ${SONG.url}\nSubscribe at youtube.com/@GransVan so every episode is in your Subscriptions.\n\nSunny Stories, made on the Sunshine Coast, Queensland.\nUnsubscribe: ${unsubUrl(email)}`,
+    text: `You're on the list.\n\nEvery Monday, one Australian place: where it is, a question to talk about together, and a new episode of Gran's Van.\n\n${when}\n\nFollow the journey between Mondays:\nInstagram: instagram.com/sunnystoriesco\nYouTube: youtube.com/@GransVan\nFacebook: facebook.com/sunnystoriesco\n\nSee the season map: ${SITE}/season\n\nWhile you wait, learn the song: ${SONG.url}\nSubscribe at youtube.com/@GransVan so every episode is in your Subscriptions.\n\nSunny Stories, made on the Sunshine Coast, Queensland.\nUnsubscribe: ${unsubUrl(email)}`,
   };
 }
 

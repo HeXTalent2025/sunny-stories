@@ -37,8 +37,16 @@ document.querySelectorAll('form.signup').forEach(function (f) {
       body: JSON.stringify({ email: email, homeschool: !!(hs && (hs.type === 'checkbox' ? hs.checked : hs.value === 'on')), website: f.querySelector('.hp').value, page: location.pathname }) })
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'Something went wrong'); return d; }); })
       .then(function () {
-        note.textContent = "You're on the list. The first place arrives Monday 4 January."; note.className = 'note ok';
+        note.textContent = "You're in. The first place arrives Monday 4 January."; note.className = 'note ok';
         btn.textContent = 'Added'; input.value = '';
+        // the warmest moment (Muse's brief): invite them to follow the journey too
+        if (!f.querySelector('.next-step')) {
+          var ns = document.createElement('div'); ns.className = 'next-step';
+          var links = document.querySelector('.follow-links');
+          ns.innerHTML = '<p>Now follow the journey</p>';
+          if (links) { var c = links.cloneNode(true); c.classList.remove('hero-links'); ns.appendChild(c); }
+          f.appendChild(ns);
+        }
         if (window.ssTrack) window.ssTrack('Lead', { content_name: 'season1_signup' });
       })
       .catch(function (err) { note.textContent = err.message + '. Try again in a moment.'; note.className = 'note err'; btn.disabled = false; btn.textContent = "Send me Monday's place"; });
@@ -55,3 +63,20 @@ document.addEventListener('click', function (e) {
   var box = document.createElement('div'); box.className = 'yt'; box.appendChild(f);
   a.replaceWith(box); f.focus();
 });
+
+// Follow bar on phones (Muse's brief, 26 Dec 2026): appears once the hero is behind you, steps aside while a sign-up
+// form or the follow section is on screen, so it never covers what it's offering.
+(function () {
+  var bar = document.querySelector('.follow-bar'); if (!bar || !window.IntersectionObserver) return;
+  bar.hidden = false;
+  var past = false, covered = 0;
+  function show() { bar.classList.toggle('on', past && covered === 0); }
+  var hero = document.querySelector('.hero, .place-hero, .creator') || document.querySelector('main > *');
+  if (hero) new IntersectionObserver(function (es) { past = !es[0].isIntersecting; show(); }).observe(hero);
+  var seen = new Set();
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) seen.add(e.target); else seen.delete(e.target); });
+    covered = seen.size; show();
+  });
+  document.querySelectorAll('.join, .follow, .foot').forEach(function (el) { io.observe(el); });
+})();

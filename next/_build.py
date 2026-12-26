@@ -163,9 +163,18 @@ def page(path, title, desc, body, active=''):
   <div class="wrap">
     <p class="foot-mark">Sunny Stories</p>
     <p>Made on the Sunshine Coast, on Kabi Kabi and Jinibara Country.</p>
+    <ul class="foot-social" role="list" aria-label="Sunny Stories elsewhere">
+      <li><a href="{IG}" rel="noopener" aria-label="Instagram, @sunnystoriesco">{SOCIAL['ig']}</a></li>
+      <li><a href="{YT_SUB}" rel="noopener" aria-label="YouTube, Gran's Van">{SOCIAL['yt']}</a></li>
+      <li><a href="{FB}" rel="noopener" aria-label="Facebook, Sunny Stories">{SOCIAL['fb']}</a></li>
+    </ul>
     <p><a href="/season">Season 1</a> <a href="/homeschool">Homeschool</a> <a href="/about">Meet the creator</a> <a href="https://www.youtube.com/@GransVan" rel="noopener">Gran's Van on YouTube</a> <a href="/legal">Privacy and terms</a></p>
   </div>
 </footer>
+<div class="follow-bar" aria-label="Follow the journey" hidden>
+  <a class="fb-ig" href="{IG}" rel="noopener">{SOCIAL['ig']}<span>Follow</span></a>
+  <a class="fb-yt" href="{YT_SUB}" rel="noopener">{SOCIAL['yt']}<span>Subscribe</span></a>
+</div>
 <script src="/next/site.js" defer></script>
 </body>
 </html>
@@ -184,6 +193,30 @@ def join(id_='join', heading='Get each new place on Monday', note='One email a w
       <input class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
       <p class="note" role="status" aria-live="polite">{note}</p>
     </form>
+  </div>
+</section>'''
+
+# ---------- FOLLOW THE JOURNEY (Muse's brief, 26 Dec 2026: turn visitors and subscribers into followers; a plain invitation, no bait) ----------
+IG = 'https://www.instagram.com/sunnystoriesco/'
+FB = 'https://www.facebook.com/sunnystoriesco'
+YT_SUB = 'https://www.youtube.com/@GransVan?sub_confirmation=1'
+SOCIAL = {
+  'ig': '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><circle cx="17.4" cy="6.6" r="1.1" class="dot"/></svg>',
+  'fb': '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 8.5h2.5V5H14c-2.2 0-3.5 1.5-3.5 3.7V11H8v3.4h2.5V21H14v-6.6h2.4L17 11h-3V9.2c0-.4.3-.7.7-.7z" class="fill"/></svg>',
+  'yt': '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10 9.2v5.6l4.8-2.8z" class="fill"/></svg>',
+}
+def follow_links(cls='follow-links'):
+    return f'''<ul class="{cls}" role="list">
+      <li><a class="fl fl-ig" href="{IG}" rel="noopener">{SOCIAL['ig']}<span>Follow on Instagram</span></a></li>
+      <li><a class="fl fl-yt" href="{YT_SUB}" rel="noopener">{SOCIAL['yt']}<span>Subscribe on YouTube</span></a></li>
+      <li><a class="fl fl-fb" href="{FB}" rel="noopener">{SOCIAL['fb']}<span>Follow on Facebook</span></a></li>
+    </ul>'''
+
+def follow_block(heading, sub=''):
+    return f'''<section class="follow" aria-labelledby="follow-h">
+  <div class="wrap follow-in">
+    <div><h2 id="follow-h">{heading}</h2>{f'<p>{sub}</p>' if sub else ''}</div>
+    {follow_links()}
   </div>
 </section>'''
 
@@ -283,7 +316,8 @@ def home():
     <div class="hero-copy">
       <h1>Learn Australia, one place at a time.</h1>
       <p class="lede">Every Monday in 2027, a new place. A story your child steps into, then the facts that make it matter.</p>
-      <div class="hero-cta"><a class="btn" href="#join">Get Monday's place</a><a class="link" href="/season">See all 52 places</a></div>
+      <div class="hero-follow"><p>Hit follow to take your kids all the way around Australia with us.</p>{follow_links('follow-links hero-links')}</div>
+      <div class="hero-cta"><a class="btn" href="#join">Get Monday's place by email</a><a class="link" href="/season">See all 52 places</a></div>
       <p class="starts"><a href="https://www.youtube.com/@GransVan" rel="noopener">Gran's Van</a>, Season 1, starts {when(first['date'], True)}, at {E(first['name'])}.</p>
     </div>
     <div class="hero-map">{map_svg()}</div>
@@ -439,6 +473,7 @@ def place(slug, sample=False):
   <div class="wrap place-body">{main}</div>
   {'' if sample else f'<nav class="wrap pn" aria-label="Other places">' + nb(prev, 'Previous place', 'pn-prev') + nb(nxt, 'Next place', 'pn-next') + '</nav>'}
 </article>
+{follow_block('Follow for next Monday', 'A new place every Monday. Follow along and you\'ll see where Gran\'s van goes next.')}
 {join()}
 '''
     return page('/sample' if sample else f'/place/{slug}', f'{s["name"]}{" (sample)" if sample else ""} | Sunny Stories Season 1', f'{s["idea"]}. Place {s["n"]} of 52 in Sunny Stories Season 1.', body, 'season')
