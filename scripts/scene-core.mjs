@@ -186,6 +186,21 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       }
     });
   });
+  // A HAND ON THE BIG WORD (Muse's review, 26 Dec 2026: "4s+ stretches where only mouths move"): in a line of 3 s or
+  // more from someone on screen with nothing staged then, a small open-hand gesture lands on its longest word (the one
+  // most likely stressed), at most one every 4 s. Timed, so it never reads as "this is the place" to the camera
+  times.forEach((l) => {
+    if (!castHere.includes(l.who) || l.end - l.start < 3 || !l.words?.length) return;
+    let last = -9;
+    const words = l.words.filter((w) => w[0] > l.start + 0.4 && w[1] < l.end - 0.3).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
+    for (const w of words) {
+      if (Math.abs(w[0] - last) < 4) continue;
+      const at = w[0] - 0.15;
+      if (busyAt(l.who, at - 0.3, at + 1.4) || at < walkEnd + 0.3) continue;
+      stage.moves.push({ who: l.who, kind: 'open', at, dur: 1.1, auto: 'beat' }); last = w[0];
+      if (words.length < 6 || stage.moves.filter((m) => m.auto === 'beat' && m.who === l.who && m.at >= l.start && m.at <= l.end).length >= Math.ceil((l.end - l.start) / 4)) break;
+    }
+  });
   // Ruby writes whenever she says she's writing (Jeff, 24 Dec: "she is going to be doing this a lot"): the notebook comes
   // up as the word is said and she keeps writing a moment after the line, unless the staging already has her writing then
   const WRITE_RE = /\b(writ\w*|put(?:ting)? (?:that|it) (?:in|down)|jot\w*|note (?:that|it))\b/i;
@@ -209,6 +224,9 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const sparks = ['beach', 'river'].includes(ENV) && mark?.horizonY != null && mark?.shoreY != null && shore > horizon + 10
     ? Array.from({ length: 46 }, (_, i) => ({ x: rnd(i) * W, y: horizon + 6 + rnd(i + 99) * (shore - horizon - 12), w: 6 + rnd(i + 7) * 16, sp: 0.6 + rnd(i + 3) * 1.6, ph: rnd(i + 5) * 6.28 }))
     : [];
+  // ROLLING CRESTS (Muse's review, 26 Dec 2026: "the ocean is static"): short white wave crests that rise in the sea
+  // band, roll a little towards the shore as they grow, and fade, each on its own slow cycle
+  const crests = sparks.length ? Array.from({ length: 14 }, (_, i) => ({ x: rnd(i + 300) * W, f: 0.35 + rnd(i + 310) * 0.55, len: 50 + rnd(i + 320) * 90, per: 5 + rnd(i + 330) * 4, ph: rnd(i + 340) })) : [];
   const flyers = { beach: [{ at: 3, y: 0.18, dir: 1, dur: 9 }, { at: 15, y: 0.12, dir: -1, dur: 11 }, { at: 28, y: 0.22, dir: 1, dur: 8 }],
     lookout: [{ at: 2, y: 0.2, dir: -1, dur: 14 }, { at: 20, y: 0.15, dir: 1, dur: 12 }], river: [{ at: 6, y: 0.2, dir: 1, dur: 10 }], city: [{ at: 8, y: 0.12, dir: -1, dur: 7 }] }[ENV] || [];
   const drift = (n, seed) => Array.from({ length: n }, (_, i) => ({ x: rnd(i + seed) * W, y: rnd(i + seed + 50) * H, sp: 0.5 + rnd(i + seed + 9), ph: rnd(i + seed + 3) * 6.28, s: rnd(i + seed + 7) }));
@@ -248,6 +266,11 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     out += sparks.map((g) => { if (!inView(g.x, g.y)) return ''; const o = Math.pow(Math.max(0, Math.sin(t * g.sp + g.ph)), 6) * 0.85; if (o < 0.04) return '';
       const persp = 0.5 + 0.5 * (g.y - horizon) / Math.max(1, shore - horizon);
       return `<rect x="${(g.x + Math.sin(t * 0.3 + g.ph) * 6).toFixed(1)}" y="${g.y.toFixed(1)}" width="${(g.w * persp).toFixed(1)}" height="${(2.2 * persp + 0.8).toFixed(1)}" rx="1.5" fill="#ffffff" opacity="${o.toFixed(2)}"/>`; }).join('');
+    out += crests.map((c) => {
+      const k = wrap(t / c.per + c.ph, 1), y0 = horizon + (shore - horizon) * c.f, y = y0 + (shore - horizon) * 0.08 * k;
+      const persp = 0.45 + 0.55 * (y - horizon) / Math.max(1, shore - horizon), len = c.len * persp * (0.6 + 0.4 * k);
+      const o = Math.sin(Math.PI * k) ** 2 * 0.55; if (o < 0.04 || !inView(c.x, y, len)) return '';
+      return `<path d="M${(c.x - len / 2).toFixed(1)} ${y.toFixed(1)} Q${c.x.toFixed(1)} ${(y - 3.5 * persp).toFixed(1)} ${(c.x + len / 2).toFixed(1)} ${y.toFixed(1)}" stroke="#ffffff" stroke-width="${(2.6 * persp + 0.6).toFixed(1)}" stroke-linecap="round" fill="none" opacity="${o.toFixed(2)}"/>`; }).join('');
     // A LIVED-IN PLACE (Jeff, 26 Dec 2026): far-off life, tiny and muted, ONLY where staging found it in this picture
     // (stage.life {boatY, surfer {x,y}, walkY, walkX [l, r]}, fractions of the place; Jeff 26 Dec: a boat sailed across
     // the sky where the sea's horizon was hidden behind land, so nothing is guessed from the landmark's lines any more)
@@ -342,7 +365,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     if (ids.length > 1) {
       const xs = ids.map((w) => stage.cast[w].x), mid0 = (xs[0] + xs.at(-1)) / 2;
       // a close-up is about a third of the width wide: neighbours ~0.19 of the width apart can be left out of each other's close-ups
-      for (let i = 1; i < ids.length; i++) { const need = Math.max(half(ids[i - 1]) + half(ids[i]) + 0.045, Number(stage.spacing) || 0.19); if (xs[i] - xs[i - 1] < need) xs[i] = xs[i - 1] + need; }
+      for (let i = 1; i < ids.length; i++) { const need = Math.max(half(ids[i - 1]) + half(ids[i]) + 0.045, Number(stage.spacing) || 0.16); if (xs[i] - xs[i - 1] < need) xs[i] = xs[i - 1] + need; }
       const shift = mid0 - (xs[0] + xs.at(-1)) / 2;
       const lo = 0.1, hi = 0.9, fix = Math.max(lo - (xs[0] + shift), 0) - Math.max((xs.at(-1) + shift) - hi, 0);
       stage.cast = { ...stage.cast };
@@ -356,7 +379,9 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     return stage.moves.filter((m) => m.who === who && ['walkin', 'walkto', 'walkout', 'run'].includes(m.kind)).map((m) => {
       const at = m.kind === 'walkin' ? (m.at ?? 0.2) : m.at ?? lineAt(m.from).start + (m.delay || 0);
       const to = m.kind === 'walkout' ? (m.toX ?? ((stage.cast[who]?.x ?? 0.5) < 0.5 ? -0.15 : 1.15)) : m.toX;
-      return { ...m, at, dur: m.dur || (m.kind === 'walkin' ? 2.4 : m.kind === 'run' ? 1.1 : 2.8), to };
+      // a walk-in starts just past the frame's edge (Muse's review, 26 Dec 2026: scene 2 opened on empty beach for 2 s)
+      const fromX = m.kind === 'walkin' ? Math.max(-0.07, Math.min(1.07, m.fromX ?? 1.07)) : m.fromX;
+      return { ...m, fromX, at, dur: m.dur || (m.kind === 'walkin' ? 2.4 : m.kind === 'run' ? 1.1 : 2.8), to };
     }).sort((a, b) => a.at - b.at);
   }
   const WALKS = Object.fromEntries(people.map((p) => [p.who, walksOf(p.who)]));
@@ -482,8 +507,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       const q = where[p.who]; if (!q) continue;
       const rx = 150 * q.scale, ry = 26 * q.scale;
       if (!seen(c, q.x - rx, q.y - ry, q.x + rx, q.y + ry)) continue;
-      out += `<ellipse cx="${q.x.toFixed(1)}" cy="${(q.y - 2).toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="#2a1d10" opacity="0.2"/>
-        <ellipse cx="${q.x.toFixed(1)}" cy="${(q.y - 2).toFixed(1)}" rx="${(rx * 0.55).toFixed(1)}" ry="${(ry * 0.6).toFixed(1)}" fill="#2a1d10" opacity="0.14"/>`;
+      out += `<ellipse cx="${q.x.toFixed(1)}" cy="${(q.y - 2).toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="#2a1d10" opacity="0.26"/>
+        <ellipse cx="${q.x.toFixed(1)}" cy="${(q.y - 2).toFixed(1)}" rx="${(rx * 0.55).toFixed(1)}" ry="${(ry * 0.6).toFixed(1)}" fill="#2a1d10" opacity="0.22"/>`; // stronger on sand (Muse's review, 26 Dec 2026)
     }
     return out;
   }
@@ -535,10 +560,13 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       let face = W_.wow > 0.4 ? 'wow' : W_.think > 0.4 ? 'think' : (['giggle', 'grin', 'smirk', 'proud', 'unsure', 'sad', 'eyeroll', 'sideeye'].find((k) => W_[k] > 0.4) || '');
       let blink = blinkAt(p.who)(t) ? 1 : 0;
       if (W_.laugh > 0.4) { blink = 1; mouth = Math.max(mouth, 0.55 + Math.abs(Math.sin(t * 11)) * 0.35); }
-      // EYES OPEN WHILE TALKING (Jeff, 26 Dec 2026): no blinks, laughing squints, happy closed arcs or heavy lids while
-      // someone is saying their line; the face keeps its feeling through the brows and mouth instead
+      // EYES OPEN WHILE TALKING (Jeff, 26 Dec 2026: "I don't mind characters blinking, just don't ever want their eyes
+      // to seem closed as they are talking"): a speaker still blinks, but only a quick one (two frames, never read as
+      // closed eyes); no laughing squints, happy closed arcs or heavy lids during their line; the face keeps its
+      // feeling through the brows and mouth instead
       if (talking) {
-        blink = 0;
+        const seed = { gran: 0.7, ruby: 1.9, sam: 3.1, mum: 2.4, dad: 0.2 }[p.who] ?? 1;
+        blink = ((t + seed) % 3.7) < 0.08 ? 1 : 0;
         face = { grin: 'proud', giggle: 'proud', eyeroll: '', sideeye: '', sad: 'unsure', smirk: 'proud' }[face] ?? face;
       }
       if (W_.giggle > 0.4) pos = { ...pos, y: pos.y - Math.abs(Math.sin(t * 12)) * 8 * pos.scale * W_.giggle }; // a giggle shakes the shoulders
@@ -629,9 +657,10 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   function groupShot(at) {
     const here = people.map((q) => ({ q, x: posAt(q, at).x }));
     if (!here.length) return WIDE;
-    const xs = here.flatMap(({ q, x }) => [x - 330 * q.pos.scale, x + 330 * q.pos.scale]);
-    const top = Math.min(...here.map(({ q }) => GROUND - 1150 * q.pos.scale)), bottom = GROUND + 90;
-    const z = Math.max(1, Math.min(1.55, W / (Math.max(...xs) - Math.min(...xs)), H / (bottom - top)));
+    // tighter (Muse's review, 26 Dec 2026: "cast tiny with large empty sand and sky; kids' TV needs faces readable")
+    const xs = here.flatMap(({ q, x }) => [x - 250 * q.pos.scale, x + 250 * q.pos.scale]);
+    const top = Math.min(...here.map(({ q }) => GROUND - 1120 * q.pos.scale)), bottom = GROUND + 70;
+    const z = Math.max(1, Math.min(1.95, W / (Math.max(...xs) - Math.min(...xs)), H / (bottom - top)));
     return clampCam({ z, cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: bottom - (H / z) / 2 });
   }
   const shots = [{ from: 0, cam: WIDE, kind: 'wide' }];
@@ -738,6 +767,41 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       if (s.to - from < 1.5 || placeLines(from, s.to)) continue;
       if (i === 0) { const g = { kind: 'group', cam: groupShot(from + 0.5), from, to: s.to }; s.to = from; shots.splice(i + 1, 0, g); i++; }
       else { s.kind = 'group'; s.cam = groupShot(s.from + 0.3); }
+    }
+  }
+  // NOBODY HALF IN FRAME, FOR THE WHOLE SHOT (Muse's review, 26 Dec 2026: Gran sliced at the edge of Ruby's close-ups,
+  // Sam half out of a wide): every shot is checked across its length (its slow push-in, anyone shifting or walking); a
+  // close or mid shot pushes a clipped neighbour fully out (the speaker staying well inside) or brings them fully in,
+  // else widens a little; a group or pointing shot widens and re-centres. Someone walking in or out is meant to cross
+  // the edge, so walks aren't checked. Arms reach past the body, so a body counts 190 wide each side of its middle.
+  {
+    const walking = (q, t) => (WALKS[q.who] || []).some((w) => (w.kind === 'walkin' || w.kind === 'walkout') && t >= w.at - 0.3 && t <= w.at + w.dur + 0.3);
+    const camFor = (s, t) => { const k = (t - s.from) / Math.max(1, s.to - s.from), push = stage.openClose && s === shots[0] ? 0.3 : s.to - s.from > 8 ? 0.1 : 0.035; return clampCam({ z: s.cam.z * (1 + push * k), cx: s.cam.cx, cy: s.cam.cy - (push > 0.1 ? 60 * k : 0) }); };
+    const clipsIn = (s) => { // the worst clip in a shot: { q, t, l, r, ql, qr }
+      for (let t = s.from + 0.05; t < s.to; t += 0.33) { const c = camFor(s, Math.min(t, s.to - 0.05)), vw = W / c.z, l = c.cx - vw / 2, r = c.cx + vw / 2;
+        for (const q of people) { if (walking(q, t)) continue; const x = posAt(q, t).x, h = 190 * q.pos.scale, ql = x - h, qr = x + h;
+          const inside = Math.min(qr, r) - Math.max(ql, l), share = inside / (qr - ql);
+          if (share > 0.03 && share < 0.97) return { q, t, l, r, ql, qr, vw }; } }
+      return null; };
+    for (const s of shots) {
+      if (s.kind === 'wide' || s.kind === 'call' || s.kind.startsWith('prop:') || !s.cam) continue;
+      const who = s.kind.startsWith('close:') || s.kind.startsWith('mid:') ? s.kind.split(':')[1] : null, me = who && people.find((q) => q.who === who);
+      for (let tries = 0; tries < 8; tries++) {
+        const c = clipsIn(s); if (!c) break;
+        if (me && c.q !== me) {
+          const m = c.vw * 0.03;
+          const out = c.ql < c.l ? c.qr - c.l + m : -(c.r - c.ql + m), inn = c.ql < c.l ? -(c.l - c.ql + m) : c.qr - c.r + m;
+          const ok = (d) => { for (let t = s.from; t < s.to; t += 0.5) { const x = posAt(me, t).x; if (Math.abs(x - (s.cam.cx + d)) / c.vw > 0.36) return false; } return true; };
+          const keepIn = c.q.who === 'ruby' && stage.moves.some((mv) => mv.who === 'ruby' && mv.kind === 'write' && on(mv, c.t) > 0.2);
+          const d = !keepIn && ok(out) ? out : ok(inn) ? inn : null;
+          if (d != null) { const moved = clampCam({ ...s.cam, cx: s.cam.cx + d }); if (Math.abs(moved.cx - s.cam.cx) > 1) { s.cam = moved; continue; } }
+          s.cam = clampCam({ ...s.cam, z: Math.max(1.15, s.cam.z * 0.9) });
+          if (s.cam.z <= 1.15) break;
+        } else { // a group or pointing shot (or the speaker themself clipped): widen and centre on everyone fully in
+          const x = posAt(c.q, c.t).x; s.cam = clampCam({ z: Math.max(1, s.cam.z * 0.9), cx: (s.cam.cx * 3 + x) / 4, cy: s.cam.cy + (H / s.cam.z) * 0.03 });
+          if (s.cam.z <= 1) break;
+        }
+      }
     }
   }
   if (stage.wide) { shots.length = 0; shots.push({ from: 0, to: DUR, cam: WIDE, kind: 'wide' }); } // a locked wide shot (walk tests, or a place that should just be seen)

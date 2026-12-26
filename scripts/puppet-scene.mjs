@@ -62,9 +62,17 @@ function svgAt(f) {
 }
 if (PART !== undefined) {
   const k = Number(PART), a = Math.floor((total * k) / PARTS), b = Math.floor((total * (k + 1)) / PARTS);
-  const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-vf', 'format=yuv420p', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '19', `${T}/part-${k}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
+  // DRAFT=1 (for checking notes, ~4× faster): frames drawn at half size and every other frame held for two, scaled
+  // back to full size so the rest of the pipeline is unchanged. Final cuts never use it.
+  const DRAFT = !!process.env.DRAFT;
+  const ff = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-', '-vf', DRAFT ? `scale=${W}:${H}:flags=bilinear,format=yuv420p` : 'format=yuv420p', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '19', `${T}/part-${k}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
   const write = (buf) => new Promise((r) => (ff.stdin.write(buf) ? r() : ff.stdin.once('drain', r)));
-  for (let f = a; f < b; f++) await write(new Resvg(svgAt(f), FONTS).render().asPng());
+  let held = null;
+  for (let f = a; f < b; f++) {
+    if (DRAFT && held && f % 2 === 1) { await write(held); continue; }
+    const png = new Resvg(svgAt(f), DRAFT ? { fitTo: { mode: 'width', value: W / 2 }, ...FONTS } : FONTS).render().asPng();
+    held = png; await write(png);
+  }
   ff.stdin.end(); await new Promise((r) => ff.on('close', r));
   process.exit(0);
 }

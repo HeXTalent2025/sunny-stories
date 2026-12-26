@@ -18,7 +18,7 @@ import { put } from '@vercel/blob/client';
 const here = dirname(fileURLToPath(import.meta.url));
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, FFMPEG = 'ffmpeg' } = process.env;
 const N = Number(process.env.N || 1), FORCE = (process.env.FORCE || '').split(',').filter(Boolean);
-const RENDERER = 'puppets-2026-12-26-sky-crouch-2'; // bump when the renderer changes, so saved scenes are made again
+const RENDERER = 'puppets-2026-12-26-muse-notes'; // bump when the renderer changes, so saved scenes are made again
 const W = 1920, H = 1080, FPS = 25, PAPER = '0xf5fbfd', DIP = 0.3, MUSIC_DB = Number(process.env.MUSIC_DB || -18);
 const api = async (body) => {
   const r = await fetch(`${SITE}/api/episode${body ? '' : `?n=${N}`}`, { method: body ? 'POST' : 'GET', headers: { 'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify({ n: N, ...body }) : undefined });
@@ -62,7 +62,7 @@ const needed = RUN ? ep.script.scenes.filter((s) => RUN.includes(s.id)) : one ? 
 // 1. scenes
 const files = {};
 for (const s of needed) {
-  const hash = createHash('sha1').update(JSON.stringify([RENDERER, (({ ok, note, at, ...st }) => st)(ep.stage?.[s.id] || {}), ep.images?.[s.id]?.bg, ep.images?.[s.id]?.marks, ep.audio?.scenes?.[s.id]?.url, ep.audio?.scenes?.[s.id]?.timings])).digest('hex').slice(0, 16);
+  const hash = createHash('sha1').update(JSON.stringify([RENDERER, process.env.DRAFT ? 'draft' : '', (({ ok, note, at, ...st }) => st)(ep.stage?.[s.id] || {}), ep.images?.[s.id]?.bg, ep.images?.[s.id]?.marks, ep.audio?.scenes?.[s.id]?.url, ep.audio?.scenes?.[s.id]?.timings])).digest('hex').slice(0, 16);
   const saved = ep.sceneVideos?.[s.id], f = `/tmp/scene-${s.id}.mp4`;
   if (saved?.hash === hash && !FORCE.includes(s.id)) { console.log('reuse', s.id); files[s.id] = await get(saved.url, f); continue; }
   console.log('render', s.id);
