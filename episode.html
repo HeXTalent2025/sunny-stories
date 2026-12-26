@@ -377,7 +377,7 @@ function sceneTools(s, i, e, au, st, img) {
             <p class="tool-t">Three new takes; the rest of the scene stays as it is. To steer the accent, you can respell a word (e.g. "saltwotta").</p>
             <div class="review-row"><label class="sr" for="rt-${s.id}-${li}">Words for the new takes</label><input id="rt-${s.id}-${li}" class="redo-text" value="${esc(l.text)}">
               <button type="button" class="ghost slim" data-takes="${esc(s.id)}" data-line="${li}">Make 3 takes</button><span class="ph-status" id="tk-${s.id}-${li}"></span></div>
-            ${tk.map((x, k) => `<div class="take"><audio controls preload="none" src="${esc(x.url)}"></audio><button type="button" class="slim" data-usetake="${esc(s.id)}" data-line="${li}" data-url="${esc(x.url)}">Use take ${k + 1}</button></div>`).join('')}
+            ${tk.map((x, k) => `${x.text ? `<p class="tool-t" style="margin:8px 0 0">${k + 1}. ${esc(x.text)}</p>` : ''}<div class="take"><audio controls preload="none" src="${esc(x.url)}"></audio><button type="button" class="slim" data-usetake="${esc(s.id)}" data-line="${li}" data-url="${esc(x.url)}">Use take ${k + 1}</button></div>`).join('')}
           </details>` : ''}</li>`; }).join('')}</ul></div>`;
 }
 const post = (body) => fetch('/api/episode', { method: 'POST', headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ n, ...body }) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status); return j; });

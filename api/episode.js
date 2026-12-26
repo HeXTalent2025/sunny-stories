@@ -781,7 +781,7 @@ async function spliceTake(ep, n, sceneId, i, takeUrl, redo) {
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
 const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', lineTakes: 'voices', useTake: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
-  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', undoStage: 'storyboard', chooseLook: 'storyboard', useAlt: 'storyboard', setPlace: 'storyboard', undoContinuity: 'storyboard', setPalette: 'storyboard', reactions: 'voices', score: 'cut' };
+  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', undoStage: 'storyboard', chooseLook: 'storyboard', useAlt: 'storyboard', addTake: 'voices', setPlace: 'storyboard', undoContinuity: 'storyboard', setPalette: 'storyboard', reactions: 'voices', score: 'cut' };
 const firstMonday = '2027-01-04';
 const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
 const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -1080,8 +1080,17 @@ export default async function handler(req, res) {
     if (action === 'lineTakes') { // three new takes of one line (optionally with new wording or a spelling that guides the accent)
       const { sceneId, line, text, texts, lineText } = req.body; // lineText: the line's new words when it is reworded (text may be a respelling; texts = one respelling per take)
       const takes = (await lineTakes(ep, n, sceneId, Number(line), text, texts)).map((t) => (lineText ? { ...t, lineText: String(lineText).slice(0, 600) } : t));
-      await save({ takes: { ...(ep.takes || {}), [`${sceneId}:${line}`]: takes } });
-      return res.json({ takes });
+      // new takes join the list (newest first) so a favourite from an earlier round stays to compare
+      const all = [...takes, ...((ep.takes || {})[`${sceneId}:${line}`] || [])].slice(0, 12);
+      await save({ takes: { ...(ep.takes || {}), [`${sceneId}:${line}`]: all } });
+      return res.json({ takes: all });
+    }
+    if (action === 'addTake') { // a take made outside ElevenLabs (e.g. trimmed from an earlier take), offered beside the others
+      const { sceneId, line, url, text, lineText } = req.body, k = `${sceneId}:${line}`;
+      if (!/^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(url || '') || !ep.script.scenes.find((x) => x.id === sceneId)?.lines?.[Number(line)]) return res.status(400).json({ error: 'scene, line and a Blob url' });
+      const t = { url, text: String(text || '').slice(0, 600), ...(lineText ? { lineText: String(lineText).slice(0, 600) } : {}) };
+      await save({ takes: { ...(ep.takes || {}), [k]: [t, ...((ep.takes || {})[k] || [])].slice(0, 12) } });
+      return res.json({ ok: true });
     }
     if (action === 'useTake') { // splice a take into the scene; the rest of the scene's voices stay exactly as approved
       const { sceneId, line, url, redo } = req.body;
