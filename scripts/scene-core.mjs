@@ -169,7 +169,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     if (l.who !== 'narrator' || l.end - l.start < 3) return;
     castHere.forEach((who, ci) => {
       const bank = BUSINESS[who]; if (!bank) return;
-      for (let t = Math.max(l.start + 0.5 + ci * 1.1, walkEnd + 0.4), k = i + ci; t < l.end - 1.2; t += 3.2 + ci * 0.6, k++) {
+      for (let t = Math.max(l.start + 0.5, walkEnd + 0.4) + ci * 1.4, k = i + ci; t < l.end - 1.2; t += 3.6 + ci * 0.7, k++) {
         const [kind, dur] = bank[k % bank.length];
         if (!busyAt(who, t - 0.3, t + dur + 0.3)) stage.moves.push({ who, kind, at: t, dur, auto: 'business' });
       }
@@ -294,6 +294,21 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   }).filter((m) => m.max >= 0.35);
   const reactOn = (who, faces, t) => reactMoves.filter((m) => m.who === who && faces.includes(REACT_FACE[m.sound])).reduce((a, m) => Math.max(a, on({ at: m.at, dur: m.dur }, t)), 0);
   const target = mark?.found ? { x: mark.x * W, y: (mark.y - 0.07) * H } : null;
+  // ROOM BETWEEN THEM (Jeff, 26 Dec 2026: stood a body-width apart, close-ups couldn't leave a neighbour out and the wide
+  // read as one small bunch): the cast stand at least a comfortable body-width apart, spread evenly about where they were
+  // staged, kept inside the frame. The staging's order and middle stay the same.
+  {
+    const ids = Object.keys(stage.cast).filter((w) => HEIGHT[w]).sort((a, b) => stage.cast[a].x - stage.cast[b].x);
+    const half = (w) => (160 * HEIGHT[w] * H * SIZE) / 1000 / W;               // half a body, as a fraction of the width
+    if (ids.length > 1) {
+      const xs = ids.map((w) => stage.cast[w].x), mid0 = (xs[0] + xs.at(-1)) / 2;
+      for (let i = 1; i < ids.length; i++) { const need = half(ids[i - 1]) + half(ids[i]) + 0.045; if (xs[i] - xs[i - 1] < need) xs[i] = xs[i - 1] + need; }
+      const shift = mid0 - (xs[0] + xs.at(-1)) / 2;
+      const lo = 0.1, hi = 0.9, fix = Math.max(lo - (xs[0] + shift), 0) - Math.max((xs.at(-1) + shift) - hi, 0);
+      stage.cast = { ...stage.cast };
+      ids.forEach((w, i) => { stage.cast[w] = { ...stage.cast[w], x: +(xs[i] + shift + fix).toFixed(3) }; });
+    }
+  }
   const people = Object.entries(stage.cast).map(([who, c]) => ({ who, c, pos: { x: c.x * W, y: GROUND, scale: (HEIGHT[who] * H * SIZE) / 1000, facing: c.facing } }));
   // walks: walkin (from off to the mark at the start), walkto (to a new x from a line), walkout (off the edge from a line)
   function walksOf(who) {
@@ -521,7 +536,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const wOf = (kind) => Math.max(...[0, 0.4, 0.8, 1.2].map((d) => stage.moves.filter((m) => m.who === who && m.kind === kind).reduce((a, m) => Math.max(a, on(m, at + d)), 0)));
     const cw = wOf('crouch');
     const rubyNear = who === 'ruby' || people.some((q) => q.who === 'ruby' && Math.abs(posAt(q, at).x - posAt(p, at).x) < W * 0.22);
-    const ww = rubyNear ? Math.max(...[0, 0.4, 0.8, 1.2, 1.8].map((d) => stage.moves.filter((m) => m.who === 'ruby' && m.kind === 'write').reduce((a, m) => Math.max(a, on(m, at + d)), 0))) : 0;
+    const lineEnd = (times.find((l) => at >= l.start - 0.3 && at <= l.end) || { end: at + 2 }).end + 0.5;
+    const ww = rubyNear ? Math.max(0, ...Array.from({ length: Math.ceil((lineEnd - at) / 0.4) + 1 }, (_, k) => stage.moves.filter((m) => m.who === 'ruby' && m.kind === 'write').reduce((a, m) => Math.max(a, on(m, at + k * 0.4)), 0))) : 0;
     const top = GROUND - 1010 * s * (1 - 0.42 * cw), boxH = 620 * s * (1 + 0.45 * ww);
     let z = Math.min(3.1, Math.max(1.6, (H * 0.86) / boxH));
     // nobody half in frame: push a neighbour fully out or fully in, whichever moves the camera less; if neither fits, widen a little and try again
@@ -564,6 +580,18 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       for (const q of clipped) { const qx = posAt(q, at).x; xs.push(qx - 170 * q.pos.scale, qx + 170 * q.pos.scale); ys.push(GROUND - 1010 * q.pos.scale, GROUND); }
     }
     return cam;
+  }
+  // THE GROUP WIDE (Jeff, 26 Dec 2026: "the wide shots are still quite empty"): the whole place opens the scene, then
+  // once everyone has arrived the camera settles on a wider shot framed around the cast (headroom above Gran's hat,
+  // their feet and a little ground below), so they fill the frame and what they're doing reads. The very wide view
+  // stays for establishing the place, for pointing at things and for "this is the place".
+  function groupShot(at) {
+    const here = people.map((q) => ({ q, x: posAt(q, at).x }));
+    if (!here.length) return WIDE;
+    const xs = here.flatMap(({ q, x }) => [x - 330 * q.pos.scale, x + 330 * q.pos.scale]);
+    const top = Math.min(...here.map(({ q }) => GROUND - 1150 * q.pos.scale)), bottom = GROUND + 90;
+    const z = Math.max(1, Math.min(1.55, W / (Math.max(...xs) - Math.min(...xs)), H / (bottom - top)));
+    return clampCam({ z, cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: bottom - (H / z) / 2 });
   }
   const shots = [{ from: 0, cam: WIDE, kind: 'wide' }];
   // stage.openClose: start straight on the first speaker's close-up (the hook: Sam's question to camera), no wide first
@@ -638,7 +666,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const near = people.filter((q) => q !== me).sort((a, b) => Math.abs(mx(a) - mx(me)) - Math.abs(mx(b) - mx(me)))[0];
     if (!near) continue; // nobody else in shot: hold the close
     const xs = [mx(me), mx(near)], top = GROUND - 1010 * Math.max(me.pos.scale, near.pos.scale);
-    const writing = [me, near].some((q) => q.who === 'ruby' && stage.moves.some((m) => m.who === 'ruby' && m.kind === 'write' && on(m, midAt) > 0.2));
+    const writing = [me, near].some((q) => q.who === 'ruby' && stage.moves.some((m) => m.who === 'ruby' && m.kind === 'write' && Array.from({ length: 12 }, (_, k) => s.from + (s.to - s.from) * k / 11).some((t) => on(m, t) > 0.2)));
     const z = Math.max(1.2, Math.min(1.8, W / ((Math.max(...xs) - Math.min(...xs) + 520) * 1.1))) * (writing ? 0.86 : 1); // Ruby's notebook stays in shot
     const mid = { kind: `mid:${who}`, from: s.from + (s.to - s.from) / 2, to: s.to, cam: clampCam({ z, cx: (xs[0] + xs[1]) / 2, cy: top + (H / z) / 2 - 40 }) };
     s.to = mid.from; shots.splice(i + 1, 0, mid); i++;
@@ -655,6 +683,19 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     if (!rest.length) ins.to = s.to;
     s.to = a; shots.splice(i + 1, 0, ins, ...rest);
   });
+  // wides that run on settle into the group wide once the cast have arrived (walk-ins done, or 4 s in), and any later
+  // wide that isn't about the place (narration, a return to the wide) is the group wide too
+  {
+    const arrived = Math.max(4, ...stage.moves.filter((m) => m.kind === 'walkin').map((m) => (m.at ?? 0.2) + (m.dur || 2.4) + 0.6));
+    const placeLines = (a, b) => times.some((l, li) => l.start < b && l.end > a && (stage.moves.some((m) => (m.kind === 'open' || m.kind === 'point') && m.from != null && li >= m.from && li <= (m.to ?? m.from))));
+    for (let i = 0; i < shots.length; i++) {
+      const s = shots[i]; if (s.kind !== 'wide' || stage.wide || !people.length) continue;
+      const from = i === 0 ? arrived : s.from;
+      if (s.to - from < 1.5 || placeLines(from, s.to)) continue;
+      if (i === 0) { const g = { kind: 'group', cam: groupShot(from + 0.5), from, to: s.to }; s.to = from; shots.splice(i + 1, 0, g); i++; }
+      else { s.kind = 'group'; s.cam = groupShot(s.from + 0.3); }
+    }
+  }
   if (stage.wide) { shots.length = 0; shots.push({ from: 0, to: DUR, cam: WIDE, kind: 'wide' }); } // a locked wide shot (walk tests, or a place that should just be seen)
   if (log) console.log('shots', shots.map((s) => `${s.from.toFixed(1)} ${s.kind}`).join(' | '));
   function camAt(t) {
@@ -798,7 +839,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const sounds = { reacts: reactMoves.filter((m) => people.some((q) => q.who === m.who)).map((m) => ({ t: m.at, who: m.who, sound: m.sound, max: Number.isFinite(m.max) ? +m.max.toFixed(2) : null })), env: stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none'), steps: steps.sort((a, b) => a.t - b.t), fx, wind: WINDY,
     // SOUND FOLLOWS THE CAMERA (Jeff, 26 Dec 2026): the place's sound fuller on wide shots, tucked back on close-ups and
     // prop looks (as a real microphone would hear it), easing over 0.4 s at each cut. [from, gain] per shot.
-    perspective: shots.map((q) => [q.from, q.kind === 'wide' || q.kind.startsWith('point:') ? 1.15 : q.kind.startsWith('mid:') ? 0.9 : 0.68]) };
+    perspective: shots.map((q) => [q.from, q.kind === 'wide' || q.kind.startsWith('point:') ? 1.15 : q.kind === 'group' ? 1 : q.kind.startsWith('mid:') ? 0.9 : 0.68]) };
 
   // where each of the cast is on screen at time t (for placing overlays clear of them); none during a prop close-up
   function castBoxes(t) {
