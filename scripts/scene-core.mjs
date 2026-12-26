@@ -181,7 +181,9 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
         if (inView(bx, by)) out += `<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)})" opacity="0.85"><path d="M-16 0 L16 0 L11 6 L-11 6 Z" fill="${ink}"/><path d="M0 -1 L0 -24 L13 -2 Z" fill="#f4efe2" stroke="${ink}" stroke-width="1.2"/></g>`; }
       if (LIFE.surfer) { const sx = LIFE.surfer.x * W + Math.sin(t * 0.05 + sd) * 20, sy = LIFE.surfer.y * H + Math.sin(t * 1.6 + sd) * 2.5; // a surfer waiting for a wave
         if (inView(sx, sy)) out += `<g transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)})" opacity="0.8"><path d="M-12 2 L12 2" stroke="#e8d9b0" stroke-width="3.5" stroke-linecap="round"/><rect x="-3" y="-11" width="6" height="12" rx="3" fill="${ink}"/><circle cx="0" cy="-14" r="3.2" fill="${ink}"/></g>`; }
-      if (LIFE.walkY != null) { // two walkers and their dog on the waterline, staying on the stretch staging found
+      // the far-off walkers and dog are gone (Jeff, 26 Dec 2026: on scene 2 they floated in the sky through several
+      // restages; their height came from a guess at the waterline, which vision can't place reliably)
+      if (false && LIFE.walkY != null) {
         const [l, r] = (LIFE.walkX || [0.1, 0.9]).map((v) => v * W), span = Math.max(60, r - l), wy = LIFE.walkY * H;
         const along = (off, sp) => l + wrap(off + t * sp, span);
         const walk = (x, col, ph) => { const step = Math.sin(t * 5 + ph) * 2.2;
