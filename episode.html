@@ -183,7 +183,7 @@ function looksHtml(e) {
   if (!ids.length) return '';
   return `<section class="track" aria-labelledby="lk"><div class="track-head"><h2 id="lk">Choose a look for the places</h2><p>The same view drawn different ways. Pick the one that feels most like the show; every place is then redrawn that way.</p></div>
     ${ids.map((id) => { const img = e.images[id], sc = e.script.scenes.find((x) => x.id === id);
-      const opts = [[img.look || 'paint', img.bg, true], ...Object.entries(img.alt || {}).filter(([k]) => k !== img.look).map(([k, a]) => [k, a.bg, false])];
+      const opts = [[img.look || 'paint', img.bg, true], ...Object.entries(img.alt || {}).filter(([k, a]) => k !== img.look && a.pass !== false).map(([k, a]) => [k, a.bg, false])];
       return `<div><h3 style="margin-bottom:10px">${esc(sc.title)}</h3><div class="looks">${opts.map(([k, url, cur]) => `<figure><img src="${esc(url)}" alt="${esc(LOOK_NAME[k] || k)}" loading="lazy"><figcaption><b>${esc(LOOK_NAME[k] || k)}</b>${e.placeLook === k ? ' <span class="chip ok">Your choice</span>' : cur ? ' <span class="chip">In use now</span>' : `<button type="button" class="ghost slim" data-picklook="${esc(k)}">Choose this look</button>`}</figcaption></figure>`).join('')}</div></div>`; }).join('')}
     <span class="ph-status" id="look-st"></span></section>`;
 }
