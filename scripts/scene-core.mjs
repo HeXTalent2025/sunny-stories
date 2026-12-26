@@ -302,7 +302,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const half = (w) => (160 * HEIGHT[w] * H * SIZE) / 1000 / W;               // half a body, as a fraction of the width
     if (ids.length > 1) {
       const xs = ids.map((w) => stage.cast[w].x), mid0 = (xs[0] + xs.at(-1)) / 2;
-      for (let i = 1; i < ids.length; i++) { const need = half(ids[i - 1]) + half(ids[i]) + 0.045; if (xs[i] - xs[i - 1] < need) xs[i] = xs[i - 1] + need; }
+      // a close-up is about a third of the width wide: neighbours ~0.19 of the width apart can be left out of each other's close-ups
+      for (let i = 1; i < ids.length; i++) { const need = Math.max(half(ids[i - 1]) + half(ids[i]) + 0.045, Number(stage.spacing) || 0.19); if (xs[i] - xs[i - 1] < need) xs[i] = xs[i - 1] + need; }
       const shift = mid0 - (xs[0] + xs.at(-1)) / 2;
       const lo = 0.1, hi = 0.9, fix = Math.max(lo - (xs[0] + shift), 0) - Math.max((xs.at(-1) + shift) - hi, 0);
       stage.cast = { ...stage.cast };
