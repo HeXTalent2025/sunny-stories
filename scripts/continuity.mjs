@@ -82,6 +82,15 @@ function skyMap(img) {
       if (nx < 0 || ny < 0 || nx >= GW || ny >= GH || sky[j] || !skyish(cell[j]) || Math.sqrt(d2(cell[i], cell[j])) > 0.028) continue; sky[j] = 1; q.push(j); } }
   return { w: GW, h: GH, rows: Array.from({ length: GH }, (_, y) => Array.from(sky.slice(y * GW, (y + 1) * GW)).join('')) };
 }
+// how much the land moved between two versions of a picture: only pixels below the sky of the second (cloud-free)
+// one, compared in OKLab; mean change and share of pixels that changed a lot
+function landChange(a, b) {
+  const { W, H: Hh } = a; let sum = 0, cnt = 0, big = 0;
+  for (let x = 0; x < W; x += 2) { let y = 0;
+    for (; y < Hh; y++) { const i = (y * W + x) * 3, c = toLab(b.raw[i], b.raw[i + 1], b.raw[i + 2]); if (!(c[2] < -0.02 && c[0] > 0.5)) break; }
+    for (y += 4; y < Hh; y += 2) { const i = (y * W + x) * 3, p = toLab(a.raw[i], a.raw[i + 1], a.raw[i + 2]), q = toLab(b.raw[i], b.raw[i + 1], b.raw[i + 2]), d = Math.sqrt(d2(p, q)); sum += d; cnt++; if (d > 0.1) big++; } }
+  return { mean: sum / Math.max(1, cnt), big: big / Math.max(1, cnt) };
+}
 const ep = await get(N);
 const ids = ep.script.scenes.map((s) => s.id).filter((id) => ep.images?.[id]?.bg);
 const groups = new Map(); // one picture can serve several scenes
@@ -98,13 +107,29 @@ if (process.env.SKY_ONLY) {
 }
 // 1. each place's colours
 const places = [];
+const SKY = process.env.CLOUDS !== 'keep';
 for (const [url, scenes] of groups) {
   const f = `${OUT}/${scenes[0]}-in.jpg`;
   writeFileSync(f, Buffer.from(await (await fetch(url)).arrayBuffer()));
-  const img = decode(f), pts = [], w = [];
+  let img = decode(f), clear = null;
+  if (SKY) { // ONE SKY step 1: the painted clouds out (the image model is good at this one edit); accepted only if
+    // nothing below the sky moved, else the place keeps its own picture and the script says so
+    const cached = ep.images[scenes[0]].clearSky;
+    let cu = cached?.from === url ? cached.url : null;
+    if (!cu) try { cu = (await post({ action: 'clearSky', url })).url; } catch (e) { console.log('sky', scenes.join('+'), 'clouds not taken out:', e.message); }
+    if (cu) {
+      const cf = `${OUT}/${scenes[0]}-clear.jpg`; writeFileSync(`${cf}.src.jpg`, Buffer.from(await (await fetch(cu)).arrayBuffer()));
+      execFileSync(FF, ['-v', 'error', '-y', '-i', `${cf}.src.jpg`, '-vf', `scale=${img.W}:${img.H}:flags=lanczos`, '-q:v', '2', cf]);
+      const ci = decode(cf), land = landChange(img, ci);
+      console.log('sky', scenes.join('+'), 'clouds out; below the sky', (land.mean * 100).toFixed(1) + ' avg change,', (land.big * 100).toFixed(1) + '% of pixels moved');
+      if (land.mean < 0.035 && land.big < 0.06) { img = ci; clear = { url: cu, from: url }; }
+      else console.log('sky', scenes.join('+'), 'REJECTED: the edit changed the land, keeping the painted clouds');
+    }
+  }
+  const pts = [], w = [];
   for (let y = 0; y < img.H; y += 6) for (let x = 0; x < img.W; x += 6) { const i = (y * img.W + x) * 3; pts.push(toLab(img.raw[i], img.raw[i + 1], img.raw[i + 2])); w.push(1); }
   const km = kmeans(pts, w, 10);
-  places.push({ url, scenes, img, file: f, C: km.C, share: km.share.map((s) => s / pts.length) });
+  places.push({ url, scenes, img, file: f, clear, C: km.C, share: km.share.map((s) => s / pts.length) });
 }
 
 // 2. the palette: this episode's colours, pulled towards the season's (episode 1's) when there is one
@@ -164,22 +189,7 @@ function skyPixels(img) {
   // median is the horizon. Nothing at or below it is ever a cloud (white wave foam sits in blue sea too)
   const tops = []; for (let x = 0; x < W; x++) { let y = 0; while (y < Hh && sky[y * W + x]) y++; for (; y < Hh * 0.92; y++) { const i = y * W + x; if (blue(i) && blue(i + W) && blue(i + 2 * W)) { tops.push(y); break; } } }
   const seaTop = tops.length > W * 0.15 ? [...tops].sort((a, b) => a - b)[tops.length >> 1] : Hh * 0.6;
-  // 2. painted clouds: each patch of white touching that sky, kept only if mostly ringed by sky (a white building
-  // stands on land, so much of its edge touches something that isn't sky)
-  const seen = new Uint8Array(n); let clouds = 0;
-  for (let s0 = 0; s0 < n; s0++) { if (seen[s0] || sky[s0] || !white(s0)) continue;
-    const comp = [s0], st = [s0]; seen[s0] = 1; let edgeSky = 0, edgeOther = 0, edgeTrue = 0, sL = 0, sC = 0;
-    while (st.length) { const i = st.pop(), x = i % W;
-      for (const j of [i - 1, i + 1, i - W, i + W]) { if (j < 0 || j >= n || (j === i - 1 && x === 0) || (j === i + 1 && x === W - 1)) { edgeSky++; continue; }
-        if (seen[j]) continue;
-        if (!sky[j] && white(j)) { seen[j] = 1; comp.push(j); st.push(j); sL += L(j); sC += Math.hypot(A(j), B(j)); }
-        // a cloud's soft edge (between white and blue) counts as sky; land, trees and buildings don't
-        else if (sky[j] || (L(j) > 0.6 && B(j) < 0.005)) { edgeSky++; if (sky[j] === 1) edgeTrue++; } else edgeOther++; } }
-    // a bright, near-colourless patch that is still mostly sky-edged is a cloud sitting on the horizon (a building
-    // is darker or more coloured, and stands mostly in land)
-    const per = edgeSky + edgeOther, ring = edgeSky / Math.max(1, per), bright = comp.length > 1 && sL / (comp.length - 1) > 0.84 && sC / (comp.length - 1) < 0.045;
-    // it must touch the real sky, not just something blue-ish (the sea), and only what's above the horizon goes
-    if (edgeTrue > per * 0.15 && (ring > 0.6 || (bright && ring > 0.35))) for (const i of comp) if (i / W < seaTop - 2) { sky[i] = 2; clouds++; } }
+  let clouds = 0; // painted clouds are taken out before this (the clearSky edit); what's left is blue sky
   // 3. the soft fringe round each cloud (blends of white and blue): light, unsaturated pixels next to the sky, twice over
   for (let pass = 0; pass < 2; pass++) { const add = [];
     for (let i = W; i < Math.min(n - W, (seaTop - 2) * W); i++) if (!sky[i] && L(i) > 0.62 && B(i) < 0.02 && Math.hypot(A(i), B(i)) < 0.09 && (sky[i - 1] || sky[i + 1] || sky[i - W] || sky[i + W])) add.push(i);
@@ -190,7 +200,6 @@ function skyPixels(img) {
   const hz = Math.max(Hh * 0.15, tops.length > W * 0.15 ? seaTop : [...depth].sort((a, b) => a - b)[Math.floor(W / 2)]);
   return { sky, lab, hz, clouds, seaTop };
 }
-const SKY = process.env.CLOUDS !== 'keep';
 if (SKY) {
   const found = places.map((p) => ({ p, ...skyPixels(p) }));
   // the episode sky: the median top colour and horizon colour across the places' blue sky
@@ -201,7 +210,7 @@ if (SKY) {
   for (const f of found) {
     const { W, H: Hh, raw } = f.p;
     if (process.env.DRY) { // what was taken for cloud, in magenta, and the horizon line, to check by eye
-      const m = Buffer.from(raw); for (let i = 0; i < f.sky.length; i++) if (f.sky[i] > 1) { m[i * 3] = 255; m[i * 3 + 1] = 0; m[i * 3 + 2] = 255; }
+      const m = Buffer.from(raw); for (let i = 0; i < f.sky.length; i++) if (f.sky[i]) { m[i * 3] = 255; m[i * 3 + 1] = 0; m[i * 3 + 2] = 255; }
       for (let x = 0; x < W; x++) { const i = (Math.round(f.seaTop) * W + x) * 3; m[i] = 255; m[i + 1] = 0; m[i + 2] = 0; }
       execFileSync(FF, ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${Hh}`, '-i', '-', '-q:v', '3', `${OUT}/${f.p.scenes[0]}-clouds.jpg`], { input: m }); }
     // a soft edge: how much of each pixel's 3 × 3 neighbourhood is sky
@@ -228,7 +237,7 @@ for (const p of places) {
   const name = `bg-${p.scenes[0]}-matched-${Date.now().toString(36)}.jpg`;
   const { token } = await post({ action: 'uploadToken', name });
   const r = await put(`episodes/${N}/${name}`, readFileSync(p.out), { access: 'public', token, contentType: 'image/jpeg', addRandomSuffix: false });
-  await post({ action: 'setPlace', scenes: p.scenes, bg: r.url, from: p.url, sky: p.sky });
+  await post({ action: 'setPlace', scenes: p.scenes, bg: r.url, from: p.url, sky: p.sky, clear: p.clear });
 }
 await post({ action: 'setPalette', palette: palette.map((c) => c.map((v) => +v.toFixed(4))) });
 console.log('CONTINUITYDONE');

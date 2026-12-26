@@ -1140,7 +1140,8 @@ export default async function handler(req, res) {
       const { scenes, bg, from } = req.body, ok = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//, sky = cleanSky(req.body.sky);
       if (!Array.isArray(scenes) || !scenes.length || !ok.test(bg || '') || scenes.some((id) => !ep.images?.[id])) return res.status(400).json({ error: 'scenes with places, and a Blob url' });
       const images = { ...ep.images };
-      for (const id of scenes) images[id] = { ...images[id], preContinuity: images[id].preContinuity || from || images[id].bg, bg, matchedAt: Date.now(), ...(sky ? { sky } : {}) };
+      const clear = req.body.clear && ok.test(req.body.clear.url || '') ? { url: req.body.clear.url, from: String(req.body.clear.from || '') } : req.body.clear === null ? undefined : undefined;
+      for (const id of scenes) images[id] = { ...images[id], preContinuity: images[id].preContinuity || from || images[id].bg, bg, matchedAt: Date.now(), ...(sky ? { sky } : {}), ...('clear' in req.body ? { clearSky: clear } : {}) };
       await save({ images, continuityAt: Date.now() });
       return res.json({ ok: true });
     }
@@ -1187,6 +1188,15 @@ export default async function handler(req, res) {
         await save({ approvals: { ...(ep.approvals || {}), voices: { ok: false, note: [v.note, `${title}: ${note}`].filter(Boolean).join('\n'), at: Date.now() } }, stage: { ...ep.stage, [sceneId]: { ...ep.stage[sceneId], note: '' } } });
       }
       return res.json({ picture: r.picture || null, keepPicture: r.keepPicture !== false, staging: !!r.staging, voice: !!r.voice && !r.picture && !r.staging });
+    }
+    if (action === 'clearSky') { // the one-sky pass (scripts/continuity.mjs): the same picture with its painted clouds taken out; not saved here, the script checks nothing else moved first
+      const { url } = req.body, ok = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//;
+      if (!ok.test(url || '')) return res.status(400).json({ error: 'A Blob url' });
+      const bytes = await fal('fal-ai/flux-pro/kontext', { image_url: url, guidance_scale: 3.5, num_images: 1, output_format: 'jpeg', safety_tolerance: '2',
+        prompt: 'Remove every cloud from the sky, leaving a clear, empty blue sky. Change nothing else at all: keep every shape, colour, edge and position of the land, sea, sand, trees, buildings and horizon exactly as they are.' });
+      await track('content', 'fal', 0.04, 1);
+      const out = (await put(`episodes/${n}/clearsky-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
+      return res.json({ url: out });
     }
     if (action === 'editBackground') { // change the painted place by instruction, keeping everything else as it is
       const { sceneId, instruction } = req.body;
