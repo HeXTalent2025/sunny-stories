@@ -116,7 +116,9 @@ for (const [url, scenes] of groups) {
     // nothing below the sky moved, else the place keeps its own picture and the script says so
     const cached = ep.images[scenes[0]].clearSky;
     let cu = cached?.from === url ? cached.url : null;
-    if (!cu) try { cu = (await post({ action: 'clearSky', url })).url; } catch (e) { console.log('sky', scenes.join('+'), 'clouds not taken out:', e.message); }
+    const local = `${OUT}/${scenes[0]}-clear.url`; // a trial run reuses its own earlier edit
+    if (!cu) try { const t = (await import('node:fs')).readFileSync(local, 'utf8').split('\n'); if (t[1] === url) cu = t[0]; } catch {}
+    if (!cu) try { cu = (await post({ action: 'clearSky', url })).url; writeFileSync(local, `${cu}\n${url}`); } catch (e) { console.log('sky', scenes.join('+'), 'clouds not taken out:', e.message); }
     if (cu) {
       const cf = `${OUT}/${scenes[0]}-clear.jpg`; writeFileSync(`${cf}.src.jpg`, Buffer.from(await (await fetch(cu)).arrayBuffer()));
       execFileSync(FF, ['-v', 'error', '-y', '-i', `${cf}.src.jpg`, '-vf', `scale=${img.W}:${img.H}:flags=lanczos`, '-q:v', '2', cf]);
