@@ -73,12 +73,13 @@ function skyMap(img) {
     for (let y = Math.floor(gy * img.H / GH); y < Math.floor((gy + 1) * img.H / GH); y += 3) for (let x = Math.floor(gx * img.W / GW); x < Math.floor((gx + 1) * img.W / GW); x += 3) { const i = (y * img.W + x) * 3; r += img.raw[i]; g += img.raw[i + 1]; b += img.raw[i + 2]; n++; }
     cell.push(toLab(r / n, g / n, b / n));
   }
-  const skyish = (c) => (c[2] < -0.015 && c[0] > 0.5) || (c[0] > 0.9 && Math.hypot(c[1], c[2]) < 0.03);
+  // properly blue (a distant blue-grey headland is not), or the near-white of a pale sky
+  const skyish = (c) => (c[2] < -0.035 && c[0] > 0.6 && c[1] < 0.01) || (c[0] > 0.93 && Math.hypot(c[1], c[2]) < 0.025);
   const sky = new Uint8Array(GW * GH), q = [];
   for (let gx = 0; gx < GW; gx++) if (skyish(cell[gx])) { sky[gx] = 1; q.push(gx); }
   while (q.length) { const i = q.pop(), x = i % GW, y = (i / GW) | 0;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, j = ny * GW + nx;
-      if (nx < 0 || ny < 0 || nx >= GW || ny >= GH || sky[j] || !skyish(cell[j]) || Math.sqrt(d2(cell[i], cell[j])) > 0.035) continue; sky[j] = 1; q.push(j); } }
+      if (nx < 0 || ny < 0 || nx >= GW || ny >= GH || sky[j] || !skyish(cell[j]) || Math.sqrt(d2(cell[i], cell[j])) > 0.028) continue; sky[j] = 1; q.push(j); } }
   return { w: GW, h: GH, rows: Array.from({ length: GH }, (_, y) => Array.from(sky.slice(y * GW, (y + 1) * GW)).join('')) };
 }
 const ep = await get(N);

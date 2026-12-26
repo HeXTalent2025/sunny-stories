@@ -220,11 +220,14 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const SKYMAP = ep.images?.[SCENE]?.sky;
   // a square counts as sky only if its neighbours are sky too: a safe margin from treetops, roofs and headlands, where
   // the map's squares straddle the edge
-  const rawSky = (gx, gy) => gx >= 0 && gy >= 0 && gx < SKYMAP.w && gy < SKYMAP.h && SKYMAP.rows[gy][gx] === '1';
+  // each column's sky runs down from the top edge to the first thing that isn't sky (a treetop, a roof, a headland); a
+  // point counts as sky only if it's two squares clear of that in its own column and the columns either side
+  const DEPTH = SKYMAP ? Array.from({ length: SKYMAP.w }, (_, gx) => { let d = 0; while (d < SKYMAP.h && SKYMAP.rows[d][gx] === '1') d++; return d; }) : [];
   const skyAt = (x, y) => { if (!SKYMAP) return 0; const gx = Math.floor(x / W * SKYMAP.w), gy = Math.floor(y / H * SKYMAP.h);
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!rawSky(gx + dx, gy + dy) && !(gy + dy < 0 && rawSky(gx + dx, 0))) return 0;
+    if (gx < 0 || gx >= SKYMAP.w || gy < 0) return gx >= 0 && gx < SKYMAP.w && DEPTH[gx] > 2 ? 1 : 0;
+    for (let dx = -1; dx <= 1; dx++) { const d = DEPTH[Math.min(SKYMAP.w - 1, Math.max(0, gx + dx))]; if (gy > d - 3) return 0; }
     return 1; };
-  const skyShare = (x, y, w, h) => { let n = 0, k = 0; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 2; j++) { k++; n += skyAt(x - w / 2 + w * i / 4, y - h / 2 + h * j / 2); } return n / k; };
+  const skyShare = (x, y, w, h) => { let n = 0, k = 0; for (let i = 0; i <= 6; i++) for (let j = 0; j <= 3; j++) { k++; n += skyAt(x - w / 2 + w * i / 6, y - h * 0.7 + h * 1.2 * j / 3); } return n / k; };
   const CLOUDS = (() => {
     if (!SKYMAP || ['night', 'rain', 'indoor'].includes(ENV)) return [];
     // rows of the grid that are open sky across most of the width, highest first
@@ -240,7 +243,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const vw = W / c.z, vh = H / c.z, inView = (x, y, m = 40) => x > c.cx - vw / 2 - m && x < c.cx + vw / 2 + m && y > c.cy - vh / 2 - m && y < c.cy + vh / 2 + m;
     let out = '';
     out += CLOUDS.map((k) => { const x = wrap(k.x0 + t * k.v, W + 520) - 260, cw = 240 * k.s, ch = 90 * k.s;
-      const o = Math.max(0, Math.min(1, (skyShare(x, k.y, cw, ch) - 0.72) / 0.25)) * 0.96; // fades before it reaches anything that isn't sky
+      const o = Math.max(0, Math.min(1, (skyShare(x, k.y, cw, ch) - 0.86) / 0.14)) * 0.96; // fades before it reaches anything that isn't sky
       return o > 0.02 && inView(x, k.y, 200) ? cloud(x, k.y, k.s, k.shape, o) : ''; }).join('');
     out += sparks.map((g) => { if (!inView(g.x, g.y)) return ''; const o = Math.pow(Math.max(0, Math.sin(t * g.sp + g.ph)), 6) * 0.85; if (o < 0.04) return '';
       const persp = 0.5 + 0.5 * (g.y - horizon) / Math.max(1, shore - horizon);
@@ -647,9 +650,12 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     else if (!onScreen(l.who) || Math.abs(posAt(people.find((q) => q.who === l.who), l.start).x - W / 2) > W * 0.55) shot = { kind: 'wide', cam: WIDE };              // narration: the whole picture
     else if (opens.length) shot = { kind: 'wide', cam: WIDE };                   // "this is the place": show the place
     // a short line from someone new (a punchline: "Still no.", "I just did.") gets its own close-up (Jeff, 26 Dec 2026)
-    else if (l.end - l.start >= 1.4 || (l.end - l.start >= 0.45 && cur !== `close:${l.who}`)) shot = { kind: `close:${l.who}`, cam: closeOn(l.who, l.start) };
+    else if (l.end - l.start >= 1.4 || (l.end - l.start >= 0.45 && cur !== `close:${l.who}`)) shot = { kind: `close:${l.who}`, cam: null };
     else return; // a very short line stays on the current shot
     const from = Math.max(i === 0 ? openUntil : 0, l.start - 0.2);
+    // a close-up is framed for where they are when the shot starts, not when the line starts (Jeff, 26 Dec 2026: Ruby's
+    // line began while she was still walking in, the shot began after she'd arrived, and the frame was empty beach)
+    if (!shot.cam) shot.cam = closeOn(l.who, Math.max(from, l.start));
     const last = shots.at(-1);
     if (last.kind === shot.kind) return;
     // no cuts closer than 1.2s (0.8s for a quick line); a cut that comes too soon starts a little later if that still catches the line
