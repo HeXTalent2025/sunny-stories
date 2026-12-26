@@ -56,9 +56,15 @@ const paperGround = (fill = C.paper) => `<rect width="${W}" height="${H}" fill="
 }).join('');
 const card = (x, y, w, h, rot = 0, fill = C.paper, stroke = C.edge) => `<g transform="translate(${x} ${y}) rotate(${rot})"><rect x="${-w / 2 + 12}" y="${-h / 2 + 14}" width="${w}" height="${h}" rx="30" fill="#2a1d10" opacity="0.16"/><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="30" fill="${fill}" stroke="${stroke}" stroke-width="4"/></g>`;
 const pill = (text, cx, cy, { size = 52, bg = C.paper, ink = C.ink, family = 'Patrick Hand', stroke = C.edge, op = 1 } = {}) => {
-  const w = Math.max(220, text.length * size * 0.5 + 90), h = size * 1.65;
+  const w = Math.min(W - 80, Math.max(220, text.length * size * (family.startsWith('Plus') ? 0.58 : 0.5) + 100)), h = size * 1.65;
   return `<g opacity="${op}"><rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" rx="${h / 2}" fill="${bg}"${stroke ? ` stroke="${stroke}" stroke-width="3"` : ''}/><text x="${cx}" y="${cy + size * 0.34}" text-anchor="middle" font-family="${family}" font-size="${size}" fill="${ink}">${E(text)}</text></g>`;
 };
+// the paper wipe between two parts: a torn strip of card sweeps across
+function wipe(t, a, colour = C.terra, len = 0.42) {
+  const k = (t - a) / len; if (k <= 0 || k >= 1) return '';
+  const x = -W * 0.4 + k * W * 1.8, tear = (o) => Array.from({ length: 25 }, (_, i) => `${(x + o + Math.sin(i * 2.3) * 18).toFixed(0)},${(i * H / 24).toFixed(0)}`).join(' ');
+  return `<polygon points="${tear(-W * 0.55)} ${tear(0).split(' ').reverse().join(' ')}" fill="${colour}"/><polygon points="${tear(-W * 0.55 - 26)} ${tear(-W * 0.55).split(' ').reverse().join(' ')}" fill="${C.paper}"/>`;
+}
 // the passport stamp, as on the site and in the episode
 function stampMark(n = 1, name = 'MOOLOOLABA', state = 'QLD', theme = 'coast') {
   const bg = M.stateFill[state], ink = M.stateInk[state];
@@ -80,7 +86,7 @@ function signOff(t, a) {
     <rect x="-388" y="-104" width="776" height="178" rx="22" fill="none" stroke="${C.terra}" stroke-width="3" stroke-dasharray="10 8"/>
     <text x="0" y="28" text-anchor="middle" font-family="Fraunces" font-size="132" fill="${C.deep}">Gran's Van</text></g>`;
   s += pill('A new place every Monday', W / 2, 720, { size: 58, op: ease(land + 0.25, land + 0.6, t) });
-  s += pill('youtube.com/@GransVan', W / 2, 840, { size: 46, bg: C.deep, ink: '#fff', family: 'Plus Jakarta Sans SemiBold', stroke: '', op: ease(land + 0.55, land + 0.9, t) });
+  s += pill('youtube.com/@GransVan', W / 2, 840, { size: 50, bg: C.deep, ink: '#fff', family: 'Plus Jakarta Sans SemiBold', stroke: '', op: ease(land + 0.55, land + 0.9, t) });
   return s;
 }
 // word-by-word captions: the words pop in as they're said, the one being said in terracotta (two lines at most)
@@ -120,7 +126,7 @@ R.stamp = () => {
     let s = `<g transform="translate(${W / 2} ${H / 2}) scale(${z}) translate(${-W / 2} ${-H / 2 - camY}) translate(0 ${shake})">`;
     s += `<rect x="70" y="330" width="${W - 140}" height="1860" rx="34" fill="#2a1d10" opacity="0.14" transform="translate(12 14)"/><rect x="70" y="330" width="${W - 140}" height="1860" rx="34" fill="${C.paper}" stroke="${C.edge}" stroke-width="5"/>`;
     s += `<text x="${W / 2}" y="440" text-anchor="middle" font-family="Fraunces" font-size="58" fill="${C.deep}" letter-spacing="3">GRAN'S VAN PASSPORT</text><text x="${W / 2}" y="520" text-anchor="middle" font-family="Patrick Hand" font-size="46" fill="${C.soft}">Season 1 · 52 places</text>`;
-    for (let i = 0; i < 52; i++) { const c = cell(i); s += `<circle cx="${c.x}" cy="${c.y}" r="48" fill="none" stroke="#c9bfa7" stroke-width="3" stroke-dasharray="6 7"/><text x="${c.x}" y="${c.y + 12}" text-anchor="middle" font-family="Fraunces" font-size="30" fill="#d4cab2">${i + 1}</text>`; }
+    for (let i = 0; i < 52; i++) { const c = cell(i); s += `<circle cx="${c.x}" cy="${c.y}" r="48" fill="none" stroke="#c9bfa7" stroke-width="3" stroke-dasharray="6 7"/>`; }
     if (hit) { const c = cell(0); s += `<g transform="translate(${c.x} ${c.y}) rotate(-8) scale(0.86) translate(-60 -60)">${stampMark()}</g>`; }
     return s + '</g>';
   }
@@ -138,9 +144,9 @@ R.stamp = () => {
         <g transform="translate(${sx} ${by}) scale(${sc})"><rect x="-70" y="-20" width="140" height="56" rx="10" fill="#7c4a2a"/><rect x="-62" y="30" width="124" height="22" rx="6" fill="${M.stateInk.QLD}"/>
         <path d="M-30 -20 Q-34 -150 0 -170 Q34 -150 30 -20 Z" fill="#a9673d"/><ellipse cx="0" cy="-178" rx="58" ry="46" fill="#c07a48"/><ellipse cx="-16" cy="-196" rx="20" ry="12" fill="#e0a272" opacity="0.6"/></g>`;
     }
-    if (t >= land) s += pill('Stamp 1 of 52', W / 2, 250, { size: 64, bg: C.terra, ink: '#fff', family: 'Fraunces', stroke: '', op: ease(land + 0.15, land + 0.5, t) });
+    if (t >= land) s += pill('Stamp 1 of 52', W / 2, 340, { size: 64, bg: C.terra, ink: '#fff', family: 'Fraunces', stroke: '', op: ease(land + 0.15, land + 0.5, t) });
     s += pill('51 more to go', W / 2, H - 330, { size: 56, op: ease(DUR - 3.4, DUR - 2.9, t) });
-    if (t < land) s += pill('Monday 4 January', W / 2, 250, { size: 56, op: 1 - ease(land - 0.3, land, t) });
+    if (t < land) s += pill('Monday 4 January', W / 2, 340, { size: 56, op: 1 - ease(land - 0.3, land, t) });
     return s;
   };
   const fx = [{ sound: 'rustle', t: 0.3 }, { sound: 'whoosh', t: land - 0.32 }, { sound: 'door', t: land }, { sound: 'warm', t: land + 0.5 }, { sound: 'rustle', t: land + 2.2 }];
@@ -173,9 +179,9 @@ R.gran = async () => {
     if (t < so) {
       const mouth = t > lead ? (lv[Math.round((t - lead) * FPS) + 1] ?? 0) : 0, k = ease(0, so, t);
       s += P.van({ x: W * 0.9, y: H * 0.88, scale: 1.0, facing: -1, t: 0 });
-      s += P.gran({ x: W * 0.43, y: H + 360, scale: 1.82 + 0.08 * k, facing: 1, t, mouth, blink: blink(0.7, t) && mouth < 0.15 ? 1 : 0, arm: 78 - 8 * mouth, look: -0.35, nod: Math.sin(t * 3.1) * 2 + mouth * 3, face: t > words[6][0] ? 'proud' : '' });
-      s += caption(words, t, 330, 74);
-      s += pill('For the grown-ups', W / 2, 1560, { size: 46, op: ease(0.2, 0.6, t) * (1 - ease(so - 0.6, so - 0.2, t)) });
+      s += P.gran({ x: W * 0.43, y: H + 300, scale: 1.82 + 0.08 * k, facing: 1, t, mouth, blink: blink(0.7, t) && mouth < 0.15 ? 1 : 0, arm: 78 - 8 * mouth, look: -0.35, nod: Math.sin(t * 3.1) * 2 + mouth * 3, face: t > words[6][0] ? 'proud' : '' });
+      s += caption(words, t, 470, 74);
+      s += pill('For the grown-ups', W / 2, 290, { size: 46, op: ease(0.2, 0.6, t) * (1 - ease(so - 0.6, so - 0.2, t)) });
     } else {
       s += `<rect width="${W}" height="${H}" fill="${C.paper}" opacity="${0.88 * ease(so, so + 0.3, t)}"/>`;
       s += P.van({ x: W / 2, y: H * 0.8, scale: 0.8, facing: 1, t: 0 });
@@ -190,24 +196,26 @@ R.gran = async () => {
 
 // 3. THE COUNTDOWN: grey Australia, the 52 dots faint around the loop, one pin drops, 52 becomes 51
 R.countdown = () => {
-  const DUR = 10, drop = 2.4, s0 = 1.6, mx = W / 2 - map.w * s0 / 2, my = 700;
+  const DUR = 10, drop = 2.4, s0 = 1.9, mx = W * 0.5 - map.w * s0 * 0.56, my = 600;
   const d0 = M.dots[0], px = mx + d0.x * s0, py = my + d0.y * s0;
   const frame = (t) => {
     let s = paperGround();
     const z = 1 + 0.08 * ease(drop, DUR, t);
     s += `<g transform="translate(${px} ${py}) scale(${z}) translate(${-px} ${-py})">`;
+    s += `<ellipse cx="${mx + map.w * s0 * 0.5}" cy="${my + map.h * s0 * 0.92}" rx="${map.w * s0 * 0.42}" ry="34" fill="#2a1d10" opacity="0.08"/>`;
     s += mapG(mx, my, s0, { ring: 0.2 + 0.25 * ease(0.4, 1.6, t), dotsOn: t > drop + 0.1 ? 1 : 0 });
     // the pin drops onto the first dot
     if (t > drop - 0.5) { const k = ease(drop - 0.5, drop, t), y = py - 260 * (1 - k), sq = t > drop ? 1 - 0.18 * Math.exp(-(t - drop) * 12) * Math.cos((t - drop) * 30) : 1;
       s += `<ellipse cx="${px}" cy="${py + 4}" rx="${16 * k}" ry="${5 * k}" fill="#2a1d10" opacity="0.25"/><g transform="translate(${px} ${y}) scale(1 ${sq})"><path d="M0 0 C-8 -16 -22 -26 -22 -44 A22 22 0 1 1 22 -44 C22 -26 8 -16 0 0 Z" fill="${C.terra}" stroke="#fff" stroke-width="3"/><circle cx="0" cy="-44" r="8" fill="#fff"/></g>`; }
     s += '</g>';
-    if (t > drop + 0.2) s += pill('Mooloolaba', px * z - (z - 1) * px + 20, py - 120, { size: 48, op: ease(drop + 0.2, drop + 0.5, t) });
+    if (t > drop + 0.2) s += pill('Mooloolaba', Math.min(px, W - 260), py - 130, { size: 48, op: ease(drop + 0.2, drop + 0.5, t) });
     // the counter: a flip card, 52 turns over to 51
     const flip = ease(drop + 0.6, drop + 1.1, t), num = flip < 0.5 ? 52 : 51, sy = Math.abs(Math.cos(flip * Math.PI));
     s += card(W / 2, 1460, 520, 300, -1.5);
-    s += `<g transform="translate(${W / 2} 1470) scale(1 ${sy.toFixed(3)})"><text x="0" y="60" text-anchor="middle" font-family="Fraunces" font-size="220" fill="${C.deep}">${num}</text></g>`;
+    const bounce = t > drop + 1.1 ? 1 + 0.12 * Math.exp(-(t - drop - 1.1) * 7) * Math.cos((t - drop - 1.1) * 22) : 1;
+    s += `<g transform="translate(${W / 2} 1470) scale(${bounce.toFixed(3)} ${(sy * bounce).toFixed(3)})"><text x="0" y="60" text-anchor="middle" font-family="Fraunces" font-size="220" fill="${C.deep}">${num}</text></g>`;
     s += pill('Mondays to go', W / 2, 1700, { size: 60, bg: C.deep, ink: '#fff', family: 'Fraunces', stroke: '' });
-    s += pill('Every Monday in 2027, somewhere new', W / 2, 330, { size: 50, op: ease(0.3, 0.8, t) });
+    s += pill('Every Monday in 2027, somewhere new', W / 2, 360, { size: 50, op: ease(0.3, 0.8, t) });
     return s;
   };
   return { DUR, frame, fx: [{ sound: 'whoosh', t: drop - 0.45 }, { sound: 'hop', t: drop }, { sound: 'rustle', t: drop + 0.7 }, { sound: 'curious', t: drop + 1.3 }], music: { url: ep.theme?.chosen, from: 4, gain: 0.35 },
@@ -225,11 +233,11 @@ R.chorus = () => {
   // the chorus in sung lines (a new line after each comma or full stop)
   const lines = [[]]; list.forEach((w) => { lines.at(-1).push(w); if (/[,.!?]$/.test(w[2])) lines.push([]); });
   const ls = lines.filter((l) => l.length);
-  const s0 = 1.55, mx = W / 2 - map.w * s0 / 2, my = 420;
+  const s0 = 2.0, mx = W / 2 - map.w * s0 * 0.53, my = 330;
   const frame = (t) => {
-    let s = paperGround('#f5fbfd');
+    let s = paperGround();
     const b = Math.max(0, Math.floor(t / beat)), lit = t < len ? Math.min(52, Math.floor(t / len * 52) + 1) : 52, pulse = 1 + 0.02 * Math.exp(-((t % beat)) * 8);
-    s += `<g transform="translate(${W / 2} ${my + map.h * s0 / 2}) scale(${pulse}) translate(${-W / 2} ${-(my + map.h * s0 / 2)})">${mapG(mx, my, s0, { fill: '#e9eef1', stroke: '#b7c3ca', ring: 0.45, dotsOn: lit })}</g>`;
+    s += `<g transform="translate(${W / 2} ${my + map.h * s0 / 2}) scale(${pulse}) translate(${-W / 2} ${-(my + map.h * s0 / 2)})">${mapG(mx, my, s0, { fill: '#f3e6c8', stroke: '#c9ae7c', ring: 0.5, dotsOn: lit })}</g>`;
     // the line being sung, big, under the map
     if (t < len) {
       const li = ls.findLastIndex((l) => t >= l[0][0] - 0.15); const l = ls[Math.max(0, li)];
@@ -283,7 +291,7 @@ R.monday = () => {
     let s = '';
     if (t < inAt) {
       // a slow push towards the tablet, then into it as the van door opens
-      const z = 1 + 0.06 * ease(0, zoomAt, t) + 4.2 * ease(zoomAt, inAt, t) ** 2, cx = W / 2, cy = 1100;
+      const z = 1 + 0.06 * ease(0, zoomAt, t) + 0.35 * ease(zoomAt, inAt, t), cx = W / 2, cy = 1100;
       s += `<g transform="translate(${cx} ${cy}) scale(${z}) translate(${-cx} ${-cy})">${kitchen(t)}${tablet(t, W / 2, 1100, 640, 420)}</g>`;
       // a small hand taps play
       if (t > 1.6 && t < 2.6) { const k = ease(1.6, 2.1, t) - ease(2.2, 2.6, t); s += `<g transform="translate(${W / 2 + 60 + 140 * (1 - k)} ${1240 + 220 * (1 - k)})"><ellipse cx="0" cy="0" rx="44" ry="56" fill="#f2c9a5"/><rect x="-14" y="-110" width="28" height="90" rx="14" fill="#f2c9a5"/></g>`; }
@@ -298,11 +306,11 @@ R.monday = () => {
         const wave = Math.sin(t * 9 + j) * 18;
         s += P[who]({ x, y: H * 0.9, scale: sc * REL[who], facing: 1, t, arm: -40 + wave, blink: blink(seed, t), mouth: 0.3 * Math.abs(Math.sin(t * 5 + j)), face: 'grin' });
       });
-      s += `<rect width="${W}" height="${H}" fill="${C.paper}" opacity="${1 - k}"/>`;
       s += `<g transform="translate(${W / 2} 380) rotate(-3) scale(${pop(inAt + 0.5, t, 0.45)})">${card(0, 0, 760, 220, 0)}<text x="0" y="44" text-anchor="middle" font-family="Fraunces" font-size="120" fill="${C.deep}">Monday sorted.</text></g>`;
-      s += pill('Every Monday in 2027 · youtube.com/@GransVan', W / 2, 600, { size: 42, bg: C.deep, ink: '#fff', family: 'Plus Jakarta Sans SemiBold', stroke: '', op: ease(inAt + 1.2, inAt + 1.6, t) });
+      s += pill('Every Monday in 2027', W / 2, 590, { size: 50, op: ease(inAt + 1.1, inAt + 1.5, t) });
+      s += pill('youtube.com/@GransVan', W / 2, 700, { size: 44, bg: C.deep, ink: '#fff', family: 'Plus Jakarta Sans SemiBold', stroke: '', op: ease(inAt + 1.4, inAt + 1.8, t) });
     }
-    return s;
+    return s + wipe(t, inAt - 0.21, C.terra);
   };
   return { DUR, frame, fx: [{ sound: 'click', t: 2.15 }, { sound: 'door', t: zoomAt + 0.1 }, { sound: 'whoosh', t: inAt - 0.4 }, { sound: 'hello', t: inAt + 0.2 }, { sound: 'cheer', t: inAt + 0.6 }],
     music: { url: ep.theme?.chosen, from: 0, gain: 0.5, startAt: zoomAt - 0.2 },
@@ -318,7 +326,7 @@ R.postcard = () => {
     let s = paperGround('#efe4cc');
     if (t < so) {
       const f = ease(flipAt, flipAt + 0.8, t), back = f > 0.5, sx = Math.abs(Math.cos(f * Math.PI)), tilt = -4 + 6 * f, lift = Math.sin(f * Math.PI) * 60;
-      const cw = 880, ch = 600, cx = W / 2, cy = H / 2 - lift;
+      const cw = 940, ch = 640, cx = W / 2, cy = H / 2 + 40 - lift;
       s += `<ellipse cx="${cx}" cy="${H / 2 + ch / 2 + 40}" rx="${cw / 2 * sx}" ry="30" fill="#2a1d10" opacity="0.12"/>`;
       s += `<g transform="translate(${cx} ${cy}) rotate(${tilt}) scale(${sx.toFixed(3)} 1)">`;
       if (!back) {
@@ -336,7 +344,7 @@ R.postcard = () => {
           if (n > 0) s += `<text x="${-cw / 2 + 50}" y="${-ch / 2 + 130 + i * 112}" font-family="Patrick Hand" font-size="${i === 3 ? 60 : 64}" fill="${C.deep}">${E(m.slice(0, n))}</text>`; });
       }
       s += '</g>';
-      s += pill('A postcard from Gran', W / 2, 330, { size: 58, family: 'Fraunces', op: ease(0.3, 0.7, t) });
+      s += pill('A postcard from Gran', W / 2, 380, { size: 58, family: 'Fraunces', op: ease(0.3, 0.7, t) });
     } else {
       s += P.van({ x: W / 2, y: H * 0.8, scale: 0.8, facing: 1, t: 0 });
       s += signOff(t, so + 0.15);
