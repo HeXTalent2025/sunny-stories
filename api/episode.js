@@ -726,16 +726,18 @@ const loud = (file, from, to) => { // integrated loudness of part of a file
 };
 const durOf = (file) => { const o = execFileSync('bash', ['-c', `"${FFX()}" -hide_banner -i "${file}" 2>&1 | grep Duration || true`], { encoding: 'utf8' });
   const m = /Duration: (\d+):(\d+):([\d.]+)/.exec(o); return m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0; };
-async function lineTakes(ep, n, sceneId, i, text) {
+async function lineTakes(ep, n, sceneId, i, text, texts) {
   const sc = ep.script.scenes.find((x) => x.id === sceneId), l = sc?.lines?.[i];
   if (!l) throw new Error('No such line');
   const v = await voices();
-  const say = String(text || l.text).slice(0, 600);
-  const takes = await Promise.all([0, 1, 2].map(async (k) => {
+  // texts: up to three different spellings, one take each, to compare how a word is said
+  const says = (Array.isArray(texts) && texts.length ? texts.slice(0, 3) : [text || l.text, text || l.text, text || l.text]).map((x) => String(x || l.text).slice(0, 600));
+  const say = says[0];
+  const takes = await Promise.all(says.map(async (say, k) => {
     const out = await castMix([{ text: say, voiceId: v[l.who] || v.narrator, role: CAST[l.who]?.role || 'narrator', who: l.who }], 'eleven_v4', { room: true });
     return { url: (await put(`episodes/${n}/take-${sceneId}-${i}-${Date.now().toString(36)}${k}.mp3`, out.mp3, { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false })).url, text: say };
   }));
-  trackEleven('content', say.length * 3).catch(() => {});
+  trackEleven('content', says.join('').length).catch(() => {});
   return takes;
 }
 async function spliceTake(ep, n, sceneId, i, takeUrl, redo) {
@@ -1066,8 +1068,8 @@ export default async function handler(req, res) {
       return res.json({ ok: true });
     }
     if (action === 'lineTakes') { // three new takes of one line (optionally with new wording or a spelling that guides the accent)
-      const { sceneId, line, text, lineText } = req.body; // lineText: the line's new words when it is reworded (text may be a respelling)
-      const takes = (await lineTakes(ep, n, sceneId, Number(line), text)).map((t) => (lineText ? { ...t, lineText: String(lineText).slice(0, 600) } : t));
+      const { sceneId, line, text, texts, lineText } = req.body; // lineText: the line's new words when it is reworded (text may be a respelling; texts = one respelling per take)
+      const takes = (await lineTakes(ep, n, sceneId, Number(line), text, texts)).map((t) => (lineText ? { ...t, lineText: String(lineText).slice(0, 600) } : t));
       await save({ takes: { ...(ep.takes || {}), [`${sceneId}:${line}`]: takes } });
       return res.json({ takes });
     }
