@@ -305,7 +305,7 @@ async function pageTurn(aFile, bFile, out) {
   writeFileSync('/tmp/pt-fx.wav', fxWav([{ t: 0.02, sound: 'pageflip' }, { t: 0.3, sound: 'page' }], PAGE + 0.6));
   writeFileSync('/tmp/pt-amb.wav', ambienceWav(ep.env || 'beach', PAGE + 0.6, [], 0.6));
   await ff(['-framerate', String(FPS), '-i', '/tmp/pt-%03d.png', '-i', '/tmp/pt-fx.wav', '-i', '/tmp/pt-amb.wav', '-filter_complex',
-    `[2:a]loudnorm=I=-40:TP=-20[b];[1:a][b]amix=inputs=2:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo,atrim=0:${PAGE}[a]`,
+    `[2:a]loudnorm=I=-40:TP=-9[b];[1:a][b]amix=inputs=2:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo,atrim=0:${PAGE}[a]`,
     '-map', '0:v', '-map', '[a]', '-t', String(PAGE), '-vf', `fps=${FPS},format=yuv420p`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', out]);
 }
 const norm = [];
