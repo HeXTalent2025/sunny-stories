@@ -527,7 +527,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       if ((m.at != null && t < m.at) || (m.until != null && t > m.until)) return '';
       const x = m.x * W, y = m.y * H, size = m.size || 64, gap = size * 0.78, flatK = 1 - 0.45 * (m.flat ?? 1);
       const span = gap * (m.text.length - 1);
-      if (!seen(c, x - span / 2 - size, y - size, x + span / 2 + size, y + size * 0.4)) return '';
+      // whole word in frame or none of it (Jeff, 26 Dec: a lone "N" at the edge reads as a mistake)
+      if (!inside(c, x - span / 2 - size * 0.6, y - size, x + span / 2 + size * 0.6, y + size * 0.4)) return '';
       return `<g transform="translate(${x} ${y}) rotate(${m.rot ?? -6}) scale(1 ${flatK.toFixed(2)})">${[...m.text].map((ch, i) => {
         const lx = -span / 2 + i * gap, tilt = ((i * 37) % 11) - 5;
         return `<g transform="translate(${lx.toFixed(1)} 0) rotate(${tilt})">
@@ -536,6 +537,15 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
           <text x="-1.5" y="-1.5" text-anchor="middle" font-family="Fraunces" font-size="${size}" fill="none" stroke="#fff3c4" stroke-width="${(size / 70).toFixed(1)}" opacity="0.7">${ch}</text></g>`;
       }).join('')}</g>`;
     }).join('');
+  }
+  // for placing the letters: is a word of n letters at (x, y) wholly in frame at time t, and where is it on screen
+  function secretView(t, x, y, n = 2, size = 62) {
+    const sh = shotAt(t); if (sh.kind.startsWith('prop:') || sh.kind === 'call') return null;
+    const v = layerView(camAt(t), 0.9), gap = size * 0.78, span = gap * (n - 1), X = x * W, Y = y * H;
+    const box = [X - span / 2 - size * 0.6, Y - size, X + span / 2 + size * 0.6, Y + size * 0.4];
+    if (!inside(v, ...box)) return null;
+    const sx = (q) => (q - v.cx) * v.z + W / 2, sy = (q) => (q - v.cy) * v.z + H / 2;
+    return { x0: sx(box[0]), y0: sy(box[1]), x1: sx(box[2]), y1: sy(box[3]), shot: sh.kind };
   }
   function compose(t, f, c, bg, opts) { return composeScene(t, f, c, bg, opts) + wordCards(t); }
   function composeScene(t, f, c, bg, { blend = false } = {}) {
@@ -605,5 +615,5 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       const sx = (v) => (v - c.cx) * c.z + W / 2, sy = (v) => (v - c.cy) * c.z + H / 2;
       return { who: p.who, x0: sx(q.x - hw), x1: sx(q.x + hw), y0: sy(q.y - h), y1: sy(q.y) }; });
   }
-  return { scene, stage, times, shots, camAt, shotAt, frame, compose, castBoxes, DUR, people, env, sounds, FACE };
+  return { scene, stage, times, shots, camAt, shotAt, frame, compose, castBoxes, secretView, DUR, people, env, sounds, FACE };
 }
