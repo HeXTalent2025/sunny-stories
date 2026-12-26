@@ -67,10 +67,10 @@
   details.workings > summary { cursor: pointer; font-weight: 600; color: var(--deep); }
   .tools { padding: 0 20px 20px; display: grid; gap: 12px; }
   .photo-row { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 14px; align-items: center; }
-  .photo-row:not(:has(img)) { grid-template-columns: 1fr; }
+  .photo-row:not(:has(img)) { grid-template-columns: 1fr !important; }
   .photo-row img { width: 140px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
   .tool-t { margin: 0 0 8px; font-size: .9rem; color: var(--soft); }
-  .filebtn { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--deep); color: #fff; font-weight: 600; cursor: pointer; }
+  .filebtn { text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 999px; background: var(--deep); color: #fff; font-weight: 600; cursor: pointer; }
   .filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; }
   .filebtn:focus-within { outline: 3px solid #40dbe1; outline-offset: 2px; }
   button.slim { margin-top: 0; min-height: 44px; }
@@ -108,6 +108,29 @@
   .take { display: flex; gap: 10px; align-items: center; margin-top: 8px; } .take audio { flex: 1; }
   @media (max-width: 760px) { .photo-row { grid-template-columns: 96px minmax(0, 1fr); } .photo-row img { width: 96px; } .films { grid-template-columns: 1fr; } .films .short { max-width: 320px; } .scene { grid-template-columns: 1fr; } }
 .story{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:14px 0;padding:14px 16px;background:#f7f3ea;border-radius:12px}.story dt{font-weight:700}.story dd{margin:0}@media(max-width:560px){.story{grid-template-columns:1fr}.story dd{margin-bottom:8px}}
+  .sc-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 12px; } .sc-head p { margin: 0; color: var(--soft); font-weight: 600; }
+  .sc-list { display: grid; gap: 8px; }
+  details.sc { background: #fff; border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); scroll-margin-top: 16px; }
+  details.sc[open] { box-shadow: inset 0 0 0 2px var(--deep); }
+  details.sc > summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 8px 14px 8px 8px; }
+  details.sc > summary::-webkit-details-marker { display: none; }
+  details.sc > summary img, .nothumb { width: 96px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: #eef6fa; display: block; }
+  .sc-t { font-family: 'Fraunces', Georgia, serif; font-weight: 600; font-size: 1.05rem; min-width: 0; }
+  .sc-t .num { color: var(--soft); margin-right: 8px; font-variant-numeric: tabular-nums; }
+  .new { font: 700 .72rem 'Plus Jakarta Sans', sans-serif; color: #8a5a00; background: #fff6dc; padding: 2px 8px; border-radius: 999px; margin-left: 6px; white-space: nowrap; vertical-align: 2px; }
+  .sc-body { padding: 4px 14px 16px; display: grid; gap: 12px; }
+  .sc-body .single { width: 100%; border-radius: 12px; }
+  .acting { margin: 0; font-size: .95rem; color: var(--ink); max-width: 60em; }
+  details.more > summary, details.ex > summary, details.pv > summary { cursor: pointer; color: var(--deep); font-weight: 600; font-size: .92rem; padding: 6px 0; }
+  details.more .tools { padding: 8px 0 0; }
+  .photo-row { grid-template-columns: auto auto minmax(0, 1fr); }
+  .ghostfile { background: transparent; color: var(--deep); box-shadow: inset 0 0 0 2px var(--deep); }
+  .extras { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .extras h2 { font-size: 1.15rem; margin-bottom: 6px; }
+  details.ex { border-bottom: 1px solid var(--line); padding: 4px 0; } .ex-b { padding: 8px 0 14px; display: grid; gap: 10px; }
+  details.pv video { max-width: 720px; margin: 6px 0 10px; }
+  .vlist { display: grid; gap: 6px; } .vrow { display: grid; grid-template-columns: minmax(0, 14em) minmax(0, 1fr); gap: 12px; align-items: center; font-size: .95rem; }
+  @media (max-width: 560px) { details.sc > summary { grid-template-columns: 72px minmax(0, 1fr); } details.sc > summary .chip { grid-column: 2; justify-self: start; } details.sc > summary img, .nothumb { width: 72px; } .vrow { grid-template-columns: 1fr; gap: 2px; } .photo-row { grid-template-columns: 1fr 1fr; } .photo-row > div { grid-column: 1 / -1; } }
 </style>
 <script src="/admin-shell.js"></script>
 </head>
@@ -123,12 +146,6 @@ function audHtml(e, r) { const list = e.auditions?.[r] || []; return `<div style
           <audio controls preload="none" src="${esc(a.url)}"></audio>
           <button type="button" ${e.voices?.[r] === a.voiceId ? 'disabled' : ''} data-use="${r}" data-voice="${esc(a.voiceId)}">${e.voices?.[r] === a.voiceId ? 'Now ' + NAME[r] + "'s voice" : 'Use for ' + NAME[r]}</button></div>`).join('') : '<p style="color:var(--soft)">No new voices tried yet.</p>'}
         <button type="button" class="ghost" data-aud="${r}">${list.length ? 'Try 5 more voices' : 'Try 5 new voices'}</button></div>`; }
-// Mum and Dad (Dec 2026): cast them up top until both have a voice
-function newCast(e) {
-  const need = ['mum', 'dad'].filter((r) => (e.script?.scenes || []).some((s) => s.lines.some((l) => l.who === r)));
-  if (!need.length) return '';
-  return `<section class="facts" aria-labelledby="nc"><h2 id="nc">Choose voices for Mum and Dad</h2><p>Each sample reads their lines from Calling Home.</p>${need.map((r) => audHtml(e, r)).join('')}</section>`;
-}
 const NAME = { narrator: 'Narrator', gran: 'Gran', ruby: 'Ruby', sam: 'Sam', mum: 'Mum', dad: 'Dad' };
 const PREVIEW_NAME = { sounds: 'The new sounds, across the episode', calling: 'Calling Home (the new scene, with Mum and Dad)', opening: 'Opening and into scene 1', stamp: 'The stamp scene', ending: 'The ending and play-out', 'scene-s9c': 'One for You (the question to the kids at home)', music: 'The music under the scenes' };
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
@@ -142,41 +159,59 @@ async function load() {
   window.BED = e.audio?.bed || null;
   const sc = e.script;
   if (!sc) { $('#app').innerHTML = '<h1>Episode review</h1><p class="pending">No script yet.</p>'; return; }
-  const v = e.video || {};
-  const films = v.main
-    ? `<div class="films"><figure style="margin:0"><video controls preload="metadata" src="${esc(v.main.url)}" poster="${esc(e.cards?.title || '')}"></video><figcaption>Episode, ${mmss(v.main.seconds)}, 16:9 for YouTube</figcaption></figure>
-       ${v.short ? `<figure class="short" style="margin:0"><video controls preload="metadata" src="${esc(v.short.url)}"></video><figcaption>Short, ${mmss(v.short.seconds)}, 9:16</figcaption></figure>` : ''}</div>`
-    : '<p class="pending">The video is being made. The scenes, voices and pictures are below.</p>';
-  const facts = sc.factsUsed?.length ? sc.factsUsed : [];
   const prob = e.scriptCheck?.problems || [];
+  const ids = sc.scenes.map((x) => x.id);
+  const okd = ids.filter((id) => e.stage?.[id]?.ok).length, boards = ids.filter((id) => e.board?.[id]).length;
+  // which scene is open: kept across reloads; on first load, the first scene still to review
+  if (!OPEN) { OPEN = new Set(); const first = ids.find((id) => e.board?.[id] && !e.stage?.[id]?.ok); if (first && stages(e).storyboard.state === 'you') OPEN.add(first); }
+  window.EP = e;
   $('#app').innerHTML = `
-    <header><p class="eyebrow">Season 1, episode ${n}${e.truth?.place ? ` · ${esc(e.truth.place.split(' — ')[0])}` : ''}${e.brief?.airDate ? ` · on YouTube ${esc(longDay(e.brief.airDate))}` : ''}</p><h1>${esc(sc.title)}</h1><p class="lede">${esc(sc.logline)}</p></header>
+    <header><p class="eyebrow">Episode ${n}${e.brief?.airDate ? `, on YouTube ${esc(longDay(e.brief.airDate))}` : ''}</p><h1>${esc(sc.title)}</h1></header>
     ${tracker(e)}
-    ${e.previews && Object.keys(e.previews).length ? `<section class="track" aria-labelledby="pv"><div class="track-head"><h2 id="pv">Previews</h2><p>Single parts of the episode, to get right before the whole thing is rendered again.</p></div>
-      ${Object.entries(e.previews).sort((a, b) => b[1].at - a[1].at).map(([k, v]) => `<div><h3 style="margin-bottom:6px">${esc(PREVIEW_NAME[k] || k)}</h3>${v.note ? `<p class="tool-t">${esc(v.note)}</p>` : ''}<video controls preload="metadata" src="${esc(v.url)}" style="max-width:720px"></video></div>`).join('')}</section>` : ''}
-    ${e.theme?.options?.length ? `<section class="track" aria-labelledby="th"><div class="track-head"><h2 id="th">Theme tune</h2><p>${e.theme.chosen ? 'Plays under the title and end cards of every episode.' : 'Pick one; it plays under the title and end cards of every episode.'}</p></div>
-      ${e.theme.options.slice(0, 8).map((o, k) => `${o.prompt && o.prompt.length < 140 ? `<p class="tool-t" style="margin:10px 0 0">${esc(o.prompt)}</p>` : ''}<div class="take"><audio controls preload="none" src="${esc(o.url)}"></audio><button type="button" class="${e.theme.chosen === o.url ? '' : 'ghost '}slim" data-theme="${esc(o.url)}" ${e.theme.chosen === o.url ? 'disabled' : ''}>${e.theme.chosen === o.url ? '✓ The theme' : 'Use this one'}</button></div>`).join('')}</section>` : ''}
-    ${newCast(e)}
-    <details class="workings"><summary>Workings: earlier videos, fact check and voice casting</summary>
-    ${v.main?.final ? '' : films}
-    <section class="facts" aria-labelledby="fc"><h2 id="fc">Fact check</h2>
-      <p>${window.BED ? 'The beach sound plays under each scene below. ' : ''}${e.scriptCheck?.words || ''} words. Every claim about the place is checked against the official sources.${prob.length ? '' : ' No problems found.'}</p>
-      ${prob.length ? `<ul>${prob.map((p) => `<li><b>${esc(p.line)}</b> ${esc(p.why)}</li>`).join('')}</ul>` : ''}</section>
-    <section class="facts" aria-labelledby="vo"><h2 id="vo">Voices</h2>
-      ${['sam', 'ruby'].map((r) => audHtml(e, r)).join('')}
-    </section>
-    </details>
-    <section class="scenes" aria-labelledby="sc"><h2 id="sc">Scenes</h2>
-    ${sc.scenes.map((s, i) => { const img = e.images?.[s.id], au = e.audio?.scenes?.[s.id], st = e.stage?.[s.id], bd = e.board?.[s.id]; return `<article class="scene${bd ? ' has-board' : ''}">
-      ${bd ? boardHtml(s, i, img, st, bd) : img ? `<img src="${esc(img.url)}" alt="Scene ${i + 1}: ${esc(s.title)}" loading="lazy">` : '<div class="pending" style="border-radius:0">No picture yet</div>'}
-      ${bd ? sceneTools(s, i, e, au) : ''}<div class="scene-b"${bd ? ' hidden' : ''}><h3>${i + 1}. ${esc(s.title)}</h3>
-        ${img && !bd ? `<p class="check ${img.pass ? 'ok' : 'no'}">${img.pass ? 'Picture checked against the place' : 'Picture check: ' + esc((img.problems || []).join('; '))}</p>` : ''}
-        <div class="photo">${e.photos?.[s.id] ? `<img src="${esc(e.photos[s.id].url)}" alt="Your photo for this scene">` : ''}
-          <label>${e.photos?.[s.id] ? 'Replace photo' : 'Add a real photo of this view'}<input type="file" accept="image/*" data-photo="${esc(s.id)}"></label>
-          <span class="ph-status" id="ph-${esc(s.id)}"></span>${e.photos?.[s.id]?.credit ? `<span>Photo: <a href="${esc(e.photos[s.id].credit.source)}" rel="noopener">${esc(e.photos[s.id].credit.author)}, ${esc(e.photos[s.id].credit.license)}</a></span>` : ''}</div>
-        ${au ? `<audio controls preload="none" src="${esc(au.url)}"></audio>` : ''}
-        <ul class="lines">${s.lines.map((l) => `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}</li>`).join('')}</ul></div></article>`; }).join('')}
-    </section>`;
+    <section class="scenes" aria-labelledby="sc"><div class="sc-head"><h2 id="sc">Scenes</h2><p>${boards ? `${okd} of ${ids.length} approved` : `${ids.length} scenes`}</p></div>
+      <div class="sc-list">${sc.scenes.map((s, i) => sceneCard(s, i, e)).join('')}</div></section>
+    ${extras(e, prob)}`;
+}
+let OPEN = null;
+document.addEventListener('toggle', (ev) => { const d = ev.target; if (!d.matches?.('details.sc')) return; d.open ? OPEN.add(d.dataset.id) : OPEN.delete(d.dataset.id); }, true);
+// One scene: a single line when closed (picture, title, state); open shows the stills and Approve, with the rest folded under "Details".
+function sceneCard(s, i, e) {
+  const img = e.images?.[s.id], au = e.audio?.scenes?.[s.id], st = e.stage?.[s.id], bd = e.board?.[s.id];
+  const thumb = bd?.stills?.[0]?.url || img?.bg || img?.url || '';
+  const changed = e.scriptCheck?.changed?.includes(s.id);
+  const chip = !bd ? '' : st?.ok ? '<span class="chip ok">Approved</span>' : st?.note ? '<span class="chip note">Notes sent</span>' : '<span class="chip">To review</span>';
+  return `<details class="sc" data-id="${esc(s.id)}"${OPEN.has(s.id) ? ' open' : ''}>
+    <summary>${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : '<span class="nothumb"></span>'}<span class="sc-t"><span class="num">${i + 1}</span>${esc(s.title)}${changed ? ' <span class="new" title="Changed in the new script">New lines</span>' : ''}</span>${chip}</summary>
+    <div class="sc-body">
+      ${bd ? `<div class="strip">${bd.stills.map((x) => `<figure><img src="${esc(x.url)}" alt="${esc(SHOT(x.kind))} at ${x.t.toFixed(1)} seconds" loading="lazy"><figcaption>${esc(SHOT(x.kind))}, ${x.t.toFixed(1)}s</figcaption></figure>`).join('')}</div>`
+        : img ? `<img class="single" src="${esc(img.url)}" alt="Scene ${i + 1}: ${esc(s.title)}" loading="lazy">` : '<p class="pending">No pictures yet.</p>'}
+      ${st?.actingWhy ? `<p class="acting">${esc(st.actingWhy.replace(/\bSunny\b(?! Stories)/g, "Gran's van"))}</p>` : ''}
+      ${au ? `<audio controls preload="none" src="${esc(au.url)}"></audio>` : ''}
+      ${bd ? reviewForm(s, i, st) : ''}
+      <details class="more"><summary>Details: lines, staging and photo</summary>${sceneTools(s, i, e, au, st, img)}</details>
+    </div></details>`;
+}
+function reviewForm(s, i, st) {
+  return `<form class="review" data-review="${esc(s.id)}">
+      <label class="sr" for="note-${esc(s.id)}">Notes on scene ${i + 1}</label>
+      <textarea id="note-${esc(s.id)}" name="note" rows="2" placeholder="Notes, if anything should change">${esc(st?.note || '')}</textarea>
+      <div class="review-row"><button type="submit" name="ok" value="1"${st?.ok ? ' disabled' : ''}>${st?.ok ? '✓ Approved' : 'Approve'}</button><button type="submit" name="ok" value="0" class="ghost slim">Send notes</button><span class="ph-status" id="rv-${esc(s.id)}"></span></div>
+    </form>`;
+}
+// Everything that isn't today's job, folded away in one place.
+function extras(e, prob) {
+  const v = e.video || {}, sc = e.script;
+  const part = (title, body) => body ? `<details class="ex"><summary>${title}</summary><div class="ex-b">${body}</div></details>` : '';
+  const pv = Object.entries(e.previews || {}).sort((a, b) => b[1].at - a[1].at);
+  const castNeeded = ['mum', 'dad'].filter((r) => !e.voices?.[r] && (sc.scenes || []).some((s) => s.lines.some((l) => l.who === r)));
+  return `${castNeeded.length ? `<section class="facts"><h2>Choose voices for ${castNeeded.map((r) => NAME[r]).join(' and ')}</h2>${castNeeded.map((r) => audHtml(e, r)).join('')}</section>` : ''}
+  <section class="extras" aria-labelledby="ex"><h2 id="ex">Everything else</h2>
+    ${part(`Previews (${pv.length})`, pv.map(([k, x]) => `<details class="pv"><summary>${esc(PREVIEW_NAME[k] || k.replace(/^scene-/, 'Scene '))}</summary>${x.note ? `<p class="tool-t">${esc(x.note)}</p>` : ''}<video controls preload="none" src="${esc(x.url)}"></video></details>`).join(''))}
+    ${part(`Fact check${prob.length ? ` (${prob.length} to look at)` : ', all clear'}`, `<p>${e.scriptCheck?.words || ''} words. Every claim about the place is checked against the official sources.${prob.length ? '' : ' No problems found.'}</p>${prob.length ? `<ul>${prob.map((p) => `<li><b>${esc(p.line)}</b> ${esc(p.why)}</li>`).join('')}</ul>` : ''}`)}
+    ${part('Theme tune', e.theme?.options?.length ? e.theme.options.slice(0, 8).map((o) => `<div class="take"><audio controls preload="none" src="${esc(o.url)}"></audio><button type="button" class="${e.theme.chosen === o.url ? '' : 'ghost '}slim" data-theme="${esc(o.url)}" ${e.theme.chosen === o.url ? 'disabled' : ''}>${e.theme.chosen === o.url ? '✓ The theme' : 'Use this one'}</button></div>`).join('') : '')}
+    ${part('Cast voices', ['sam', 'ruby', 'mum', 'dad'].filter((r) => e.auditions?.[r]?.length).map((r) => audHtml(e, r)).join(''))}
+    ${part('Earlier video', v.main && !v.main.final ? `<video controls preload="none" src="${esc(v.main.url)}"></video><p class="tool-t">${mmss(v.main.seconds)}, before the current changes.</p>` : '')}
+  </section>`;
 }
 
 
@@ -227,17 +262,20 @@ function nowCard(k, s, e) {
     cut: 'The approved scenes are being rendered and joined with the notebook, stamp and map. Scenes already rendered are reused.',
     muse: e.muse?.scheduledAt ? 'Muse has it scheduled. Tick Live once it is up.' : 'Muse has the pack. Tick each step as it happens.',
   }[k]}</p>${k === 'muse' ? museSteps(e) : ''}</div>`;
-  if (k === 'script') return `<div class="now"><h3>Read the script</h3><p>About five minutes. This is the cheapest place to change anything: words cost cents, pictures and video cost more.${e.scriptCheck?.problems?.length ? ` The fact check found ${e.scriptCheck.problems.length} thing${e.scriptCheck.problems.length > 1 ? 's' : ''} to look at (under Workings).` : ' The fact check found nothing wrong.'}</p>
+  if (k === 'script') return `<div class="now"><h3>Read the script</h3><p>About five minutes. This is the cheapest place to change anything: words cost cents, pictures and video cost more.${e.scriptCheck?.problems?.length ? ` The fact check found ${e.scriptCheck.problems.length} thing${e.scriptCheck.problems.length > 1 ? 's' : ''} to look at (under Everything else).` : ' The fact check found nothing wrong.'}</p>
     ${e.scriptCheck?.story ? `<dl class="story">${[['want', 'The want'], ['snag', 'The snag'], ['runner', 'The running joke'], ['heart', 'The heart'], ['payoff', 'The payoff']].filter(([k2]) => e.scriptCheck.story[k2]).map(([k2, lab]) => `<dt>${lab}</dt><dd>${esc(e.scriptCheck.story[k2])}</dd>`).join('')}</dl>` : ''}
     ${e.scriptCheck?.changed?.length ? `<p class="muted">Changed scenes are marked ✎; only those get new recordings.</p>` : ''}
     <div class="script-read">${sc.scenes.map((x, i) => `<div><h4>${i + 1}. ${esc(x.title)}${e.scriptCheck?.changed?.includes(x.id) ? ' ✎' : ''}</h4><ul class="lines">${x.lines.map((l) => `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}</li>`).join('')}</ul></div>`).join('')}
     ${sc.notebook ? `<p><b>Ruby's notebook:</b> ${esc(sc.notebook)}</p>` : ''}</div>
     ${notesBox('script', 'What to change: a line, a joke, the pace, a fact')}</div>`;
-  if (k === 'voices') return `<div class="now"><h3>Listen to the voices</h3><p>Scene by scene. Note any line that sounds wrong (scene number and the line); only those get redone.</p>
-    <div class="script-read">${sc.scenes.map((x, i) => `<div><h4>${i + 1}. ${esc(x.title)}</h4>${e.audio?.scenes?.[x.id] ? `<audio controls preload="none" src="${esc(e.audio.scenes[x.id].url)}"></audio>` : ''}</div>`).join('')}</div>
-    ${notesBox('voices', 'e.g. Scene 3, Sam\'s second line sounds flat')}</div>`;
-  if (k === 'storyboard') return `<div class="now"><h3>Approve the storyboard</h3><p>Each scene below has a still for every camera shot. Approve it, or send notes and it is restaged. Only approved scenes are rendered, so nothing is paid for twice.</p>
-    <div class="row"><a class="filebtn" href="#sc">Go to the scenes</a></div></div>`;
+  if (k === 'voices') { const ch = e.scriptCheck?.changed || [], row = (x) => `<div class="vrow"><span>${sc.scenes.indexOf(x) + 1}. ${esc(x.title)}</span>${e.audio?.scenes?.[x.id] ? `<audio controls preload="none" src="${esc(e.audio.scenes[x.id].url)}"></audio>` : ''}</div>`;
+    const fresh = sc.scenes.filter((x) => ch.includes(x.id)), rest = sc.scenes.filter((x) => !ch.includes(x.id));
+    return `<div class="now"><h3>Listen to the ${fresh.length ? 'new recordings' : 'voices'}</h3><p>Note any line that sounds wrong (scene number and the line); only those get redone.</p>
+    <div class="vlist">${(fresh.length ? fresh : sc.scenes).map(row).join('')}</div>
+    ${fresh.length && rest.length ? `<details class="ex"><summary>The ${rest.length} scenes that didn't change</summary><div class="vlist">${rest.map(row).join('')}</div></details>` : ''}
+    ${notesBox('voices', 'e.g. Scene 3, Sam\'s second line sounds flat')}</div>`; }
+  if (k === 'storyboard') return `<div class="now"><h3>Approve the storyboard</h3><p>Open each scene below: a still for every camera shot. Approve it, or send notes and it's restaged. Only approved scenes are rendered.</p>
+    <div class="row"><a class="filebtn" href="#sc" data-nextscene="1">Start reviewing</a></div></div>`;
   if (k === 'cut') { const v = e.video.main, sh = e.video.short;
     return `<div class="now"><h3>Watch the final cut</h3><p>${mmss(v.seconds)}${v.bytes ? `, ${(v.bytes / 1e6).toFixed(0)} MB` : ''}. Notes name the scene; only that scene is rendered again.</p>
     <div class="films"><video controls preload="metadata" src="${esc(v.url)}"></video>${sh ? `<video controls preload="metadata" src="${esc(sh.url)}"></video>` : ''}</div>
@@ -286,15 +324,15 @@ document.addEventListener('click', async (ev) => {
     catch (err) { if (st) st.textContent = err.message; use.disabled = false; } }
 });
 
-function sceneTools(s, i, e, au) {
+function sceneTools(s, i, e, au, st, img) {
   const ph = e.photos?.[s.id];
   return `<div class="tools">
-    <div class="photo-row">${ph ? `<img src="${esc(ph.url)}" alt="The photo scene ${i + 1} is painted from" loading="lazy">` : ''}
-      <div><p class="tool-t">${ph ? 'Painted from this photo' : 'No photo yet'}${ph?.credit ? ` · <a href="${esc(ph.credit.source)}" rel="noopener">${esc(ph.credit.author)}, ${esc(ph.credit.license)}</a>` : ''}</p>
-        <div class="review-row"><label class="filebtn">Use a different photo<input type="file" accept="image/*" data-photo="${esc(s.id)}" data-chain="1"></label>
-          <button type="button" class="ghost slim" data-restage="${esc(s.id)}">Restage this scene</button></div>
+    ${st ? `<p class="staging">${stagingWords(st)}</p>` : ''}
+    <div class="photo-row">${ph ? `<img src="${esc(ph.url)}" alt="The photo scene ${i + 1} is drawn from" loading="lazy">` : ''}${img?.bg ? `<img src="${esc(img.bg)}" alt="The place drawn for scene ${i + 1}" loading="lazy">` : ''}
+      <div><p class="tool-t">${ph ? 'Drawn from this photo' : 'No photo yet'}${ph?.credit ? `, <a href="${esc(ph.credit.source)}" rel="noopener">${esc(ph.credit.author)}, ${esc(ph.credit.license)}</a>` : ''}</p>
+        <div class="review-row"><label class="filebtn ghostfile">Use a different photo<input type="file" accept="image/*" data-photo="${esc(s.id)}" data-chain="1"></label>
+          <button type="button" class="ghost slim" data-restage="${esc(s.id)}">Restage</button></div>
         <span class="ph-status" id="ph-${esc(s.id)}"></span></div></div>
-    <details class="lines-d"${e.takes && Object.keys(e.takes).some((k) => k.startsWith(s.id + ':')) ? ' open' : ''}><summary>Lines${au ? ' and voices' : ''}</summary>${au ? `<audio controls preload="none" src="${esc(au.url)}"></audio>` : ''}
       <ul class="lines">${s.lines.map((l, li) => { const tk = e.takes?.[`${s.id}:${li}`] || [];
         return `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}${au ? `
           <details class="redo"><summary>Redo this line</summary>
@@ -302,7 +340,7 @@ function sceneTools(s, i, e, au) {
             <div class="review-row"><label class="sr" for="rt-${s.id}-${li}">Words for the new takes</label><input id="rt-${s.id}-${li}" class="redo-text" value="${esc(l.text)}">
               <button type="button" class="ghost slim" data-takes="${esc(s.id)}" data-line="${li}">Make 3 takes</button><span class="ph-status" id="tk-${s.id}-${li}"></span></div>
             ${tk.map((x, k) => `<div class="take"><audio controls preload="none" src="${esc(x.url)}"></audio><button type="button" class="slim" data-usetake="${esc(s.id)}" data-line="${li}" data-url="${esc(x.url)}">Use take ${k + 1}</button></div>`).join('')}
-          </details>` : ''}</li>`; }).join('')}</ul></details></div>`;
+          </details>` : ''}</li>`; }).join('')}</ul></div>`;
 }
 const post = (body) => fetch('/api/episode', { method: 'POST', headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ n, ...body }) }).then(async (r) => { const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || 'HTTP ' + r.status); return j; });
 // A new photo or a restage: paint the place (photo only), stage it, draw the storyboard. Each step is its own request.
@@ -316,7 +354,7 @@ async function rebuild(id, fromPhoto) {
     st.textContent = 'Done'; load();
   } catch (err) { st.textContent = 'Stopped: ' + err.message + '. Try again.'; }
 }
-document.addEventListener('click', (ev) => { const b = ev.target.closest('[data-restage]'); if (b) { b.disabled = true; rebuild(b.dataset.restage, false); } });
+document.addEventListener('click', (ev) => { const nx = ev.target.closest('[data-nextscene]'); if (nx) { ev.preventDefault(); const e = window.EP, id = e.script.scenes.map((x) => x.id).find((x) => e.board?.[x] && !e.stage?.[x]?.ok); const d = id && document.querySelector(`details.sc[data-id="${id}"]`); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; } const b = ev.target.closest('[data-restage]'); if (b) { b.disabled = true; rebuild(b.dataset.restage, false); } });
 // Storyboard: the place, one still per camera shot, the staging in words, and Jeff's yes or notes.
 const SHOT = (k) => { const [a, b] = k.split(':'); const who = (b || '').split(',').map((w) => NAME[w] || w).join(' and ');
   return a === 'wide' ? 'Wide' : a === 'close' ? `Close on ${who}` : a === 'mid' ? `Mid shot, ${who}` : a === 'point' ? `${who} pointing` : k; };
@@ -336,19 +374,6 @@ function stagingWords(st) {
   if (st.env && st.env !== 'none') people.push(`<span>${esc(st.env)} life</span>`);
   return `${people.join(' · ') || 'Nobody in shot (narration over the place)'}${moves.length ? `. ${moves.join(', ')}.` : '.'}`;
 }
-function boardHtml(s, i, img, st, bd) {
-  const state = st?.ok ? '<span class="chip ok">Approved</span>' : st?.note ? '<span class="chip note">Notes sent</span>' : '<span class="chip">To review</span>';
-  return `<div class="board"><div class="board-head"><h3>${i + 1}. ${esc(s.title)}</h3>${state}</div>
-    <div class="strip">${bd.stills.map((x) => `<figure><img src="${esc(x.url)}" alt="${esc(SHOT(x.kind))} at ${x.t.toFixed(1)} seconds" loading="lazy"><figcaption>${esc(SHOT(x.kind))} · ${x.t.toFixed(1)}s</figcaption></figure>`).join('')}</div>
-    <p class="staging">${stagingWords(st)}${st?.why ? ` <span>${esc(st.why)}</span>` : ''}</p>
-    ${st?.actingWhy ? `<p class="staging"><b>Acting:</b> ${esc(st.actingWhy.replace(/\bSunny\b(?! Stories)/g, "Gran's van"))}</p>` : ''}
-    ${img?.bg ? `<details class="place"><summary>The painted place on its own</summary><img src="${esc(img.bg)}" alt="The painted place for scene ${i + 1}" loading="lazy"></details>` : ''}
-    <form class="review" data-review="${esc(s.id)}">
-      <label class="sr" for="note-${esc(s.id)}">Notes on scene ${i + 1}</label>
-      <textarea id="note-${esc(s.id)}" name="note" placeholder="Anything to change: who stands where, who points, the place itself">${esc(st?.note || '')}</textarea>
-      <div class="review-row"><button type="submit" name="ok" value="1"${st?.ok ? ' disabled' : ''}>${st?.ok ? 'Approved' : 'Approve this scene'}</button><button type="submit" name="ok" value="0" class="ghost">Send notes</button><span class="ph-status" id="rv-${esc(s.id)}"></span></div>
-    </form></div>`;
-}
 document.addEventListener('submit', async (ev) => {
   const f = ev.target.closest('[data-review]'); if (!f) return;
   ev.preventDefault();
@@ -356,7 +381,7 @@ document.addEventListener('submit', async (ev) => {
   st.textContent = 'Saving…';
   const r = await fetch('/api/episode', { method: 'POST', headers: { 'x-admin-key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ n, action: 'boardReview', sceneId: id, ok, note: f.note.value }) });
   if (!r.ok) { st.textContent = 'Could not save. Try again.'; return; }
-  if (ok) { st.textContent = 'Approved'; setTimeout(load, 500); return; }
+  if (ok) { st.textContent = 'Approved'; OPEN.delete(id); const e = window.EP, ids = e.script.scenes.map((x) => x.id), nx = ids.slice(ids.indexOf(id) + 1).concat(ids).find((x) => x !== id && e.board?.[x] && !e.stage?.[x]?.ok); if (nx) OPEN.add(nx); await load(); if (nx) document.querySelector(`details.sc[data-id="${nx}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
   // notes act straight away: a note about the place edits the painting, a note about the people restages, then a new storyboard
   try {
     st.textContent = 'Reading your note…';
