@@ -165,7 +165,7 @@ ${lines}
 
 Moves you can use (each {who, kind, from, to} with line numbers, or {who, kind, at, dur} in seconds when times are given):
 - faces: smirk (cheeky), proud, grin (delighted), giggle (happy eyes, shaking), unsure, eyeroll, sideeye (a suspicious look at whoever talks), sad, wow, think, laugh
-- body: nod, shrug, cheer, jump, crouch (look at something low), lookup, lookdown, wave, open (present the place), binoculars (Sam only)
+- body: nod, shrug, cheer, jump, crouch (ONLY when a line is about something on the ground they pick up or look at closely; never just for variety), lookup, lookdown, wave, open (present the place), binoculars (Sam only)
 - physical play: run {who, kind:'run', at|from, toX} (a dash; Sam mostly) or walkto {who, kind:'walkto', at|from, toX, dur}; if someone runs off, bring them back later or let them stay where it makes sense
 - react {who, kind:'react', sound: laugh|giggle|ooh|gasp|hmm|aww, at|from}: a small noise a LISTENER makes (never the speaker), only on a real moment (a joke, a discovery, a tender line); at most 3 a scene
 
@@ -246,6 +246,7 @@ const WHO_SAYS = { ruby: 'Ruby (the girl in the teal shirt)', sam: 'Sam (the sma
 // Place looks (Jeff, 26 Dec: "paper" can still read too like a photo, so these redraw rather than trace).
 // SIMPLIFY looks keep the layout but may drop detail: fewer, bigger shapes, so the place reads as a cartoon.
 const SIMPLIFY = ['bold', 'diorama', 'storybook', 'shapes'];
+const cleanSky = (s) => s && Number.isInteger(s.w) && Number.isInteger(s.h) && s.w <= 128 && s.h <= 72 && Array.isArray(s.rows) && s.rows.length === s.h && s.rows.every((r) => typeof r === 'string' && r.length === s.w && /^[01]+$/.test(r)) ? { w: s.w, h: s.h, rows: s.rows } : null;
 const PLACE_LOOKS = {
   // style words only: naming things (trees, paths, buildings) made the model put them into views that have none
   bold: 'Bold, simple cut-paper cartoon style for a TV show for young children: big simple shapes only, about ten flat colours in all, no small detail, no texture, no gradients, no outlines; each paper layer casts a small soft shadow on the one behind it.',
@@ -669,7 +670,7 @@ Decide:
 - size: 1 normally; 0.8 if the open ground is far off and people would look too big; 1.15 for a close, intimate place
 - moves, by line number (from, to):
   gestures: point (at the mark, only when the words point at it), open (an open-arm "this place" gesture), wave (hello or goodbye), cheer (delight), shrug (not sure), nod (agreeing), write (Ruby writing in her notebook), binoculars (Sam looking at something far off)
-  faces and bodies: wow (amazed), think (wondering), laugh, jump (excited), crouch (looking closely at something small on the ground), lookup (something tall or in the sky), lookdown, shiver (cold or wet)
+  faces and bodies: wow (amazed), think (wondering), laugh, jump (excited), crouch (ONLY to pick up or look closely at something on the ground that the lines mention; never just to vary the staging), lookup (something tall or in the sky), lookdown, shiver (cold or wet)
   close-ups: prop (a close look at a real thing from the place while a line talks about it: what = one of ${PROPS.join(', ')}; only when that thing is true to this place and in the words; at most one per scene)${scene.closeLook ? `. The script asks for a close look at a ${scene.closeLook} in this scene` : ''}
   moving: walkin (arriving at the start: fromX where they walk in from, at seconds, dur seconds), walkto (from a line, walk to toX), walkout (from a line, leave the frame), turn (from a line, face the other way: facing 1 or -1), drive (the van leaving: at seconds from the start, dur seconds)
 - life: far-off background life, ONLY where this picture really shows it (look carefully; null for anything not clearly there): {"boatY": the height (fraction) of a visible open-sea horizon line where sea meets SKY directly (null if the horizon is hidden behind land, headlands, trees or buildings, or there is no open sea), "surfer": {"x","y"} a point well inside open water, away from any shore or sand (null if none)}. When unsure, null.
@@ -781,7 +782,7 @@ async function spliceTake(ep, n, sceneId, i, takeUrl, redo) {
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
 const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', lineTakes: 'voices', useTake: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
-  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', undoStage: 'storyboard', chooseLook: 'storyboard', useAlt: 'storyboard', addTake: 'voices', setPlace: 'storyboard', undoContinuity: 'storyboard', setPalette: 'storyboard', reactions: 'voices', score: 'cut' };
+  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', undoStage: 'storyboard', chooseLook: 'storyboard', useAlt: 'storyboard', addTake: 'voices', setPlace: 'storyboard', setSky: 'storyboard', undoContinuity: 'storyboard', setPalette: 'storyboard', reactions: 'voices', score: 'cut' };
 const firstMonday = '2027-01-04';
 const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
 const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -948,7 +949,7 @@ export default async function handler(req, res) {
         const bg = (await put(`episodes/${n}/bg-${s.id}-${tall ? 'tall' : lookKey || 'paint'}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
         const cur = images[s.id] || {};
         images[s.id] = tall ? { ...cur, tall: { bg, pass: check?.pass, problems: check?.problems, at: Date.now() } } : trial ? { ...cur, alt: { ...(cur.alt || {}), [lookKey || 'paint']: { bg, pass: check?.pass, problems: check?.problems, at: Date.now() } } }
-          : { ...cur, bg, bgPass: check?.pass, bgProblems: check?.problems, look: lookKey || null, preContinuity: undefined, matchedAt: undefined };
+          : { ...cur, bg, bgPass: check?.pass, bgProblems: check?.problems, look: lookKey || null, preContinuity: undefined, matchedAt: undefined, sky: undefined };
       }));
       await save({ images });
       return res.json({ images });
@@ -1136,10 +1137,10 @@ export default async function handler(req, res) {
       return res.json({ ok: true });
     }
     if (action === 'setPlace') { // the colour continuity pass (scripts/continuity.mjs): a matched picture for scenes sharing a place; the original is kept, so the pass can always start again from it
-      const { scenes, bg, from } = req.body, ok = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//;
+      const { scenes, bg, from } = req.body, ok = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//, sky = cleanSky(req.body.sky);
       if (!Array.isArray(scenes) || !scenes.length || !ok.test(bg || '') || scenes.some((id) => !ep.images?.[id])) return res.status(400).json({ error: 'scenes with places, and a Blob url' });
       const images = { ...ep.images };
-      for (const id of scenes) images[id] = { ...images[id], preContinuity: images[id].preContinuity || from || images[id].bg, bg, matchedAt: Date.now() };
+      for (const id of scenes) images[id] = { ...images[id], preContinuity: images[id].preContinuity || from || images[id].bg, bg, matchedAt: Date.now(), ...(sky ? { sky } : {}) };
       await save({ images, continuityAt: Date.now() });
       return res.json({ ok: true });
     }
@@ -1148,6 +1149,12 @@ export default async function handler(req, res) {
       for (const id of Object.keys(images)) if (images[id]?.preContinuity) { images[id] = { ...images[id], bg: images[id].preContinuity, preContinuity: undefined, matchedAt: undefined }; n2++; }
       await save({ images, continuityAt: null });
       return res.json({ ok: true, restored: n2 });
+    }
+    if (action === 'setSky') { // where the open sky is in a place's picture (scripts/continuity.mjs SKY_ONLY): clouds and gulls stay in it
+      const { scenes } = req.body, sky = cleanSky(req.body.sky);
+      if (!sky || !Array.isArray(scenes) || scenes.some((id) => !ep.images?.[id])) return res.status(400).json({ error: 'scenes with places, and a sky map' });
+      const images = { ...ep.images }; for (const id of scenes) images[id] = { ...images[id], sky };
+      await save({ images }); return res.json({ ok: true });
     }
     if (action === 'setPalette') { // the episode's shared palette (OKLab); episode 1's is the season's reference
       const pal = (req.body.palette || []).filter((c) => Array.isArray(c) && c.length === 3 && c.every(Number.isFinite)).slice(0, 24);

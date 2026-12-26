@@ -164,20 +164,32 @@ export function gaitPose(who, walk) {
   const c = Math.cos(2 * Math.PI * walk.p);
   return { near, far, drop, armNear: -g.S * w * Math.cos(2 * Math.PI * (walk.p + 0.5)), armFar: -g.S * 0.8 * w * c, lean: g.lean * w + (walk.lean || 0) };
 }
+// THE CROUCH (Jeff, 26 Dec 2026: "her knees don't bend, her legs just get shorter"): the same jointed legs as the walk,
+// thighs forward and up, shins back, feet flat, the body lowered so the feet stay on the ground and leaning forward a
+// little for balance. c = 0 standing .. 1 a full crouch.
+export function crouchPose(who, c) {
+  if (!(c > 0.001)) return null;
+  const g = GAIT[who], k = Math.min(1, c), hip = 66 * k, knee = 112 * k, Ls = g.L - g.Lt;
+  const h = g.Lt * Math.cos(hip * RAD) + Ls * Math.cos((hip - knee) * RAD);
+  const pose = { hip, knee, ankle: hip - knee, h };
+  return { near: pose, far: pose, drop: g.L - h, armNear: 0, armFar: 0, lean: 7 * k };
+}
+// how far the head comes down in a full crouch, as a share of the character's height (scene-core frames close-ups with it)
+export const crouchDrop = (who) => { const p = crouchPose(who, 1); return p ? p.drop / 1000 : 0.2; };
 // a leg: thigh turns at the hip, shin at the knee, foot at the ankle (SVG angles: + swings the foot backwards)
 const leg = (pose, hip, knee, ankle, thigh, shin, foot) => !pose
   ? null
   : `<g transform="rotate(${(-pose.hip).toFixed(2)} ${hip[0]} ${hip[1]})">${thigh}<g transform="rotate(${pose.knee.toFixed(2)} ${knee[0]} ${knee[1]})">${shin}<g transform="rotate(${(pose.ankle).toFixed(2)} ${ankle[0]} ${ankle[1]})">${foot}</g></g></g>`;
 
 export function gran({ x, y, scale, facing = 1, t = 0, wind = 0, vis = '', mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0, phone = 0, walk = null, sx = 1 }) {
-  const G = gaitPose('gran', walk);
+  const G = gaitPose('gran', walk) || crouchPose('gran', crouch);
   if (G && arm >= 60 && !point && !phone && !binocs) arm += G.armNear;
   const bob = G ? 0 : Math.sin(t * 2 * Math.PI / 3.2) * 4;
   const tilt = Math.sin(t * 2 * Math.PI / 4.1) * 1.2 + nod - look * 3;
   return `<g transform="translate(${x} ${y + (G ? G.drop * scale : 0)}) scale(${scale * facing * sx} ${scale})">
     <ellipse cx="0" cy="${G ? -2 - G.drop : -2}" rx="150" ry="20" fill="#2a1d10" opacity="0.2"/>
     <g filter="url(#paper)">
-    <g filter="url(#lift)" transform="scale(1 ${1 - 0.42 * crouch})">
+    <g filter="url(#lift)" transform="scale(1 1)">
       ${G ? `
       ${leg(G.far, [-48, -350], [-48, -192], [-48, -60],
         `<rect x="-82" y="-350" width="68" height="170" rx="14" fill="${C.pants}" stroke="${C.pantsD}" stroke-width="4"/><rect x="-82" y="-350" width="68" height="170" rx="14" fill="#1a1208" opacity="0.13"/>`,
@@ -197,7 +209,7 @@ export function gran({ x, y, scale, facing = 1, t = 0, wind = 0, vis = '', mouth
       <rect x="-2" y="-108" width="78" height="40" rx="10" fill="${C.pantsL}" stroke="${C.pantsD}" stroke-width="4"/>
       <path d="M-4 -70 L74 -70 Q120 -40 112 -4 L-6 -4 Z" fill="${C.boot}" stroke="${C.bootD}" stroke-width="4"/></g>
     </g>`}
-    <g transform="rotate(${G ? G.lean : 0} 0 -350) translate(0 ${bob + crouch * 147})">
+    <g transform="rotate(${G ? G.lean : 0} 0 -350) translate(0 ${bob})">
       <g filter="url(#lift)">
         <g transform="rotate(${10 + Math.sin(t * 2 * Math.PI / 3.7) * 2 + (G ? G.armFar : 0)} -112 -600)">
         <rect x="-162" y="-614" width="72" height="168" rx="30" fill="${C.shirt}" stroke="${C.shirtD}" stroke-width="4"/>
@@ -310,7 +322,7 @@ function samTurtle(cx, cy) {
 }
 
 export function ruby({ x, y, scale, facing = 1, t = 0, wind = 0, vis = '', mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, write = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0, walk = null, sx = 1 }) {
-  const G = gaitPose('ruby', walk);
+  const G = gaitPose('ruby', walk) || crouchPose('ruby', crouch);
   if (G && arm >= 60 && !point && !binocs) arm += G.armNear;
   const bob = G ? 0 : Math.sin(t * 2 * Math.PI / 2.7 + 1) * 4;
   const tilt = Math.sin(t * 2 * Math.PI / 3.6 + 2) * 1.5 + nod + write * 12;
@@ -318,7 +330,7 @@ export function ruby({ x, y, scale, facing = 1, t = 0, wind = 0, vis = '', mouth
   return `<g transform="translate(${x} ${y + (G ? G.drop * scale : 0)}) scale(${scale * facing * sx} ${scale})">
     <ellipse cx="0" cy="${G ? -2 - G.drop : -2}" rx="125" ry="18" fill="#2a1d10" opacity="0.2"/>
     <g filter="url(#paper)">
-    <g filter="url(#lift)" transform="scale(1 ${1 - 0.42 * crouch})">
+    <g filter="url(#lift)" transform="scale(1 1)">
       ${G ? `
       ${leg(G.far, [-36, -300], [-36, -160], [-36, -30],
         `<rect x="-62" y="-300" width="52" height="152" rx="20" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/><rect x="-62" y="-300" width="52" height="152" rx="20" fill="#1a1208" opacity="0.13"/>`,
@@ -335,7 +347,7 @@ export function ruby({ x, y, scale, facing = 1, t = 0, wind = 0, vis = '', mouth
       <path d="M2 -32 L68 -32 Q98 -18 96 -4 L0 -4 Z" fill="${K.sandal}"/>
       <path d="M12 -32 L40 -52 L64 -32" stroke="${K.sandal}" stroke-width="9" fill="none"/></g>
     </g>`}
-    <g transform="rotate(${G ? G.lean : 0} 0 -300) translate(0 ${bob + crouch * 126})">
+    <g transform="rotate(${G ? G.lean : 0} 0 -300) translate(0 ${bob})">
       <g filter="url(#lift)">
         <g transform="rotate(${18 + Math.sin(t * 2 * Math.PI / 3.3 + 1) * 2 - write * 10 + (G && !write ? G.armFar * 0.5 : 0)} -98 -548)">
         <rect x="-140" y="-560" width="64" height="78" rx="26" fill="${K.teal}" stroke="${K.tealD}" stroke-width="4"/>
@@ -398,14 +410,14 @@ function pencil(hx, hy) {
 export const rubyShoulder = ({ x, y, scale, facing = 1 }) => ({ x: x + 86 * scale * facing, y: y - 548 * scale });
 
 export function sam({ x, y, scale, facing = 1, t = 0, wind = 0, vis = '', mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0, walk = null, sx = 1 }) {
-  const G = gaitPose('sam', walk);
+  const G = gaitPose('sam', walk) || crouchPose('sam', crouch);
   if (G && arm >= 60 && !point && !binocs) arm += G.armNear;
   const bob = G ? 0 : Math.sin(t * 2 * Math.PI / 2.2 + 2) * 5;
   const tilt = Math.sin(t * 2 * Math.PI / 3.1) * 2 + nod;
   return `<g transform="translate(${x} ${y + (G ? G.drop * scale : 0)}) scale(${scale * facing * sx} ${scale})">
     <ellipse cx="0" cy="${G ? -2 - G.drop : -2}" rx="115" ry="17" fill="#2a1d10" opacity="0.2"/>
     <g filter="url(#paper)">
-    <g filter="url(#lift)" transform="scale(1 ${1 - 0.42 * crouch})">
+    <g filter="url(#lift)" transform="scale(1 1)">
       ${G ? `
       ${leg(G.far, [-33, -250], [-33, -140], [-33, -40],
         `<rect x="-58" y="-250" width="50" height="122" rx="20" fill="${K.samSkin}" stroke="${K.samSkinD}" stroke-width="4"/><rect x="-58" y="-250" width="50" height="122" rx="20" fill="#1a1208" opacity="0.13"/>`,
@@ -424,7 +436,7 @@ export function sam({ x, y, scale, facing = 1, t = 0, wind = 0, vis = '', mouth 
       <rect x="-4" y="-24" width="108" height="20" rx="8" fill="${K.sole}" stroke="#d9d2c2" stroke-width="3"/>
       <path d="M20 -56 L44 -48 M18 -44 L42 -36" stroke="${K.sole}" stroke-width="5"/></g>
     </g>`}
-    <g transform="rotate(${G ? G.lean : 0} 0 -250) translate(0 ${bob + crouch * 105})">
+    <g transform="rotate(${G ? G.lean : 0} 0 -250) translate(0 ${bob})">
       <g filter="url(#lift)">
         <g transform="rotate(${11 + Math.sin(t * 2 * Math.PI / 3.1 + 2) * 2 + (G ? G.armFar : 0)} -90 -482)">
         <rect x="-130" y="-492" width="60" height="74" rx="24" fill="${K.yellow}" stroke="${K.yellowD}" stroke-width="4"/>

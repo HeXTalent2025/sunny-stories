@@ -63,12 +63,38 @@ function decode(file) {
   return { W, H: Hh, raw };
 }
 
+// THE SKY MAP (Jeff, 26 Dec 2026: movement in the sky, clouds that never cross a tree or building): a 64 × 36 grid of
+// the picture, '1' where it is open sky: grown from the top edge through sky-coloured cells (blue, or the near-white of
+// a pale sky) that change gently from their neighbours. The renderer only shows clouds and gulls on it.
+function skyMap(img) {
+  const GW = 64, GH = 36, cell = [];
+  for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) {
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let y = Math.floor(gy * img.H / GH); y < Math.floor((gy + 1) * img.H / GH); y += 3) for (let x = Math.floor(gx * img.W / GW); x < Math.floor((gx + 1) * img.W / GW); x += 3) { const i = (y * img.W + x) * 3; r += img.raw[i]; g += img.raw[i + 1]; b += img.raw[i + 2]; n++; }
+    cell.push(toLab(r / n, g / n, b / n));
+  }
+  const skyish = (c) => (c[2] < -0.015 && c[0] > 0.5) || (c[0] > 0.9 && Math.hypot(c[1], c[2]) < 0.03);
+  const sky = new Uint8Array(GW * GH), q = [];
+  for (let gx = 0; gx < GW; gx++) if (skyish(cell[gx])) { sky[gx] = 1; q.push(gx); }
+  while (q.length) { const i = q.pop(), x = i % GW, y = (i / GW) | 0;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy, j = ny * GW + nx;
+      if (nx < 0 || ny < 0 || nx >= GW || ny >= GH || sky[j] || !skyish(cell[j]) || Math.sqrt(d2(cell[i], cell[j])) > 0.035) continue; sky[j] = 1; q.push(j); } }
+  return { w: GW, h: GH, rows: Array.from({ length: GH }, (_, y) => Array.from(sky.slice(y * GW, (y + 1) * GW)).join('')) };
+}
 const ep = await get(N);
 const ids = ep.script.scenes.map((s) => s.id).filter((id) => ep.images?.[id]?.bg);
 const groups = new Map(); // one picture can serve several scenes
 for (const id of ids) { const u = ep.images[id].preContinuity || ep.images[id].bg; if (!groups.has(u)) groups.set(u, []); groups.get(u).push(id); }
 console.log('places', [...groups.values()].map((g) => g.join('+')).join('  '));
 
+if (process.env.SKY_ONLY) {
+  const seen = new Map();
+  for (const id of ids) { const u = ep.images[id].bg; if (!seen.has(u)) seen.set(u, []); seen.get(u).push(id); }
+  for (const [u, scenes] of seen) { const f = `${OUT}/${scenes[0]}-cur.jpg`; writeFileSync(f, Buffer.from(await (await fetch(u)).arrayBuffer()));
+    const sky = skyMap(decode(f)); await post({ action: 'setSky', scenes, sky });
+    console.log('sky', scenes.join('+'), Math.round(100 * sky.rows.join('').split('').filter((c) => c === '1').length / (sky.w * sky.h)) + '% sky'); }
+  console.log('SKYDONE'); process.exit(0);
+}
 // 1. each place's colours
 const places = [];
 for (const [url, scenes] of groups) {
@@ -115,7 +141,7 @@ for (const p of places) {
   }
   const f = `${OUT}/${p.scenes[0]}-matched.jpg`;
   execFileSync(FF, ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${Hh}`, '-i', '-', '-q:v', '2', f], { input: out });
-  p.out = f;
+  p.out = f; p.sky = skyMap({ W, H: Hh, raw: out });
   console.log('matched', p.scenes.join('+'), 'moves', moves.map((m) => Math.hypot(...m).toFixed(3)).join(' '));
 }
 if (process.env.DRY) { console.log('DRY: pictures in', OUT); process.exit(0); }
@@ -126,7 +152,7 @@ for (const p of places) {
   const name = `bg-${p.scenes[0]}-matched-${Date.now().toString(36)}.jpg`;
   const { token } = await post({ action: 'uploadToken', name });
   const r = await put(`episodes/${N}/${name}`, readFileSync(p.out), { access: 'public', token, contentType: 'image/jpeg', addRandomSuffix: false });
-  await post({ action: 'setPlace', scenes: p.scenes, bg: r.url, from: p.url });
+  await post({ action: 'setPlace', scenes: p.scenes, bg: r.url, from: p.url, sky: p.sky });
 }
 await post({ action: 'setPalette', palette: palette.map((c) => c.map((v) => +v.toFixed(4))) });
 console.log('CONTINUITYDONE');

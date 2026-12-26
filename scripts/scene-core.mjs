@@ -144,6 +144,17 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const w = card && times[m.from]?.words?.find((x) => String(x[2] || '').toLowerCase().replace(/[^a-z]/g, '').startsWith(String(card.match).toLowerCase()));
     if (w) { m.at = w[0]; m.dur = 2.6; delete m.from; delete m.to; }
   }
+  // A CROUCH NEEDS A REASON (Jeff, 26 Dec 2026: "there's no reason for her to crouch unless she was picking something up
+  // off the ground"): a staged crouch stays only when the lines around it are about something on the ground, or a
+  // close look at a prop is on screen then; otherwise it's dropped
+  const LOW = /\b(pick\w*|shells?|sand|ground|footprints?|tracks?|crabs?|pipis?|bugs?|ants?|rock pools?|rocks?|flowers?|leaf|leaves|feathers?|starfish|turtles?|hatchlings?|eggs?|dig\w*|bend\w*|crouch\w*|kneel\w*|look (?:at|down)|down here|found|find)\b/i;
+  stage.moves = stage.moves.filter((m) => {
+    if (m.kind !== 'crouch') return true;
+    if (m.reason) return true;
+    const li = m.from ?? times.findIndex((l) => m.at != null && m.at >= l.start - 0.5 && m.at <= l.end + 0.5);
+    const near = [li - 1, li, li + 1].map((k) => scene.lines[k]?.text || '').join(' ');
+    return LOW.test(near) || stage.moves.some((q) => q.kind === 'prop' && q.from != null && Math.abs(q.from - li) <= 1);
+  });
   const castHere = Object.keys(stage.cast || {});
   // HELLO ON THEIR NAMES (Jeff, 26 Dec 2026: the introduction close-ups were lost in a restage): in the episode's first
   // story scene, when the narrator says a cast member's name, cut to them waving to the audience, unless the staging
@@ -162,7 +173,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // anyone on stage with nothing staged during a narrated stretch gets small business of their own, in character, spaced
   // out so it reads as life rather than a routine. Never during a walk, never over someone's own staged move.
   // actions big enough to read in a wide shot (a glance or a nod doesn't show at that size)
-  const BUSINESS = { gran: [['open', 2.0], ['point', 2.2], ['shrug', 1.4]], ruby: [['point', 2.0], ['cheer', 1.4], ['crouch', 1.8]], sam: [['binoculars', 2.8], ['crouch', 2.0], ['jump', 1.0], ['point', 1.8]] };
+  const BUSINESS = { gran: [['open', 2.0], ['point', 2.2], ['shrug', 1.4]], ruby: [['point', 2.0], ['cheer', 1.4], ['lookup', 1.6]], sam: [['binoculars', 2.8], ['jump', 1.0], ['point', 1.8]] };
   const busyAt = (who, a, b) => stage.moves.some((m) => m.who === who && (() => { const [x, y] = m.at != null ? [m.at - 0.2, m.at + (m.dur || 1.8)] : m.from != null && times[m.from] ? [times[m.from].start - 0.35, (times[m.to ?? m.from] || times[m.from]).end + 0.25] : [1e9, 1e9]; return x < b && y > a; })());
   const walkEnd = Math.max(0, ...stage.moves.filter((m) => ['walkin', 'walkto', 'run'].includes(m.kind)).map((m) => (m.at ?? 0) + (m.dur || 2.4)));
   times.forEach((l, i) => {
@@ -203,9 +214,30 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const drift = (n, seed) => Array.from({ length: n }, (_, i) => ({ x: rnd(i + seed) * W, y: rnd(i + seed + 50) * H, sp: 0.5 + rnd(i + seed + 9), ph: rnd(i + seed + 3) * 6.28, s: rnd(i + seed + 7) }));
   const LEAVES = drift(16, 200), SNOW = drift(90, 400), RAIN = drift(70, 600), MOTES = drift(40, 800), STARS = drift(70, 1000), FLIES = drift(14, 1200);
   const wrap = (v, m) => ((v % m) + m) % m;
+  // THE SKY (Jeff, 26 Dec 2026: "adding some movement in the sky would be good"): the place's sky map (images[id].sky,
+  // made by scripts/continuity.mjs) says where the open sky is. Paper clouds drift slowly with the breeze in the sky's
+  // widest bands and fade out before they could touch a tree, building or hill; gulls fly only in sky too. No map, no clouds.
+  const SKYMAP = ep.images?.[SCENE]?.sky;
+  const skyAt = (x, y) => { if (!SKYMAP) return 0; const gx = Math.floor(x / W * SKYMAP.w), gy = Math.floor(y / H * SKYMAP.h);
+    return gx >= 0 && gy >= 0 && gx < SKYMAP.w && gy < SKYMAP.h && SKYMAP.rows[gy][gx] === '1' ? 1 : 0; };
+  const skyShare = (x, y, w, h) => { let n = 0, k = 0; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 2; j++) { k++; n += skyAt(x - w / 2 + w * i / 4, y - h / 2 + h * j / 2); } return n / k; };
+  const CLOUDS = (() => {
+    if (!SKYMAP || ['night', 'rain', 'indoor'].includes(ENV)) return [];
+    // rows of the grid that are open sky across most of the width, highest first
+    const lanes = SKYMAP.rows.map((r, gy) => ({ gy, share: r.split('').filter((ch) => ch === '1').length / SKYMAP.w })).filter((l) => l.share > 0.45 && l.gy >= 1).map((l) => (l.gy + 0.5) / SKYMAP.h * H);
+    if (lanes.length < 2) return [];
+    const pick = (f) => lanes[Math.min(lanes.length - 1, Math.floor(f * lanes.length))];
+    const sd = (SCENE.charCodeAt(1) || 3) % 5;
+    return [0, 1, 2].map((i) => ({ x0: rnd(i + 40 + sd) * W, y: pick([0.15, 0.55, 0.3][i]), s: [1, 0.72, 0.86][i] * (0.9 + 0.2 * rnd(i + 60)), v: [7, 4.5, 5.8][i], shape: i }));
+  })();
+  const cloud = (x, y, s, shape, o) => { const blobs = [[[-70, 0, 44], [-20, -26, 56], [38, -12, 48], [78, 6, 34]], [[-50, 0, 38], [0, -22, 50], [52, -2, 38]], [[-80, 4, 34], [-34, -18, 46], [18, -28, 52], [68, -6, 40]]][shape];
+    return `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${s.toFixed(2)})" opacity="${o.toFixed(2)}"><ellipse cx="0" cy="34" rx="120" ry="7" fill="#9fb8cc" opacity="0.25"/>${blobs.map(([bx, by, r]) => `<circle cx="${bx}" cy="${by}" r="${r}" fill="#fbfaf4"/>`).join('')}<rect x="-112" y="0" width="224" height="34" rx="17" fill="#fbfaf4"/><rect x="-104" y="22" width="208" height="12" rx="6" fill="#e6edf2"/></g>`; };
   function ambient(t, c) {
     const vw = W / c.z, vh = H / c.z, inView = (x, y, m = 40) => x > c.cx - vw / 2 - m && x < c.cx + vw / 2 + m && y > c.cy - vh / 2 - m && y < c.cy + vh / 2 + m;
     let out = '';
+    out += CLOUDS.map((k) => { const x = wrap(k.x0 + t * k.v, W + 520) - 260, cw = 240 * k.s, ch = 90 * k.s;
+      const o = Math.max(0, Math.min(1, (skyShare(x, k.y, cw, ch) - 0.72) / 0.25)) * 0.96; // fades before it reaches anything that isn't sky
+      return o > 0.02 && inView(x, k.y, 200) ? cloud(x, k.y, k.s, k.shape, o) : ''; }).join('');
     out += sparks.map((g) => { if (!inView(g.x, g.y)) return ''; const o = Math.pow(Math.max(0, Math.sin(t * g.sp + g.ph)), 6) * 0.85; if (o < 0.04) return '';
       const persp = 0.5 + 0.5 * (g.y - horizon) / Math.max(1, shore - horizon);
       return `<rect x="${(g.x + Math.sin(t * 0.3 + g.ph) * 6).toFixed(1)}" y="${g.y.toFixed(1)}" width="${(g.w * persp).toFixed(1)}" height="${(2.2 * persp + 0.8).toFixed(1)}" rx="1.5" fill="#ffffff" opacity="${o.toFixed(2)}"/>`; }).join('');
@@ -234,7 +266,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     }
     out += flyers.map((g) => { const k = (t - g.at) / g.dur; if (k < 0 || k > 1) return '';
       const x = g.dir > 0 ? -60 + k * (W + 120) : W + 60 - k * (W + 120), y = g.y * H + Math.sin(k * 9) * 10, flap = Math.sin(t * 9 + g.at) * 9;
-      if (!inView(x, y)) return '';
+      if (!inView(x, y) || (SKYMAP && !skyAt(x, y))) return ''; // gulls stay in open sky
       return `<path d="M${x - 22} ${y} Q${x - 11} ${y - 8 - flap} ${x} ${y} Q${x + 11} ${y - 8 - flap} ${x + 22} ${y}" fill="none" stroke="#3f4a55" stroke-width="3.2" stroke-linecap="round" opacity="0.8"/>`; }).join('');
     // things living in the place (stage.extras): e.g. two pelicans floating off the harbour, bobbing and turning their heads
     out += (stage.extras || []).filter((e) => PROPS.includes(e.what)).map((e, i) => {
@@ -534,12 +566,13 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const X = (q) => posAt(q, at).x, F = (q) => posAt(q, at).facing; // where everyone is when the shot starts
     // a crouch lowers the head (puppets fold to 58% height), and Ruby writing needs her notebook in shot (Jeff, 26 Dec
     // 2026: a close-up framed at standing height showed only the sea; the notebook was cut off at the bottom)
-    const wOf = (kind) => Math.max(...[0, 0.4, 0.8, 1.2].map((d) => stage.moves.filter((m) => m.who === who && m.kind === kind).reduce((a, m) => Math.max(a, on(m, at + d)), 0)));
-    const cw = wOf('crouch');
+    // the posture held through the shot (Jeff, 26 Dec 2026: a close-up framed for a crouch that was already ending cut to
+    // empty beach), so the lowest the crouch stays over the shot's first moments, not the deepest
+    const cw = Math.min(...[0.2, 0.6, 1.0, 1.4].map((d) => stage.moves.filter((m) => m.who === who && m.kind === 'crouch').reduce((a, m) => Math.max(a, on(m, at + d)), 0)));
     const rubyNear = who === 'ruby' || people.some((q) => q.who === 'ruby' && Math.abs(posAt(q, at).x - posAt(p, at).x) < W * 0.22);
     const lineEnd = (times.find((l) => at >= l.start - 0.3 && at <= l.end) || { end: at + 2 }).end + 0.5;
     const ww = rubyNear ? Math.max(0, ...Array.from({ length: Math.ceil((lineEnd - at) / 0.4) + 1 }, (_, k) => stage.moves.filter((m) => m.who === 'ruby' && m.kind === 'write').reduce((a, m) => Math.max(a, on(m, at + k * 0.4)), 0))) : 0;
-    const top = GROUND - 1010 * s * (1 - 0.42 * cw), boxH = 620 * s * (1 + 0.45 * ww);
+    const top = GROUND - 1010 * s + 1000 * s * P.crouchDrop(who) * cw, boxH = 620 * s * (1 + 0.45 * ww);
     let z = Math.min(3.1, Math.max(1.6, (H * 0.86) / boxH));
     // nobody half in frame: push a neighbour fully out or fully in, whichever moves the camera less; if neither fits, widen a little and try again
     for (let tries = 0; tries < 6; tries++) {
