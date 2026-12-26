@@ -212,7 +212,7 @@ function extras(e, prob) {
     ${part(`Fact check${prob.length ? ` (${prob.length} to look at)` : ', all clear'}`, `<p>${e.scriptCheck?.words || ''} words. Every claim about the place is checked against the official sources.${prob.length ? '' : ' No problems found.'}</p>${prob.length ? `<ul>${prob.map((p) => `<li><b>${esc(p.line)}</b> ${esc(p.why)}</li>`).join('')}</ul>` : ''}`)}
     ${part('Theme tune', e.theme?.options?.length ? e.theme.options.slice(0, 8).map((o) => `<div class="take"><audio controls preload="none" src="${esc(o.url)}"></audio><button type="button" class="${e.theme.chosen === o.url ? '' : 'ghost '}slim" data-theme="${esc(o.url)}" ${e.theme.chosen === o.url ? 'disabled' : ''}>${e.theme.chosen === o.url ? '✓ The theme' : 'Use this one'}</button></div>`).join('') : '')}
     ${part('Cast voices', ['sam', 'ruby', 'mum', 'dad'].filter((r) => e.auditions?.[r]?.length).map((r) => audHtml(e, r)).join(''))}
-    ${part('Earlier video', v.main && !v.main.final ? `<video controls preload="none" src="${esc(v.main.url)}"></video><p class="tool-t">${mmss(v.main.seconds)}, before the current changes.</p>` : '')}
+    ${part('Earlier video', v.main && (!v.main.final || stages(e).storyboard.state !== 'done') ? `<video controls preload="none" src="${esc(v.main.url)}"></video><p class="tool-t">${mmss(v.main.seconds)}, before the current changes.</p>` : '')}
   </section>`;
 }
 
@@ -236,7 +236,8 @@ function stages(e) {
   S.voices = S.script.state !== 'done' ? st('wait', 'Not yet') : !audioDone ? st('claude', 'Recording') : ap.voices?.ok || legacy('voices', boards > 0) ? st('done', 'Approved') : ap.voices?.note ? st('claude', 'Redoing lines') : st('you', 'Your turn');
   S.storyboard = S.voices.state !== 'done' ? st('wait', 'Not yet') : boards < ids.length ? st('claude', `Drawing (${boards} of ${ids.length})`)
     : okd === ids.length ? st('done', 'All approved') : notes ? st('claude', `Fixing ${notes} scene${notes > 1 ? 's' : ''}`) : st('you', `${okd} of ${ids.length} approved`);
-  S.cut = !v ? (S.storyboard.state !== 'done' ? st('wait', 'Not yet') : st('claude', 'Rendering')) : ap.cut?.ok ? st('done', 'Approved') : ap.cut?.note ? st('claude', 'Fixing') : st('you', 'Your turn');
+  // a cut made before the latest storyboard is out of date: it waits until every scene is approved again
+  S.cut = S.storyboard.state !== 'done' ? st('wait', 'Not yet') : !v ? st('claude', 'Rendering') : ap.cut?.ok ? st('done', 'Approved') : ap.cut?.note ? st('claude', 'Fixing') : st('you', 'Your turn');
   S.muse = S.cut.state !== 'done' ? st('wait', 'Not yet') : m.liveAt ? st('done', 'Live') : m.scheduledAt ? st('claude', 'Scheduled by Muse') : m.handedAt ? st('claude', 'With Muse') : st('you', 'Your turn');
   return S;
 }
