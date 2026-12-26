@@ -18,7 +18,7 @@ import { put } from '@vercel/blob/client';
 const here = dirname(fileURLToPath(import.meta.url));
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, FFMPEG = 'ffmpeg' } = process.env;
 const N = Number(process.env.N || 1), FORCE = (process.env.FORCE || '').split(',').filter(Boolean);
-const RENDERER = 'puppets-2026-12-26-heard-all'; // bump when the renderer changes, so saved scenes are made again
+const RENDERER = 'puppets-2026-12-26-breeze-light-sound'; // bump when the renderer changes, so saved scenes are made again
 const W = 1920, H = 1080, FPS = 25, PAPER = '0xf5fbfd', DIP = 0.3, MUSIC_DB = Number(process.env.MUSIC_DB || -18);
 const api = async (body) => {
   const r = await fetch(`${SITE}/api/episode${body ? '' : `?n=${N}`}`, { method: body ? 'POST' : 'GET', headers: { 'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify({ n: N, ...body }) : undefined });
@@ -283,6 +283,25 @@ for (let i = 0; i < parts.length; i++) {
 }
 writeFileSync('/tmp/list.txt', norm.map((p) => `file '${p.f}'`).join('\n'));
 await ff(['-f', 'concat', '-safe', '0', '-i', '/tmp/list.txt', '-c', 'copy', '/tmp/joined.mp4']);
+// THE PLACE CARRIES ACROSS THE JOINS (Jeff, 26 Dec 2026): each scene's sound dips with the paper between scenes, which
+// left a hole in the surf every time. One continuous bed of the place runs under the whole story at the scenes' own
+// level, heard only around each join between two scenes (0.5 s either side), so the sea keeps rolling through the cut.
+{
+  const seams = []; let acc = 0;
+  for (let i = 0; i < norm.length; i++) { if (i && norm[i].scene && norm[i - 1].scene) seams.push(acc); acc += norm[i].d; }
+  if (seams.length && !process.env.NO_SEAMS) {
+    const env = ep.env || ep.stage?.[scenes[0]?.id]?.env || 'beach';
+    const { ambienceWav } = await import('./sound.mjs');
+    writeFileSync('/tmp/seam.wav', ambienceWav(env, acc + 1, [], 0.6));
+    const lu = Number(/I:\s+(-?[\d.]+) LUFS/.exec(await new Promise((res) => { const p = spawn(FFMPEG, ['-hide_banner', '-i', '/tmp/seam.wav', '-af', 'ebur128', '-f', 'null', '-']); let e = ''; p.stderr.on('data', (d) => (e += d)); p.on('close', () => res(e.slice(-800))); }))?.[1]);
+    const gain = Number.isFinite(lu) && lu > -90 ? Math.pow(10, (-40 - lu) / 20) : 1;
+    const env1 = seams.map((T) => `between(t,${(T - 0.6).toFixed(2)},${(T + 0.6).toFixed(2)})*(1-abs(t-${T.toFixed(2)})/0.6)`).join('+');
+    await ff(['-i', '/tmp/joined.mp4', '-i', '/tmp/seam.wav', '-filter_complex',
+      `[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=${gain.toFixed(3)},volume='min(1,1.6*(${env1}))':eval=frame[s];[0:a][s]amix=inputs=2:duration=first:normalize=0[a]`,
+      '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '/tmp/joined-seams.mp4']);
+    await ff(['-y', '-i', '/tmp/joined-seams.mp4', '-c', 'copy', '/tmp/joined.mp4']);
+  }
+}
 await ff(['-i', '/tmp/joined.mp4', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '/tmp/episode.mp4']);
 
 // chapters: one per scene/segment, at least 10s each (YouTube's rule), the first at 0:00

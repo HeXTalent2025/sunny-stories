@@ -77,11 +77,15 @@ console.log('frames rendered in', Math.round((Date.now() - t0) / 1000), 's');
 writeFileSync(`${T}/parts.txt`, Array.from({ length: PARTS }, (_, k) => `file '${T}/part-${k}.mp4'`).join('\n'));
 // the place's own sound (made in code, scripts/sound.mjs) and footsteps, well under the voices
 const { ambienceWav } = await import('./sound.mjs');
-writeFileSync(`${T}/amb.wav`, ambienceWav(sounds.env, DUR + 0.5, sounds.steps));
+writeFileSync(`${T}/amb.wav`, ambienceWav(sounds.env, DUR + 0.5, sounds.steps, sounds.wind || 0));
+// the bed's level follows the camera (scene-core sounds.perspective), easing 0.4 s into each cut
+const persp = sounds.perspective || [[0, 1]];
+const perspExpr = persp.reduce((acc, [from, g], i) => // the latest cut is checked first (outermost if)
+   { const prev = i ? persp[i - 1][1] : g; return `if(gte(t,${from.toFixed(2)}),${prev.toFixed(3)}+(${(g - prev).toFixed(3)})*min(1,(t-${from.toFixed(2)})/0.4),${acc})`; }, persp[0][1].toFixed(3));
 const lufs = Number(/I:\s+(-?[\d.]+) LUFS/.exec(execFileSync('bash', ['-c', `"${FFMPEG}" -hide_banner -i ${T}/amb.wav -af ebur128 -f null - 2>&1 | tail -12`], { encoding: 'utf8' }))?.[1]);
 const bedGain = Number.isFinite(lufs) && lufs > -90 ? Math.pow(10, (Number(process.env.BED_LUFS || -40) - lufs) / 20) : 1; // the bed at -40 LUFS, as Jeff set it
 const { fxWav } = await import('./sound.mjs');
 writeFileSync(`${T}/fx.wav`, fxWav(sounds.fx || [], DUR + 0.5)); // action sounds and stings, at their own level under the voices
 execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', `${T}/parts.txt`, '-i', `${T}/voice.mp3`, '-i', `${T}/amb.wav`, '-i', `${T}/fx.wav`,
-  '-filter_complex', `[2:a]volume=${bedGain.toFixed(3)}[b];[3:a]volume=${Number(process.env.FX_GAIN || 0.7)}[fx];[1:a][b][fx]amix=inputs=3:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo[a]`, '-map', '0:v', '-map', '[a]', '-t', String(DUR), '-vf', img.look === 'paper' ? 'format=yuv420p' : 'noise=alls=3:allf=t,format=yuv420p', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
+  '-filter_complex', `[2:a]volume=${bedGain.toFixed(3)},volume='${perspExpr}':eval=frame[b];[3:a]volume=${Number(process.env.FX_GAIN || 0.7)}[fx];[1:a][b][fx]amix=inputs=3:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo[a]`, '-map', '0:v', '-map', '[a]', '-t', String(DUR), '-vf', img.look === 'paper' ? 'format=yuv420p' : 'noise=alls=3:allf=t,format=yuv420p', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
 console.log('done', out, DUR);

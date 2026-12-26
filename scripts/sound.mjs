@@ -1,3 +1,4 @@
+import { breeze } from './scenery.mjs';
 // The sound of each setting, made in code (no paid sound generation, nothing to licence), and footsteps for walks.
 // ambienceWav(env, seconds, steps) → a mono 44.1 kHz WAV, already at bed level: about -40 dBFS RMS, well under the
 // voices (mastered to -16 LUFS), as Jeff asked for the surf bed. Events (gulls, birds, drips, footsteps) sit a little above.
@@ -82,9 +83,15 @@ function bed(env, n, seconds, r) {
   return norm(wind(env === 'none' ? 500 : 800, 4, 0.6)); // bush, rainforest, lookout, plain air
 }
 
-export function ambienceWav(env = 'none', seconds = 30, steps = []) {
+export function ambienceWav(env = 'none', seconds = 30, steps = [], wind = 0) {
   const n = Math.ceil(seconds * SR), r = rng(Math.round(seconds * 1000) + env.length * 7919);
   const out = bed(env, n, seconds, r);
+  // THE BREEZE YOU CAN HEAR (Jeff, 26 Dec 2026): soft airy gusts that rise and fall with the same breeze() that moves
+  // the grass, hair and hat brims on screen, so a gust you see is a gust you hear. wind 0..1 from scene-core (WINDY).
+  if (wind > 0) {
+    const air = highpass(lowpass(pink(n, r), 2400), 350), k = BED_RMS / (rms(air) || 1);
+    for (let i = 0; i < n; i++) { const g = Math.max(0, breeze(i / SR) + 0.25); out[i] += air[i] * k * 0.5 * wind * g * g; }
+  }
   const ev = (every, fn) => { for (let t = 1 + r() * every; t < seconds - 1; t += every * (0.6 + r() * 0.8)) fn(t); };
   if (env === 'beach') ev(11, (t) => gull(out, t, r, 0.018));
   if (['bush', 'lookout'].includes(env)) ev(5, (t) => chirps(out, t, r, 3 + Math.floor(r() * 4), 2600, 4800, 0.02));

@@ -153,6 +153,18 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
   // ---- the setting's own life (stage.env). Everything is drawn in the place's space and culled off camera ----
   const ENV = stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none');
+  // how windy the place is: the breeze in hair, hats, pages and grass (stage.wind overrides)
+  const WINDY = stage.wind ?? ({ beach: 1, lookout: 1, river: 0.7, bush: 0.6, desert: 0.8, snow: 0.6, rain: 0.7, rainforest: 0.3, night: 0.3, city: 0.3, indoor: 0 }[ENV] ?? 0.5);
+  // LIGHT THROUGH THE MORNING (Jeff, 26 Dec 2026): each scene's place in the episode sets the light, so the whole
+  // episode feels like one real day: low golden sun at the start, clearer and brighter as it goes on. A warm wash, a
+  // soft sun glow from one side, a gentle vignette; glints on the water brighten with the warmth. stage.light
+  // {warmth 0..0.25, sunX, sunY (0..1 of the frame)} overrides; indoor and night places get the vignette only.
+  const ORDER = ep.script.scenes.filter((q) => q.id !== ep.hook), FRAC = ORDER.length > 1 ? Math.max(0, ORDER.findIndex((q) => q.id === SCENE)) / (ORDER.length - 1) : 0;
+  const OUTDOOR = !['indoor', 'night', 'city'].includes(ENV);
+  const LIGHT = { warmth: stage.light?.warmth ?? (OUTDOOR ? 0.13 - 0.08 * FRAC : 0), sunX: stage.light?.sunX ?? 0.84, sunY: stage.light?.sunY ?? (0.06 - 0.3 * FRAC) };
+  const lightOver = `<defs><radialGradient id="sunglow" cx="${LIGHT.sunX}" cy="${LIGHT.sunY}" r="0.8"><stop offset="0" stop-color="#fff1c4" stop-opacity="${(LIGHT.warmth * 2.6).toFixed(3)}"/><stop offset="1" stop-color="#fff1c4" stop-opacity="0"/></radialGradient>
+    <radialGradient id="vignette" cx="0.5" cy="0.52" r="0.78"><stop offset="0.62" stop-color="#2a1d10" stop-opacity="0"/><stop offset="1" stop-color="#2a1d10" stop-opacity="0.16"/></radialGradient></defs>
+    ${LIGHT.warmth > 0 ? `<rect width="${W}" height="${H}" fill="#ffc46e" opacity="${(LIGHT.warmth * 0.55).toFixed(3)}"/><rect width="${W}" height="${H}" fill="url(#sunglow)"/>` : ''}<rect width="${W}" height="${H}" fill="url(#vignette)"/>`;
   const horizon = (mark?.horizonY ?? 0.5) * H, shore = (mark?.shoreY ?? 0.6) * H;
   const sparks = ['beach', 'river'].includes(ENV) && mark?.horizonY != null && mark?.shoreY != null && shore > horizon + 10
     ? Array.from({ length: 46 }, (_, i) => ({ x: rnd(i) * W, y: horizon + 6 + rnd(i + 99) * (shore - horizon - 12), w: 6 + rnd(i + 7) * 16, sp: 0.6 + rnd(i + 3) * 1.6, ph: rnd(i + 5) * 6.28 }))
@@ -165,7 +177,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   function ambient(t, c) {
     const vw = W / c.z, vh = H / c.z, inView = (x, y, m = 40) => x > c.cx - vw / 2 - m && x < c.cx + vw / 2 + m && y > c.cy - vh / 2 - m && y < c.cy + vh / 2 + m;
     let out = '';
-    out += sparks.map((g) => { if (!inView(g.x, g.y)) return ''; const o = Math.pow(Math.max(0, Math.sin(t * g.sp + g.ph)), 6) * 0.85; if (o < 0.04) return '';
+    out += sparks.map((g) => { if (!inView(g.x, g.y)) return ''; const o = Math.min(1, Math.pow(Math.max(0, Math.sin(t * g.sp + g.ph)), 6) * 0.85 * (1 + LIGHT.warmth * 4)); // sun glints, brighter in low sun if (o < 0.04) return '';
       const persp = 0.5 + 0.5 * (g.y - horizon) / Math.max(1, shore - horizon);
       return `<rect x="${(g.x + Math.sin(t * 0.3 + g.ph) * 6).toFixed(1)}" y="${g.y.toFixed(1)}" width="${(g.w * persp).toFixed(1)}" height="${(2.2 * persp + 0.8).toFixed(1)}" rx="1.5" fill="#ffffff" opacity="${o.toFixed(2)}"/>`; }).join('');
     out += flyers.map((g) => { const k = (t - g.at) / g.dur; if (k < 0 || k > 1) return '';
@@ -419,7 +431,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       }
       if (!seen(c, pos.x - 260 * pos.scale, pos.y - 1060 * pos.scale, pos.x + 260 * pos.scale, pos.y + 10)) return '';
       const wholeP = inside(c, pos.x - 260 * pos.scale, pos.y - 1060 * pos.scale, pos.x + 260 * pos.scale, pos.y + 10);
-      return (s => (wholeP ? s : s.replace(/ filter="url\(#(lift|paper)\)"/g, '')))(BUILD[p.who][0]({ ...pos, t, vis: W_.laugh > 0.4 ? '' : vis, mouth, blink, arm, point: W_.point > 0.4 && !open ? 1 : 0, look, nod: nod + listenNod, write: W_.write, crouch: W_.crouch, face, lookY, binocs: W_.binoculars, phone: phone > 0.5 ? 1 : 0 }));
+      return (s => (wholeP ? s : s.replace(/ filter="url\(#(lift|paper)\)"/g, '')))(BUILD[p.who][0]({ ...pos, t, vis: W_.laugh > 0.4 ? '' : vis, mouth, blink, arm, point: W_.point > 0.4 && !open ? 1 : 0, look, nod: nod + listenNod, write: W_.write, crouch: W_.crouch, face, lookY, binocs: W_.binoculars, phone: phone > 0.5 ? 1 : 0, wind: WINDY * (pos.facing < 0 ? -1 : 1) }));
     }).join('');
   }
 
@@ -485,12 +497,21 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     else if (pts.filter(onScreen).length) shot = { kind: `point:${pts.join()}`, cam: pointShot([...new Set(pts.filter(onScreen))], l.start) };
     else if (!onScreen(l.who) || Math.abs(posAt(people.find((q) => q.who === l.who), l.start).x - W / 2) > W * 0.55) shot = { kind: 'wide', cam: WIDE };              // narration: the whole picture
     else if (opens.length) shot = { kind: 'wide', cam: WIDE };                   // "this is the place": show the place
-    else if (l.end - l.start >= 1.4 || (l.end - l.start >= 0.9 && cur !== `close:${l.who}`)) shot = { kind: `close:${l.who}`, cam: closeOn(l.who, l.start) };
+    // a short line from someone new (a punchline: "Still no.", "I just did.") gets its own close-up (Jeff, 26 Dec 2026)
+    else if (l.end - l.start >= 1.4 || (l.end - l.start >= 0.45 && cur !== `close:${l.who}`)) shot = { kind: `close:${l.who}`, cam: closeOn(l.who, l.start) };
     else return; // a very short line stays on the current shot
     const from = Math.max(i === 0 ? openUntil : 0, l.start - 0.2);
     const last = shots.at(-1);
     if (last.kind === shot.kind) return;
-    if ((from - last.from < 1.2 && shots.length > 1) || (stage.openClose && shots.length === 1 && i === 0)) { shots[shots.length - 1] = { ...shot, from: last.from }; return; } // no cuts closer than 1.2s
+    // no cuts closer than 1.2s (0.8s for a quick line); a cut that comes too soon starts a little later if that still catches the line
+    const quick = l.end - l.start < 1.4 && shot.kind.startsWith('close:'), gap = quick ? 0.8 : 1.2;
+    if (from - last.from < gap && shots.length > 1 && !(stage.openClose && shots.length === 1 && i === 0)) {
+      const later = last.from + gap;
+      if (later < l.end - (quick ? 0.25 : 0.35)) shots.push({ ...shot, from: later });
+      else if (!quick) shots[shots.length - 1] = { ...shot, from: last.from };
+      return;
+    }
+    if (stage.openClose && shots.length === 1 && i === 0) { shots[0] = { ...shot, from: 0 }; return; }
     shots.push({ ...shot, from });
   });
   // 'hello' moments: a wave with cam:true cuts to that character, looking out at the audience (Jeff, 17 Dec: scene 1 introductions)
@@ -508,6 +529,23 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const who = l && people.some((q) => q.who === l.who) ? l.who : null;
     shots.splice(i + 1, 0, { kind: who ? `close:${who}` : 'wide', cam: who ? closeOn(who, at) : WIDE, from: at, to: s.to }); s.to = at; i++;
   }
+  // a wide or pointing shot held over 8s (Jeff, 26 Dec 2026): once the place has been seen (3.5s), cut in to whoever is
+  // talking, then back to the wide if there's a long stretch after; lines being pointed through keep the place in view
+  for (let i = 0; i < shots.length; i++) {
+    const s = shots[i]; if (!(s.kind === 'wide' || s.kind.startsWith('point:')) || s.to - s.from <= 8 || stage.wide) continue;
+    const ins = []; let lastCut = s.from;
+    times.forEach((l, li) => {
+      if (l.start < s.from + 3.5 || l.start > s.to - 1.2 || l.end - l.start < 0.9) return;
+      if (!people.some((q) => q.who === l.who) || pointMoves.some((m) => li >= m.from && li <= m.to)) return;
+      const from = l.start - 0.2; if (from - lastCut < 2.2) return;
+      ins.push({ kind: `close:${l.who}`, cam: closeOn(l.who, l.start), from, lineEnd: l.end }); lastCut = from;
+    });
+    if (!ins.length) continue;
+    const back = ins.at(-1).lineEnd + 0.4, tail = s.to - back > 3 ? [{ kind: s.kind, cam: s.cam, from: back }] : [];
+    shots.splice(i + 1, 0, ...ins.map(({ lineEnd, ...q }) => q), ...tail);
+    i += ins.length + tail.length;
+  }
+  shots.forEach((s, i) => { s.to = shots[i + 1]?.from ?? DUR; });
   // a close shot held longer than 7s cuts to a mid shot of the speaker and whoever stands nearest, halfway through
   for (let i = 0; i < shots.length; i++) {
     const s = shots[i];
@@ -526,7 +564,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   function camAt(t) {
     const s = shots.findLast((q) => t >= q.from) || shots[0];
     const k = (t - s.from) / Math.max(1, s.to - s.from);           // a slow push in across each shot
-    const push = stage.openClose && s === shots[0] ? 0.3 : 0.035;     // the hook's question: a real push in on the asker
+    const push = stage.openClose && s === shots[0] ? 0.3 : s.to - s.from > 8 ? 0.1 : 0.035; // the hook: a real push in; a long hold: a slow, noticeable drift in
     return clampCam({ z: s.cam.z * (1 + push * k), cx: s.cam.cx, cy: s.cam.cy - (push > 0.1 ? 60 * k : 0) });
   }
 
@@ -635,7 +673,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     if (FG && fgOp > 0.02) { const v = layerView(c, 1.22), vis = (l, tp, r, b) => r > v.cx - v.vw / 2 && l < v.cx + v.vw / 2 && b > v.cy - v.vh / 2 && tp < v.cy + v.vh / 2;
       const body = foreground(FG, t, W, H, vis); if (body) fg = `<g transform="${layerCam(c, 1.22)}" opacity="${fgOp.toFixed(2)}">${body}</g>`; }
     const lv = layerView(c, 0.9);
-    return `<g transform="${layerCam(c, 0.9)}">${back}${secretLetters(t, lv)}</g><g transform="${layerCam(c, 1)}">${flat(frame(t, f, c))}</g>${fg}`;
+    return `<g transform="${layerCam(c, 0.9)}">${back}${secretLetters(t, lv)}</g><g transform="${layerCam(c, 1)}">${flat(frame(t, f, c))}</g>${fg}${lightOver}`;
   }
   // footfalls for the sound: two steps per stride while anyone walks
   const steps = [];
@@ -661,7 +699,10 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // keep it tasteful: no two sounds within 0.6 s, no two stings within 6 s
   cues.sort((a, b) => a.t - b.t); const fx = []; let lastS = -99;
   for (const c of cues) { if (fx.length && c.t - fx.at(-1).t < 0.6) continue; if (STING.has(c.sound)) { if (c.t - lastS < 6) continue; lastS = c.t; } fx.push(c); }
-  const sounds = { env: stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none'), steps: steps.sort((a, b) => a.t - b.t), fx };
+  const sounds = { env: stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none'), steps: steps.sort((a, b) => a.t - b.t), fx, wind: WINDY,
+    // SOUND FOLLOWS THE CAMERA (Jeff, 26 Dec 2026): the place's sound fuller on wide shots, tucked back on close-ups and
+    // prop looks (as a real microphone would hear it), easing over 0.4 s at each cut. [from, gain] per shot.
+    perspective: shots.map((q) => [q.from, q.kind === 'wide' || q.kind.startsWith('point:') ? 1.15 : q.kind.startsWith('mid:') ? 0.9 : 0.68]) };
 
   // where each of the cast is on screen at time t (for placing overlays clear of them); none during a prop close-up
   function castBoxes(t) {

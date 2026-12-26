@@ -1,4 +1,5 @@
 // Cut-paper puppets for Sunny Stories episodes. Each character is built once from flat paper shapes (the approved
+import { breeze } from './scenery.mjs';
 // cast's colours and clothes), with moving parts: head (tilt, blink, mouth), a front arm on a shoulder pivot, a body bob.
 // Units: 1000 = a character's full height, feet at (0,0), facing right. Mirror with facing:-1.
 
@@ -37,7 +38,8 @@ function shapeMouth(x, y, w, m, shape, lip, tongue) {
   return null;
 }
 // mouth: 0 closed … 1 wide. blink: 0 open … 1 shut.
-function granHead({ mouth = 0, blink = 0, look = 0, lookY = 0, face = '', vis = '' }) {
+function granHead({ mouth = 0, blink = 0, look = 0, lookY = 0, face = '', vis = '', t = 0, wind = 0 }) {
+  const b = breeze(t) * wind; // loose wisps lift in the gusts
   const ey = 6 * lookY, brow = face === 'wow' ? -14 : face === 'think' ? -6 : 0;
   const ex = 6 * look; // eyes drift towards what she looks at
   const eye = (x) => blink > 0.5
@@ -55,6 +57,9 @@ function granHead({ mouth = 0, blink = 0, look = 0, lookY = 0, face = '', vis = 
   <g filter="url(#lift)">
     <circle cx="-128" cy="-790" r="70" fill="${C.hair}" stroke="${C.hairD}" stroke-width="4"/><path d="M-176 -800 Q-128 -770 -80 -800" stroke="${C.hairD}" stroke-width="4" fill="none"/><path d="M-170 -770 Q-128 -748 -86 -770" stroke="${C.hairD}" stroke-width="3" fill="none"/>
     <path d="M-128 -760 Q-140 -900 -10 -912 Q110 -915 128 -800 L120 -760 Z" fill="${C.hair}" stroke="${C.hairD}" stroke-width="4"/>
+    <path d="M-150 -846 Q${(-178 - 10 * b).toFixed(1)} ${(-880 - 8 * b).toFixed(1)} ${(-196 - 24 * b).toFixed(1)} ${(-866 - 14 * b).toFixed(1)}" stroke="${C.hairD}" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M-40 -910 Q${(-62 - 8 * b).toFixed(1)} ${(-946 - 6 * b).toFixed(1)} ${(-92 - 22 * b).toFixed(1)} ${(-944 - 12 * b).toFixed(1)}" stroke="${C.hair}" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <path d="M-40 -910 Q${(-62 - 8 * b).toFixed(1)} ${(-946 - 6 * b).toFixed(1)} ${(-92 - 22 * b).toFixed(1)} ${(-944 - 12 * b).toFixed(1)}" stroke="${C.hairD}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.6"/>
     <circle cx="4" cy="-768" r="124" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/>
     <path d="M-120 -790 Q-118 -880 -30 -890 Q-80 -850 -95 -760 Q-108 -720 -122 -735 Z" fill="${C.hair}" stroke="${C.hairD}" stroke-width="4"/>
     <ellipse cx="-96" cy="-760" rx="20" ry="28" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/><circle cx="-98" cy="-726" r="10" fill="#f6f1e6" stroke="#cfc6b4" stroke-width="3"/>
@@ -164,7 +169,7 @@ const leg = (pose, hip, knee, ankle, thigh, shin, foot) => !pose
   ? null
   : `<g transform="rotate(${(-pose.hip).toFixed(2)} ${hip[0]} ${hip[1]})">${thigh}<g transform="rotate(${pose.knee.toFixed(2)} ${knee[0]} ${knee[1]})">${shin}<g transform="rotate(${(pose.ankle).toFixed(2)} ${ankle[0]} ${ankle[1]})">${foot}</g></g></g>`;
 
-export function gran({ x, y, scale, facing = 1, t = 0, vis = '', mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0, phone = 0, walk = null, sx = 1 }) {
+export function gran({ x, y, scale, facing = 1, t = 0, wind = 0, vis = '', mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0, phone = 0, walk = null, sx = 1 }) {
   const G = gaitPose('gran', walk);
   if (G && arm >= 60 && !point && !phone && !binocs) arm += G.armNear;
   const bob = G ? 0 : Math.sin(t * 2 * Math.PI / 3.2) * 4;
@@ -213,7 +218,7 @@ export function gran({ x, y, scale, facing = 1, t = 0, vis = '', mouth = 0, blin
         <rect x="-118" y="-372" width="236" height="34" fill="${C.belt}"/>
         <rect x="-16" y="-376" width="34" height="42" rx="4" fill="none" stroke="${C.buckle}" stroke-width="7"/>
       </g>
-      <g transform="rotate(${tilt} 0 -650)">${granHead({ mouth, blink, look, lookY, face, vis })}</g>
+      <g transform="rotate(${tilt} 0 -650)">${granHead({ mouth, blink, look, lookY, face, vis, t, wind })}</g>
       <g transform="translate(96 -596)">${granArm(arm, point, phone)}</g>
     </g>
     </g>
@@ -265,7 +270,7 @@ function samTurtle(cx, cy) {
     <path d="M${cx - 12} ${cy - 13} L${cx - 12} ${cy + 13} M${cx + 12} ${cy - 13} L${cx + 12} ${cy + 13} M${cx - 24} ${cy} L${cx + 24} ${cy}" stroke="#3f7431" stroke-width="2.5" opacity="0.8"/></g>`;
 }
 
-export function ruby({ x, y, scale, facing = 1, t = 0, vis = '', mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, write = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0, walk = null, sx = 1 }) {
+export function ruby({ x, y, scale, facing = 1, t = 0, wind = 0, vis = '', mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, write = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0, walk = null, sx = 1 }) {
   const G = gaitPose('ruby', walk);
   if (G && arm >= 60 && !point && !binocs) arm += G.armNear;
   const bob = G ? 0 : Math.sin(t * 2 * Math.PI / 2.7 + 1) * 4;
@@ -306,8 +311,8 @@ export function ruby({ x, y, scale, facing = 1, t = 0, vis = '', mouth = 0, blin
         <path d="M-104 -340 L104 -340 L112 -250 L8 -250 L0 -280 L-8 -250 L-112 -250 Z" fill="${K.khaki}" stroke="${K.khakiD}" stroke-width="4"/>
       </g>
       <g transform="rotate(${tilt} 0 -590)">
-        <g filter="url(#lift)" fill="${K.rubyHair}">
-          ${curls(-168, -640, 30, 7)}<circle cx="-168" cy="-640" r="34"/><circle cx="-150" cy="-700" r="26"/>
+        <g filter="url(#lift)" fill="${K.rubyHair}" transform="rotate(${(-breeze(t) * wind * 1.6).toFixed(2)} 0 -700)">
+          <g transform="translate(${(-breeze(t - 0.15) * wind * 7).toFixed(1)} ${(-Math.abs(breeze(t - 0.15)) * wind * 3).toFixed(1)})">${curls(-168, -640, 30, 7)}<circle cx="-168" cy="-640" r="34"/><circle cx="-150" cy="-700" r="26"/></g>
           <circle cx="0" cy="-778" r="152"/>
           ${curls(0, -790, 140, 12).replace(/r="[\d.]+"/g, 'r="40"')}
         </g>
@@ -323,7 +328,7 @@ export function ruby({ x, y, scale, facing = 1, t = 0, vis = '', mouth = 0, blin
           ${kidMouth(66, -704, 20, mouth, undefined, undefined, face, vis)}
         </g>
       </g>
-      ${write > 0.5 ? openBook(t, write) : ''}
+      ${write > 0.5 ? openBook(t, write, wind) : ''}
       <g transform="translate(86 -548)">${kidArm(write > 0.5 && !point ? 96 + Math.sin(t * 17) * 4 : arm, 175, K.teal, K.tealD, K.rubySkin, K.rubySkinD, point)}</g>
       ${write > 0.5 && !point ? pencil(86 + 179 * Math.cos((96 + Math.sin(t * 17) * 4) * Math.PI / 180), -548 + 179 * Math.sin((96 + Math.sin(t * 17) * 4) * Math.PI / 180)) : ''}
     </g>
@@ -332,7 +337,8 @@ export function ruby({ x, y, scale, facing = 1, t = 0, vis = '', mouth = 0, blin
 }
 // Ruby writing (Jeff, 24 Dec: "an action for her to actually write in her notepad"): the notebook open in front of her,
 // lines of her writing growing across the page, the pencil in her hand moving in small strokes
-function openBook(t, k) {
+function openBook(t, k, wind = 0) {
+  const lift = Math.max(0, breeze(t) * wind); // the breeze lifts the corner of the right-hand page
   const lines = [0, 1, 2, 3].map((i) => { const grow = Math.max(0, Math.min(1, ((t * 0.55) % 2.4) - i * 0.45)); if (grow <= 0) return '';
     const y0 = -450 + i * 17, n = Math.max(2, Math.round(14 * grow)); let d = `M-14 ${y0}`; for (let j = 1; j <= n; j++) d += ` L${(-14 + j * 5.2).toFixed(1)} ${(y0 - 3 * Math.sin(j * 1.7 + i)).toFixed(1)}`;
     return `<path d="${d}" stroke="#41506a" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`; }).join('');
@@ -343,6 +349,7 @@ function openBook(t, k) {
     <path d="M60 -456 L142 -464 L142 -385 L60 -378Z" fill="#fbf6e6" stroke="#d8ccb0" stroke-width="3"/>
     ${[0, 1, 2, 3].map((i) => `<path d="M68 ${-446 + i * 17} L134 ${-452 + i * 17}" stroke="#c9d6e2" stroke-width="2"/>`).join('')}
     <g transform="translate(0 -2)">${lines}</g>
+    ${lift > 0.08 ? `<path d="M142 -464 L${(142 - 26 * lift).toFixed(1)} ${(-466 - 3 * lift).toFixed(1)} L${(140 - 6 * lift).toFixed(1)} ${(-440 + 4 * lift).toFixed(1)} Z" fill="#efe6cc" stroke="#d8ccb0" stroke-width="2"/>` : ''}
     <path d="M60 -460 L60 -374" stroke="#3f7431" stroke-width="4"/></g>`;
 }
 function pencil(hx, hy) {
@@ -351,7 +358,7 @@ function pencil(hx, hy) {
 }
 export const rubyShoulder = ({ x, y, scale, facing = 1 }) => ({ x: x + 86 * scale * facing, y: y - 548 * scale });
 
-export function sam({ x, y, scale, facing = 1, t = 0, vis = '', mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0, walk = null, sx = 1 }) {
+export function sam({ x, y, scale, facing = 1, t = 0, wind = 0, vis = '', mouth = 0, blink = 0, arm = 80, point = 0, look = 0, nod = 0, step = 0, crouch = 0, face = '', lookY = 0, binocs = 0, walk = null, sx = 1 }) {
   const G = gaitPose('sam', walk);
   if (G && arm >= 60 && !point && !binocs) arm += G.armNear;
   const bob = G ? 0 : Math.sin(t * 2 * Math.PI / 2.2 + 2) * 5;
@@ -412,7 +419,7 @@ export function sam({ x, y, scale, facing = 1, t = 0, vis = '', mouth = 0, blink
         <g filter="url(#lift)">
           <path d="M-110 -770 Q-112 -930 10 -936 Q132 -930 130 -770 Z" fill="${K.hat}" stroke="${K.hatD}" stroke-width="4"/>
           <rect x="-112" y="-800" width="244" height="30" fill="${K.navy}"/>
-          <path d="M-210 -756 Q10 -812 230 -756 Q240 -730 210 -726 Q10 -766 -190 -726 Q-220 -730 -210 -756 Z" fill="${K.hat}" stroke="${K.hatD}" stroke-width="4"/>
+          <path transform="rotate(${(breeze(t - 0.1) * wind * 2.2).toFixed(2)} 10 -760)" d="M-210 ${(-756 - Math.max(0, breeze(t - 0.1)) * wind * 10).toFixed(1)} Q10 -812 230 ${(-756 + Math.min(0, breeze(t - 0.1)) * wind * 10).toFixed(1)} Q240 -730 210 -726 Q10 -766 -190 -726 Q-220 -730 -210 ${(-756 - Math.max(0, breeze(t - 0.1)) * wind * 10).toFixed(1)} Z" fill="${K.hat}" stroke="${K.hatD}" stroke-width="4"/>
         </g>
       </g>
       <g transform="translate(80 -476)">${kidArm(arm, 150, K.yellow, K.yellowD, K.samSkin, K.samSkinD, point)}</g>

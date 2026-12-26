@@ -6,6 +6,10 @@
 //     (0,0), for close-up cutaways. PROPS lists them.
 
 const INK = '#2b2523';
+// THE BREEZE (Jeff, 26 Dec 2026): one wind for the whole frame. Gusts build and ease (-1..1); x delays it across the
+// picture so a gust travels through the grass and reaches the cast a moment later. Puppets use the same function.
+export const breeze = (t, x = 0) => { const u = t - x * 0.0006, g = 0.55 + 0.45 * Math.sin(u * 0.41 + 1.3) * Math.sin(u * 0.17 + 0.4);
+  return (Math.sin(u * 2.1) * 0.55 + Math.sin(u * 3.7 + 1.1) * 0.3 + Math.sin(u * 0.9 + 2.2) * 0.15) * g; };
 const rnd = (i) => { const x = Math.sin(i * 91.7 + 17.3) * 43758.5453; return x - Math.floor(x); };
 
 // a tuft of blades from (x, y): n blades, height h, sway by t
@@ -14,7 +18,7 @@ function tuft(x, y, h, n, cols, t, seed, lean = 0) {
   for (let i = 0; i < n; i++) {
     const a = (i / (n - 1 || 1) - 0.5) * 1.1 + lean + (rnd(seed + i) - 0.5) * 0.3;
     const len = h * (0.6 + 0.4 * rnd(seed + i + 40));
-    const sway = Math.sin(t * 1.3 + seed + i * 0.7) * 0.06;
+    const sway = Math.sin(t * 1.3 + seed + i * 0.7) * 0.025 + (breeze(t, x) + 0.35) * 0.08 * (0.7 + 0.3 * rnd(seed + i + 3)); // leans with the gusts
     const tx = x + Math.sin(a + sway) * len, ty = y - Math.cos(a + sway) * len;
     const mx = x + Math.sin(a * 0.4 + sway) * len * 0.5, my = y - len * 0.55;
     const w = 7 + 5 * rnd(seed + i + 9);
