@@ -18,6 +18,14 @@
   .nums span { font-size:.76rem; color:var(--soft); }
   iframe { width:100%; height:640px; border:0; border-radius:16px; background:#fff; box-shadow:inset 0 0 0 1px var(--line); }
   select { font:inherit; font-size:.9rem; border:1px solid var(--line); border-radius:999px; padding:9px 14px; background:#fff; }
+  .who { overflow-x: auto; }
+  .who table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  .who th { text-align: left; font-weight: 600; color: var(--soft, #4a6070); padding: 8px 10px; border-bottom: 1px solid var(--line, #dbe7ee); white-space: nowrap; }
+  .who td { padding: 10px; border-bottom: 1px solid var(--line, #dbe7ee); vertical-align: top; }
+  .who td:first-child { word-break: break-all; }
+  .who tr.left td { color: var(--soft, #4a6070); text-decoration: line-through; }
+  .who tr.left td:last-child { text-decoration: none; }
+  .muted { color: var(--soft, #4a6070); font-size: .88rem; margin-top: 8px; }
 </style>
 </head>
 <body>
@@ -38,10 +46,17 @@ async function load() {
   const s = await r.json(), sent = Object.values(s.sent || {}).reduce((a, b) => a + b, 0);
   $('#app').innerHTML = `<h1>Emails</h1><p class="lede">Sign-ups from sunnystories.co get a welcome email, then the week’s place every Monday at 6 am.</p>
     <div class="nums"><div class="card"><b>${s.list}</b><span>Signed up</span></div><div class="card"><b>${s.unsubscribed}</b><span>Unsubscribed</span></div><div class="card"><b>${sent}</b><span>Monday emails sent</span></div></div>
+    <h2>Who’s signed up</h2><div id="who" class="who"><p class="muted">Loading…</p></div>
     <h2>Preview</h2>
     <div class="row"><label class="sr" for="kind">Email</label><select id="kind"><option value="weekly">Monday email, week 1</option><option value="welcome">Welcome email</option></select>
       <button class="btn" id="test">Send me a test</button></div>
     <div style="margin-top:12px"><iframe id="pv" title="Email preview"></iframe></div>`;
+  post({ action: 'list' }).then((r) => r.json()).then(({ rows = [] }) => {
+    const when = (t) => (t ? new Date(t).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
+    const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    $('#who').innerHTML = rows.length ? `<table><thead><tr><th scope="col">Email</th><th scope="col">Signed up</th><th scope="col">From</th><th scope="col">Notes</th></tr></thead><tbody>${rows.map((r) => `<tr class="${r.unsubscribed ? 'left' : ''}"><td><a href="mailto:${esc(r.email)}">${esc(r.email)}</a></td><td>${when(r.at)}</td><td>${esc(r.page || '/')}</td><td>${[r.homeschool && 'Homeschool', r.unsubscribed ? 'Unsubscribed' : !r.welcomed && 'No welcome email yet'].filter(Boolean).join(' · ')}</td></tr>`).join('')}</tbody></table>
+      <p class="muted">The form asks only for an email, so there are no names. Times are Queensland.</p>` : '<p class="muted">No one yet.</p>';
+  }).catch(() => { $('#who').innerHTML = '<p class="muted">Couldn’t load the list.</p>'; });
   const show = async () => { const r = await post({ action: 'preview', kind: $('#kind').value, week: 1 }); $('#pv').srcdoc = await r.text(); };
   $('#kind').onchange = show; show();
   $('#test').onclick = async () => { const r = await post({ action: 'test', kind: $('#kind').value, week: 1 }); const j = await r.json(); toast(r.ok ? `Sent to ${j.to}` : 'Couldn’t send the test'); };

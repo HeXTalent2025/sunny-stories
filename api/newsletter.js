@@ -59,6 +59,15 @@ export default async function handler(req, res) {
     for (const p of SEASON) { const n = await redis.scard(`mail_sent:${p.n}`); if (n) sent[p.n] = n; if (p.date > qldToday()) break; }
     return res.json({ ok: true, list, unsubscribed: unsub, sent, today: qldToday() });
   }
+  if (b.action === 'list') { // who's signed up (the form asks only for an email), newest first, with anyone who left
+    const [list, unsub] = await Promise.all([redis.smembers('signup_list'), redis.smembers('signup_unsub')]);
+    const rows = await Promise.all([...(list || []).map((e) => [e, false]), ...(unsub || []).map((e) => [e, true])].map(async ([email, left]) => {
+      const h = (await redis.hgetall(`signup:${email}`)) || {};
+      return { email, at: Number(h.at) || null, homeschool: String(h.homeschool) === '1', page: h.page || '', welcomed: !!h.welcomed, unsubscribed: left };
+    }));
+    rows.sort((a, b) => (b.at || 0) - (a.at || 0));
+    return res.json({ ok: true, rows });
+  }
   if (b.action === 'send') {
     if (!b.confirm) return res.status(400).json({ error: 'Add confirm:true' });
     if (!place || place.date > qldToday()) return res.status(400).json({ error: 'That week has not unlocked yet' });
