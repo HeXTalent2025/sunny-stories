@@ -781,7 +781,7 @@ async function spliceTake(ep, n, sceneId, i, takeUrl, redo) {
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
 const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', lineTakes: 'voices', useTake: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
-  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', undoStage: 'storyboard', chooseLook: 'storyboard', useAlt: 'storyboard', reactions: 'voices', score: 'cut' };
+  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', undoStage: 'storyboard', chooseLook: 'storyboard', useAlt: 'storyboard', setPlace: 'storyboard', setPalette: 'storyboard', reactions: 'voices', score: 'cut' };
 const firstMonday = '2027-01-04';
 const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
 const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -948,7 +948,7 @@ export default async function handler(req, res) {
         const bg = (await put(`episodes/${n}/bg-${s.id}-${tall ? 'tall' : lookKey || 'paint'}-${Date.now().toString(36)}.jpg`, bytes, { access: 'public', contentType: 'image/jpeg', addRandomSuffix: false })).url;
         const cur = images[s.id] || {};
         images[s.id] = tall ? { ...cur, tall: { bg, pass: check?.pass, problems: check?.problems, at: Date.now() } } : trial ? { ...cur, alt: { ...(cur.alt || {}), [lookKey || 'paint']: { bg, pass: check?.pass, problems: check?.problems, at: Date.now() } } }
-          : { ...cur, bg, bgPass: check?.pass, bgProblems: check?.problems, look: lookKey || null };
+          : { ...cur, bg, bgPass: check?.pass, bgProblems: check?.problems, look: lookKey || null, preContinuity: undefined, matchedAt: undefined };
       }));
       await save({ images });
       return res.json({ images });
@@ -1124,6 +1124,20 @@ export default async function handler(req, res) {
       const { look } = req.body;
       if (!PLACE_LOOKS[look]) return res.status(400).json({ error: `look: ${Object.keys(PLACE_LOOKS).join(', ')}` });
       await save({ placeLook: look, placeLookAt: Date.now() });
+      return res.json({ ok: true });
+    }
+    if (action === 'setPlace') { // the colour continuity pass (scripts/continuity.mjs): a matched picture for scenes sharing a place; the original is kept, so the pass can always start again from it
+      const { scenes, bg, from } = req.body, ok = /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//;
+      if (!Array.isArray(scenes) || !scenes.length || !ok.test(bg || '') || scenes.some((id) => !ep.images?.[id])) return res.status(400).json({ error: 'scenes with places, and a Blob url' });
+      const images = { ...ep.images };
+      for (const id of scenes) images[id] = { ...images[id], preContinuity: images[id].preContinuity || from || images[id].bg, bg, matchedAt: Date.now() };
+      await save({ images, continuityAt: Date.now() });
+      return res.json({ ok: true });
+    }
+    if (action === 'setPalette') { // the episode's shared palette (OKLab); episode 1's is the season's reference
+      const pal = (req.body.palette || []).filter((c) => Array.isArray(c) && c.length === 3 && c.every(Number.isFinite)).slice(0, 24);
+      if (!pal.length) return res.status(400).json({ error: 'palette' });
+      await save({ palette: pal });
       return res.json({ ok: true });
     }
     if (action === 'useAlt') { // put a trial look into use for a scene (the version Jeff saw when he chose)

@@ -133,6 +133,7 @@
   @media (max-width: 560px) { details.sc > summary { grid-template-columns: 72px minmax(0, 1fr); } details.sc > summary .chip { grid-column: 2; justify-self: start; } details.sc > summary img, .nothumb { width: 72px; } .vrow { grid-template-columns: 1fr; gap: 2px; } .photo-row { grid-template-columns: 1fr 1fr; } .photo-row > div { grid-column: 1 / -1; } }
   .sent { margin: 0; padding: 10px 14px; border-radius: 12px; background: #e3f3e8; color: var(--ink); font-size: .95rem; } .sent b { color: var(--ok); } .sent ul { margin: 6px 0 0; padding-left: 1.2em; }
   .looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; } .looks figure { margin: 0; } .looks img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; display: block; } .looks figcaption { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-top: 6px; }
+  .places { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; } .places figure { margin: 0; } .places img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; display: block; } .places figcaption { font-size: .78rem; color: var(--soft); margin-top: 3px; }
 </style>
 <script src="/admin-shell.js"></script>
 </head>
@@ -176,9 +177,17 @@ async function load() {
     ${extras(e, prob)}`;
 }
 let OPEN = null;
+// Every place in the episode side by side, in story order, so the colours can be checked for continuity.
+function placesStrip(e) {
+  const seen = new Set(), list = (e.script?.scenes || []).filter((s) => { const u = e.images?.[s.id]?.bg; if (!u || seen.has(u)) return false; seen.add(u); return true; });
+  if (!list.length) return '';
+  return `<section class="track" aria-labelledby="pl"><div class="track-head"><h2 id="pl">The places, side by side</h2><p>${e.continuityAt ? 'Colours matched across the episode' : 'Colours not matched yet'}</p></div>
+    <div class="places">${list.map((s) => `<figure><img src="${esc(e.images[s.id].bg)}" alt="" loading="lazy"><figcaption>${esc(s.title)}</figcaption></figure>`).join('')}</div></section>`;
+}
 // Looks for the places, side by side (Jeff, 26 Dec): the current one and each trial, with the cast standing in it.
 const LOOK_NAME = { paint: 'Painted', paper: 'Cut paper (now)', bold: 'Bold and simple', diorama: 'Paper diorama', storybook: 'Storybook painting', shapes: 'Clean shapes' };
 function looksHtml(e) {
+  if (e.placeLook) return placesStrip(e);
   const ids = (e.script?.scenes || []).map((x) => x.id).filter((id) => Object.keys(e.images?.[id]?.alt || {}).some((k) => k !== 'paper' || e.images[id].look !== 'paper'));
   if (!ids.length) return '';
   return `<section class="track" aria-labelledby="lk"><div class="track-head"><h2 id="lk">Choose a look for the places</h2><p>The same view drawn different ways. Pick the one that feels most like the show; every place is then redrawn that way.</p></div>
