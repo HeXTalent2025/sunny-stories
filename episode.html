@@ -341,7 +341,7 @@ function boardHtml(s, i, img, st, bd) {
   return `<div class="board"><div class="board-head"><h3>${i + 1}. ${esc(s.title)}</h3>${state}</div>
     <div class="strip">${bd.stills.map((x) => `<figure><img src="${esc(x.url)}" alt="${esc(SHOT(x.kind))} at ${x.t.toFixed(1)} seconds" loading="lazy"><figcaption>${esc(SHOT(x.kind))} · ${x.t.toFixed(1)}s</figcaption></figure>`).join('')}</div>
     <p class="staging">${stagingWords(st)}${st?.why ? ` <span>${esc(st.why)}</span>` : ''}</p>
-    ${st?.actingWhy ? `<p class="staging"><b>Acting:</b> ${esc(st.actingWhy)}</p>` : ''}
+    ${st?.actingWhy ? `<p class="staging"><b>Acting:</b> ${esc(st.actingWhy.replace(/\bSunny\b(?! Stories)/g, "Gran's van"))}</p>` : ''}
     ${img?.bg ? `<details class="place"><summary>The painted place on its own</summary><img src="${esc(img.bg)}" alt="The painted place for scene ${i + 1}" loading="lazy"></details>` : ''}
     <form class="review" data-review="${esc(s.id)}">
       <label class="sr" for="note-${esc(s.id)}">Notes on scene ${i + 1}</label>

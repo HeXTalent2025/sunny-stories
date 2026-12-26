@@ -155,7 +155,7 @@ async function draftActing(scene, st, timings) {
   const cast = Object.entries(st?.cast || {}).map(([k, c]) => `${k} at x ${(+c.x).toFixed(2)} facing ${c.facing > 0 ? 'right' : 'left'}`).join('; ');
   const ask = `You are the animation director on Gran's Van, a cut-paper puppet series for children, aiming for the acting of the best animated shows in the world (Bluey, Hey Duggee). Plan the performance for one scene.
 
-Characters: Gran (warm, dry, unflappable: small, precise reactions; a proud look, a dry smirk, a slow nod), Ruby (8, careful, earnest, a planner: thinks, writes, rolls her eyes at Sam, unsure then proud), Sam (6, all-in, physical, funny without trying: runs ahead, jumps, crouches to look, grins, giggles, big wows).
+The van is always called "Gran's van" (never Sunny). Characters: Gran (warm, dry, unflappable: small, precise reactions; a proud look, a dry smirk, a slow nod), Ruby (8, careful, earnest, a planner: thinks, writes, rolls her eyes at Sam, unsure then proud), Sam (6, all-in, physical, funny without trying: runs ahead, jumps, crouches to look, grins, giggles, big wows).
 Who is on stage: ${cast || 'see the lines'}. x runs 0 (left) to 1 (right) of the picture; keep everyone between 0.1 and 0.9 and at least 0.12 apart.
 Existing staged moves (keep in mind, don't repeat): ${JSON.stringify((st?.moves || []).filter((m) => !['word', 'secret'].includes(m.kind)))}
 
@@ -176,7 +176,7 @@ Reply with JSON only: {"acting": [moves], "why": "one sentence"}`;
   const who = new Set(Object.keys(st?.cast || {}));
   const acting = (out.acting || []).filter((m) => m && ACT_KINDS.includes(m.kind) && (!who.size || who.has(m.who)) && (m.from != null || m.at != null))
     .map((m) => ({ ...m, ...(m.toX != null ? { toX: Math.min(0.9, Math.max(0.1, +m.toX)) } : {}), ...(m.dur != null ? { dur: Math.min(8, Math.max(0.3, +m.dur)) } : {}) }));
-  return { acting, why: out.why || '' };
+  return { acting, why: String(out.why || '').replace(/\bSunny\b(?! Stories)/g, "Gran's van") };
 }
 
 /** Second read: every claim about the place must be one of the given facts. Returns problems (empty = clean). */
