@@ -155,17 +155,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const ENV = stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none');
   // how windy the place is: the breeze in hair, hats, pages and grass (stage.wind overrides)
   const WINDY = stage.wind ?? ({ beach: 1, lookout: 1, river: 0.7, bush: 0.6, desert: 0.8, snow: 0.6, rain: 0.7, rainforest: 0.3, night: 0.3, city: 0.3, indoor: 0 }[ENV] ?? 0.5);
-  // LIGHT THROUGH THE MORNING (Jeff, 26 Dec 2026): each scene's place in the episode sets the light, so the whole
-  // episode feels like one real day: low golden sun at the start, clearer and brighter as it goes on. A warm wash, a
-  // soft sun glow from one side, a gentle vignette; glints on the water brighten with the warmth. stage.light
-  // {warmth 0..0.25, sunX, sunY (0..1 of the frame)} overrides; indoor and night places get the vignette only.
-  const ORDER = ep.script.scenes.filter((q) => q.id !== ep.hook), FRAC = ORDER.length > 1 ? Math.max(0, ORDER.findIndex((q) => q.id === SCENE)) / (ORDER.length - 1) : 0;
-  const OUTDOOR = !['indoor', 'night', 'city'].includes(ENV);
-  const LIGHT = { warmth: stage.light?.warmth ?? (OUTDOOR ? 0.17 - 0.09 * FRAC : 0), sunX: stage.light?.sunX ?? 0.84, sunY: stage.light?.sunY ?? (0.06 - 0.3 * FRAC) };
-  const lightOver = `<defs><radialGradient id="sunglow" cx="${LIGHT.sunX}" cy="${LIGHT.sunY}" r="1.0"><stop offset="0" stop-color="#fff0bf" stop-opacity="${Math.min(0.55, LIGHT.warmth * 3.2).toFixed(3)}"/><stop offset="0.45" stop-color="#ffe2a0" stop-opacity="${(LIGHT.warmth * 1.1).toFixed(3)}"/><stop offset="1" stop-color="#ffd890" stop-opacity="0"/></radialGradient>
-    <linearGradient id="skywarm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb35c" stop-opacity="${(LIGHT.warmth * 0.9).toFixed(3)}"/><stop offset="0.55" stop-color="#ffc46e" stop-opacity="${(LIGHT.warmth * 0.35).toFixed(3)}"/><stop offset="1" stop-color="#ffc46e" stop-opacity="${(LIGHT.warmth * 0.25).toFixed(3)}"/></linearGradient>
-    <radialGradient id="vignette" cx="0.5" cy="0.52" r="0.78"><stop offset="0.62" stop-color="#2a1d10" stop-opacity="0"/><stop offset="1" stop-color="#2a1d10" stop-opacity="0.16"/></radialGradient></defs>
-    ${LIGHT.warmth > 0 ? `<rect width="${W}" height="${H}" fill="url(#skywarm)"/><rect width="${W}" height="${H}" fill="url(#sunglow)"/>` : ''}<rect width="${W}" height="${H}" fill="url(#vignette)"/>`;
+  // (A morning-light grade was tried on 26 Dec 2026 and removed the same day: Jeff found it softened the cast. No overlay on the frame.)
   const horizon = (mark?.horizonY ?? 0.5) * H, shore = (mark?.shoreY ?? 0.6) * H;
   const sparks = ['beach', 'river'].includes(ENV) && mark?.horizonY != null && mark?.shoreY != null && shore > horizon + 10
     ? Array.from({ length: 46 }, (_, i) => ({ x: rnd(i) * W, y: horizon + 6 + rnd(i + 99) * (shore - horizon - 12), w: 6 + rnd(i + 7) * 16, sp: 0.6 + rnd(i + 3) * 1.6, ph: rnd(i + 5) * 6.28 }))
@@ -178,7 +168,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   function ambient(t, c) {
     const vw = W / c.z, vh = H / c.z, inView = (x, y, m = 40) => x > c.cx - vw / 2 - m && x < c.cx + vw / 2 + m && y > c.cy - vh / 2 - m && y < c.cy + vh / 2 + m;
     let out = '';
-    out += sparks.map((g) => { if (!inView(g.x, g.y)) return ''; const o = Math.min(1, Math.pow(Math.max(0, Math.sin(t * g.sp + g.ph)), 6) * 0.85 * (1 + LIGHT.warmth * 4)); // sun glints, brighter in low sun if (o < 0.04) return '';
+    out += sparks.map((g) => { if (!inView(g.x, g.y)) return ''; const o = Math.pow(Math.max(0, Math.sin(t * g.sp + g.ph)), 6) * 0.85; if (o < 0.04) return '';
       const persp = 0.5 + 0.5 * (g.y - horizon) / Math.max(1, shore - horizon);
       return `<rect x="${(g.x + Math.sin(t * 0.3 + g.ph) * 6).toFixed(1)}" y="${g.y.toFixed(1)}" width="${(g.w * persp).toFixed(1)}" height="${(2.2 * persp + 0.8).toFixed(1)}" rx="1.5" fill="#ffffff" opacity="${o.toFixed(2)}"/>`; }).join('');
     out += flyers.map((g) => { const k = (t - g.at) / g.dur; if (k < 0 || k > 1) return '';
@@ -686,7 +676,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     if (FG && fgOp > 0.02) { const v = layerView(c, 1.22), vis = (l, tp, r, b) => r > v.cx - v.vw / 2 && l < v.cx + v.vw / 2 && b > v.cy - v.vh / 2 && tp < v.cy + v.vh / 2;
       const body = foreground(FG, t, W, H, vis); if (body) fg = `<g transform="${layerCam(c, 1.22)}" opacity="${fgOp.toFixed(2)}">${body}</g>`; }
     const lv = layerView(c, 0.9);
-    return `<g transform="${layerCam(c, 0.9)}">${back}${secretLetters(t, lv)}</g><g transform="${layerCam(c, 1)}">${flat(frame(t, f, c))}</g>${fg}${lightOver}`;
+    return `<g transform="${layerCam(c, 0.9)}">${back}${secretLetters(t, lv)}</g><g transform="${layerCam(c, 1)}">${flat(frame(t, f, c))}</g>${fg}`;
   }
   // footfalls for the sound: two steps per stride while anyone walks
   const steps = [];
