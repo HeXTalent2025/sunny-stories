@@ -171,22 +171,26 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     out += sparks.map((g) => { if (!inView(g.x, g.y)) return ''; const o = Math.pow(Math.max(0, Math.sin(t * g.sp + g.ph)), 6) * 0.85; if (o < 0.04) return '';
       const persp = 0.5 + 0.5 * (g.y - horizon) / Math.max(1, shore - horizon);
       return `<rect x="${(g.x + Math.sin(t * 0.3 + g.ph) * 6).toFixed(1)}" y="${g.y.toFixed(1)}" width="${(g.w * persp).toFixed(1)}" height="${(2.2 * persp + 0.8).toFixed(1)}" rx="1.5" fill="#ffffff" opacity="${o.toFixed(2)}"/>`; }).join('');
-    // A LIVED-IN PLACE (Jeff, 26 Dec 2026): far-off life on a beach or river, tiny and muted so it never pulls focus: a sailing
-    // boat crossing on the horizon, a surfer waiting for a wave, two people and a dog walking the waterline (stage.life:false: none)
-    if (['beach', 'river'].includes(ENV) && mark?.horizonY != null && mark?.shoreY != null && shore > horizon + 20 && stage.life !== false) {
-      const sd = (SCENE.charCodeAt(1) || 3) % 7, ink = '#4a5560', depth = shore - horizon;
-      const bx = wrap(-80 + (t + sd * 9) * 14, W + 160) - 80, by = horizon + 3; // the boat
-      if (inView(bx, by)) out += `<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)})" opacity="0.85"><path d="M-16 0 L16 0 L11 6 L-11 6 Z" fill="${ink}"/><path d="M0 -1 L0 -24 L13 -2 Z" fill="#f4efe2" stroke="${ink}" stroke-width="1.2"/></g>`;
-      if (ENV === 'beach') {
-        const sx = W * (0.62 + 0.05 * Math.sin(t * 0.05 + sd)), sy = horizon + depth * 0.55 + Math.sin(t * 1.6 + sd) * 2.5; // the surfer, bobbing
-        if (inView(sx, sy)) out += `<g transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)})" opacity="0.8"><path d="M-12 2 L12 2" stroke="#e8d9b0" stroke-width="3.5" stroke-linecap="round"/><rect x="-3" y="-11" width="6" height="12" rx="3" fill="${ink}"/><circle cx="0" cy="-14" r="3.2" fill="${ink}"/></g>`;
+    // A LIVED-IN PLACE (Jeff, 26 Dec 2026): far-off life, tiny and muted, ONLY where staging found it in this picture
+    // (stage.life {boatY, surfer {x,y}, walkY, walkX [l, r]}, fractions of the place; Jeff 26 Dec: a boat sailed across
+    // the sky where the sea's horizon was hidden behind land, so nothing is guessed from the landmark's lines any more)
+    const LIFE = stage.life && typeof stage.life === 'object' ? stage.life : null;
+    if (LIFE) {
+      const sd = (SCENE.charCodeAt(1) || 3) % 7, ink = '#4a5560';
+      if (LIFE.boatY != null) { const bx = wrap(-80 + (t + sd * 9) * 14, W + 160) - 80, by = LIFE.boatY * H + 2; // a boat sailing along the horizon
+        if (inView(bx, by)) out += `<g transform="translate(${bx.toFixed(1)} ${by.toFixed(1)})" opacity="0.85"><path d="M-16 0 L16 0 L11 6 L-11 6 Z" fill="${ink}"/><path d="M0 -1 L0 -24 L13 -2 Z" fill="#f4efe2" stroke="${ink}" stroke-width="1.2"/></g>`; }
+      if (LIFE.surfer) { const sx = LIFE.surfer.x * W + Math.sin(t * 0.05 + sd) * 20, sy = LIFE.surfer.y * H + Math.sin(t * 1.6 + sd) * 2.5; // a surfer waiting for a wave
+        if (inView(sx, sy)) out += `<g transform="translate(${sx.toFixed(1)} ${sy.toFixed(1)})" opacity="0.8"><path d="M-12 2 L12 2" stroke="#e8d9b0" stroke-width="3.5" stroke-linecap="round"/><rect x="-3" y="-11" width="6" height="12" rx="3" fill="${ink}"/><circle cx="0" cy="-14" r="3.2" fill="${ink}"/></g>`; }
+      if (LIFE.walkY != null) { // two walkers and their dog on the waterline, staying on the stretch staging found
+        const [l, r] = (LIFE.walkX || [0.1, 0.9]).map((v) => v * W), span = Math.max(60, r - l), wy = LIFE.walkY * H;
+        const along = (off, sp) => l + wrap(off + t * sp, span);
+        const walk = (x, col, ph) => { const step = Math.sin(t * 5 + ph) * 2.2;
+          return inView(x, wy) ? `<g transform="translate(${x.toFixed(1)} ${wy.toFixed(1)})" opacity="0.8"><path d="M-2 0 L${(-2 + step).toFixed(1)} 9 M2 0 L${(2 - step).toFixed(1)} 9" stroke="${ink}" stroke-width="2.2" stroke-linecap="round"/><rect x="-4" y="-13" width="8" height="14" rx="3" fill="${col}"/><circle cx="0" cy="-17" r="3.6" fill="${ink}"/></g>` : ''; };
+        const x0 = along(sd * 37, 9);
+        out += walk(x0, '#c46a55', 0) + (x0 - 18 > l ? walk(x0 - 18, '#6a8fb0', 1.7) : '');
+        const dx = x0 + 30 + Math.sin(t * 0.9) * 10, hop = Math.abs(Math.sin(t * 7)) * 2.5;
+        if (dx < r && inView(dx, wy)) out += `<g transform="translate(${dx.toFixed(1)} ${(wy + 5 - hop).toFixed(1)})" opacity="0.8"><rect x="-7" y="-5" width="13" height="6" rx="3" fill="#7a5a3a"/><circle cx="7" cy="-6" r="3" fill="#7a5a3a"/><path d="M-6 0 L-6 4 M4 0 L4 4" stroke="#7a5a3a" stroke-width="1.8"/></g>`;
       }
-      const wy = shore + 6, walk = (dir, x0, sp, col, ph) => { // a tiny walker on the waterline
-        const x = wrap(x0 + dir * t * sp, W + 200) - 100, step = Math.sin(t * 5 + ph) * 2.2;
-        return inView(x, wy) ? `<g transform="translate(${x.toFixed(1)} ${wy.toFixed(1)})" opacity="0.8"><path d="M-2 0 L${(-2 + step).toFixed(1)} 9 M2 0 L${(2 - step).toFixed(1)} 9" stroke="${ink}" stroke-width="2.2" stroke-linecap="round"/><rect x="-4" y="-13" width="8" height="14" rx="3" fill="${col}"/><circle cx="0" cy="-17" r="3.6" fill="${ink}"/></g>` : ''; };
-      out += walk(1, W * (0.1 + sd * 0.07), 9, '#c46a55', 0) + walk(1, W * (0.1 + sd * 0.07) - 18, 9, '#6a8fb0', 1.7);
-      const dx = wrap(W * (0.1 + sd * 0.07) + 30 + t * 9 + Math.sin(t * 0.9) * 14, W + 200) - 100, hop = Math.abs(Math.sin(t * 7)) * 2.5; // their dog, trotting ahead
-      if (inView(dx, wy)) out += `<g transform="translate(${dx.toFixed(1)} ${(wy + 5 - hop).toFixed(1)})" opacity="0.8"><rect x="-7" y="-5" width="13" height="6" rx="3" fill="#7a5a3a"/><circle cx="7" cy="-6" r="3" fill="#7a5a3a"/><path d="M-6 0 L-6 4 M4 0 L4 4" stroke="#7a5a3a" stroke-width="1.8"/></g>`;
     }
     out += flyers.map((g) => { const k = (t - g.at) / g.dur; if (k < 0 || k > 1) return '';
       const x = g.dir > 0 ? -60 + k * (W + 120) : W + 60 - k * (W + 120), y = g.y * H + Math.sin(k * 9) * 10, flap = Math.sin(t * 9 + g.at) * 9;

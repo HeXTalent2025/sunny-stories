@@ -662,9 +662,10 @@ Decide:
   faces and bodies: wow (amazed), think (wondering), laugh, jump (excited), crouch (looking closely at something small on the ground), lookup (something tall or in the sky), lookdown, shiver (cold or wet)
   close-ups: prop (a close look at a real thing from the place while a line talks about it: what = one of ${PROPS.join(', ')}; only when that thing is true to this place and in the words; at most one per scene)${scene.closeLook ? `. The script asks for a close look at a ${scene.closeLook} in this scene` : ''}
   moving: walkin (arriving at the start: fromX where they walk in from, at seconds, dur seconds), walkto (from a line, walk to toX), walkout (from a line, leave the frame), turn (from a line, face the other way: facing 1 or -1), drive (the van leaving: at seconds from the start, dur seconds)
+- life: far-off background life, ONLY where this picture really shows it (look carefully; null for anything not clearly there): {"boatY": the height (fraction) of a visible open-sea horizon line where sea meets SKY directly (null if the horizon is hidden behind land, headlands, trees or buildings, or there is no open sea), "surfer": {"x","y"} a point well inside open water, away from any shore or sand (null if none), "walkY": the height of the wet sand right at the far waterline, where tiny people could walk (null if there is no clear waterline), "walkX": [left, right] the stretch of that waterline}. When unsure, null.
 Pick moves that fit the words and the place, and give each of the three their own reactions. Keep it natural: one or two moves on most lines that have any, never a busy scene, and at most one walk per person.
 
-Reply JSON only: {"cast": {"gran": {"x": 0.3, "facing": 1}}, "van": null or {"x": 0.6, "facing": -1}, "mark": "…" or null, "setting": "beach", "groundY": 0.95, "size": 1, "moves": [{"who": "sam", "kind": "walkin", "fromX": 0.9, "at": 0.2, "dur": 2.4}, {"who": "gran", "kind": "point", "from": 4, "to": 6}, {"who": "ruby", "kind": "wow", "from": 5}], "why": "one sentence on the staging"}` },
+Reply JSON only: {"cast": {"gran": {"x": 0.3, "facing": 1}}, "van": null or {"x": 0.6, "facing": -1}, "mark": "…" or null, "setting": "beach", "groundY": 0.95, "size": 1, "moves": [{"who": "sam", "kind": "walkin", "fromX": 0.9, "at": 0.2, "dur": 2.4}, {"who": "gran", "kind": "point", "from": 4, "to": 6}, {"who": "ruby", "kind": "wow", "from": 5}], "life": {"boatY": null, "surfer": null, "walkY": 0.62, "walkX": [0.1, 0.5]}, "why": "one sentence on the staging"}` },
   ] }] }));
   // tidy: only known cast, sensible numbers
   const cast = {};
@@ -676,6 +677,9 @@ Reply JSON only: {"cast": {"gran": {"x": 0.3, "facing": 1}}, "van": null or {"x"
       ...(m.toX != null ? { toX: Math.min(1.2, Math.max(-0.2, Number(m.toX) || 0.5)) } : {}) });
   const num = (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d);
   return { cast, van: j.van ? { x: Math.min(0.85, Math.max(0.15, Number(j.van.x) || 0.5)), facing: j.van.facing < 0 ? -1 : 1 } : null, mark: j.mark || null, moves,
+    life: (() => { const L = j.life || {}, f = (v) => (Number.isFinite(Number(v)) && v !== null ? Math.min(0.95, Math.max(0.05, Number(v))) : null);
+      const out = { boatY: f(L.boatY), surfer: L.surfer && f(L.surfer.x) != null && f(L.surfer.y) != null ? { x: f(L.surfer.x), y: f(L.surfer.y) } : null, walkY: f(L.walkY), walkX: Array.isArray(L.walkX) && L.walkX.length === 2 ? L.walkX.map(f) : null };
+      return out.boatY == null && !out.surfer && out.walkY == null ? false : out; })(),
     env: SETTINGS.includes(j.setting) ? j.setting : 'none', groundY: num(j.groundY, 0.86, 0.97, 0.955), size: num(j.size, 0.75, 1.2, 1), why: j.why || '' };
 }
 
