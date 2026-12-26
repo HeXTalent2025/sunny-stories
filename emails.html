@@ -25,6 +25,8 @@
   .who td:first-child { word-break: break-all; }
   .who tr.left td { color: var(--soft, #4a6070); text-decoration: line-through; }
   .who tr.left td:last-child { text-decoration: none; }
+  .who .rm { font: inherit; font-size: .82rem; color: var(--soft, #4a6070); background: none; border: 1px solid var(--line, #dbe7ee); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+  .who .rm:hover { color: #b3402a; border-color: #b3402a; }
   .muted { color: var(--soft, #4a6070); font-size: .88rem; margin-top: 8px; }
 </style>
 </head>
@@ -54,9 +56,15 @@ async function load() {
   post({ action: 'list' }).then((r) => r.json()).then(({ rows = [] }) => {
     const when = (t) => (t ? new Date(t).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
     const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-    $('#who').innerHTML = rows.length ? `<table><thead><tr><th scope="col">Email</th><th scope="col">Signed up</th><th scope="col">From</th><th scope="col">Notes</th></tr></thead><tbody>${rows.map((r) => `<tr class="${r.unsubscribed ? 'left' : ''}"><td><a href="mailto:${esc(r.email)}">${esc(r.email)}</a></td><td>${when(r.at)}</td><td>${esc(r.page || '/')}</td><td>${[r.homeschool && 'Homeschool', r.unsubscribed ? 'Unsubscribed' : !r.welcomed && 'No welcome email yet'].filter(Boolean).join(' · ')}</td></tr>`).join('')}</tbody></table>
+    $('#who').innerHTML = rows.length ? `<table><thead><tr><th scope="col">Email</th><th scope="col">Signed up</th><th scope="col">From</th><th scope="col">Notes</th><th scope="col"><span class="sr">Remove</span></th></tr></thead><tbody>${rows.map((r) => `<tr class="${r.unsubscribed ? 'left' : ''}"><td><a href="mailto:${esc(r.email)}">${esc(r.email)}</a></td><td>${when(r.at)}</td><td>${esc(r.page || '/')}</td><td>${[r.homeschool && 'Homeschool', r.unsubscribed ? 'Unsubscribed' : !r.welcomed && 'No welcome email yet'].filter(Boolean).join(' · ')}</td><td><button class="rm" data-rm="${esc(r.email)}" aria-label="Remove ${esc(r.email)}">Remove</button></td></tr>`).join('')}</tbody></table>
       <p class="muted">The form asks only for an email, so there are no names. Times are Queensland.</p>` : '<p class="muted">No one yet.</p>';
   }).catch(() => { $('#who').innerHTML = '<p class="muted">Couldn’t load the list.</p>'; });
+  $('#who').onclick = async (e) => {
+    const b = e.target.closest('[data-rm]'); if (!b) return;
+    if (!confirm(`Remove ${b.dataset.rm} from the list? They won't get the Monday emails.`)) return;
+    const r = await post({ action: 'remove', email: b.dataset.rm });
+    if (r.ok) { b.closest('tr').remove(); toast('Removed'); load(); } else toast('Couldn’t remove');
+  };
   const show = async () => { const r = await post({ action: 'preview', kind: $('#kind').value, week: 1 }); $('#pv').srcdoc = await r.text(); };
   $('#kind').onchange = show; show();
   $('#test').onclick = async () => { const r = await post({ action: 'test', kind: $('#kind').value, week: 1 }); const j = await r.json(); toast(r.ok ? `Sent to ${j.to}` : 'Couldn’t send the test'); };

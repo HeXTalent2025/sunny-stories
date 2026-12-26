@@ -68,6 +68,13 @@ export default async function handler(req, res) {
     rows.sort((a, b) => (b.at || 0) - (a.at || 0));
     return res.json({ ok: true, rows });
   }
+  if (b.action === 'remove') { // take an address off the list entirely (tests, typos); not an unsubscribe, so signing up again works
+    const email = String(b.email || '').trim().toLowerCase();
+    if (!email) return res.status(400).json({ error: 'Which email?' });
+    const [a, u] = await Promise.all([redis.srem('signup_list', email), redis.srem('signup_unsub', email)]);
+    await redis.del(`signup:${email}`);
+    return res.json({ ok: true, removed: !!(a || u) });
+  }
   if (b.action === 'send') {
     if (!b.confirm) return res.status(400).json({ error: 'Add confirm:true' });
     if (!place || place.date > qldToday()) return res.status(400).json({ error: 'That week has not unlocked yet' });
