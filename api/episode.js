@@ -771,7 +771,7 @@ async function spliceTake(ep, n, sceneId, i, takeUrl, redo) {
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
 const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', lineTakes: 'voices', useTake: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
-  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', reactions: 'voices', score: 'cut' };
+  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', undoStage: 'storyboard', reactions: 'voices', score: 'cut' };
 const firstMonday = '2027-01-04';
 const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
 const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -1110,12 +1110,24 @@ export default async function handler(req, res) {
       await save(patch);
       return res.json({ ok: true, ...patch.env ? { env: patch.env } : {} });
     }
+    if (action === 'undoStage') { // put back the staging from before the last restage (the current one is kept in the history too)
+      const { sceneId } = req.body, h = ep.stageHist?.[sceneId] || [];
+      if (!h.length) return res.status(400).json({ error: 'No earlier staging kept for that scene' });
+      const [back, ...rest] = h, cur = ep.stage?.[sceneId];
+      await save({ stage: { ...ep.stage, [sceneId]: { ...back, ok: false, note: '', at: Date.now() } }, stageHist: { ...ep.stageHist, [sceneId]: [...rest, ...(cur ? [{ ...cur, replacedAt: Date.now() }] : [])].slice(0, 5) } });
+      return res.json({ ok: true });
+    }
     if (action === 'readNote') { // Jeff's storyboard note: is it about the painted place, the staging, or both?
       const { sceneId } = req.body, note = ep.stage?.[sceneId]?.note;
       if (!note) return res.status(400).json({ error: 'No note on that scene' });
-      const j = await claude({ max_tokens: 400, messages: [{ role: 'user', content: `A storyboard note on one scene of a children's cartoon: "${note}"\nThe scene is a painted background (the place) with cut-paper characters staged on top (where they stand, what they do, the camera).\nReply JSON only: {"picture": "an instruction for editing the painted background, in plain words, or null if the note isn't about the background", "keepPicture": true if the note likes the picture and wants it changed rather than repainted, "staging": true if the note is about the characters, their positions, moves or the camera}` }] });
+      const j = await claude({ max_tokens: 400, messages: [{ role: 'user', content: `A storyboard note on one scene of a children's cartoon: "${note}"\nThe scene is a painted background (the place) with cut-paper characters staged on top (where they stand, what they do, the camera).\nReply JSON only: {"picture": "an instruction for editing the painted background, in plain words, or null if the note isn't about the background", "keepPicture": true if the note likes the picture and wants it changed rather than repainted, "staging": true if the note is about the characters, their positions, moves or the camera, "voice": true if the note is about how a line is spoken, pronounced, timed or recorded}` }] });
       const r = jsonOf(j);
-      return res.json({ picture: r.picture || null, keepPicture: r.keepPicture !== false, staging: !!r.staging });
+      // a note only about the voices is not a staging note: it joins the voice notes and the scene's staging stays as it is
+      if (r.voice && !r.picture && !r.staging) {
+        const v = ep.approvals?.voices || {}, title = ep.script.scenes.find((x) => x.id === sceneId)?.title || sceneId;
+        await save({ approvals: { ...(ep.approvals || {}), voices: { ok: false, note: [v.note, `${title}: ${note}`].filter(Boolean).join('\n'), at: Date.now() } }, stage: { ...ep.stage, [sceneId]: { ...ep.stage[sceneId], note: '' } } });
+      }
+      return res.json({ picture: r.picture || null, keepPicture: r.keepPicture !== false, staging: !!r.staging, voice: !!r.voice && !r.picture && !r.staging });
     }
     if (action === 'editBackground') { // change the painted place by instruction, keeping everything else as it is
       const { sceneId, instruction } = req.body;
@@ -1150,7 +1162,7 @@ export default async function handler(req, res) {
     }
     if (action === 'stage') { // draft staging for scenes that have a painted background; find their landmark
       const todo = ep.script.scenes.filter((s) => (!only || only.includes(s.id)) && ep.images?.[s.id]?.bg);
-      const stage = { ...(ep.stage || {}) }, images = { ...(ep.images || {}) };
+      const stage = { ...(ep.stage || {}) }, images = { ...(ep.images || {}) }, stageHist = { ...(ep.stageHist || {}) };
       await Promise.all(todo.map(async (s) => {
         const st = await draftStage(s, images[s.id].bg, stage[s.id]?.ok ? '' : stage[s.id]?.note || '');
         if (st.mark) {
@@ -1160,9 +1172,10 @@ export default async function handler(req, res) {
         }
         // words on screen and the hidden secret letters are placed by hand: a restage keeps them
         const keep = (stage[s.id]?.moves || []).filter((m) => m.kind === 'word' || m.kind === 'secret');
+        if (stage[s.id]?.cast) stageHist[s.id] = [{ ...stage[s.id], replacedAt: Date.now() }, ...(stageHist[s.id] || [])].slice(0, 5);
         stage[s.id] = { ...st, moves: [...st.moves, ...keep], ...(stage[s.id]?.acting && !req.body.freshActing ? { acting: stage[s.id].acting } : {}), at: Date.now(), ok: false, note: stage[s.id]?.note || '' };
       }));
-      await save({ stage, images });
+      await save({ stage, images, stageHist });
       return res.json({ stage });
     }
     if (action === 'copyPlace') { // a new scene set in the same place as another (Calling Home beside the van): its painting and photo

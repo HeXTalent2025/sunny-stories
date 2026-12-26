@@ -196,7 +196,7 @@ function sceneCard(s, i, e) {
 function reviewForm(s, i, st) {
   return `<form class="review" data-review="${esc(s.id)}">
       <label class="sr" for="note-${esc(s.id)}">Notes on scene ${i + 1}</label>
-      <textarea id="note-${esc(s.id)}" name="note" rows="2" placeholder="Notes, if anything should change">${esc(st?.note || '')}</textarea>
+      <textarea id="note-${esc(s.id)}" name="note" rows="2" placeholder="Notes on the pictures or staging (voice notes go in the box at the top)">${esc(st?.note || '')}</textarea>
       <div class="review-row"><button type="submit" name="ok" value="1"${st?.ok ? ' disabled' : ''}>${st?.ok ? '✓ Approved' : 'Approve'}</button><button type="submit" name="ok" value="0" class="ghost slim">Send notes</button><span class="ph-status" id="rv-${esc(s.id)}"></span></div>
     </form>`;
 }
@@ -343,7 +343,7 @@ function sceneTools(s, i, e, au, st, img) {
     <div class="photo-row">${ph ? `<img src="${esc(ph.url)}" alt="The photo scene ${i + 1} is drawn from" loading="lazy">` : ''}${img?.bg ? `<img src="${esc(img.bg)}" alt="The place drawn for scene ${i + 1}" loading="lazy">` : ''}
       <div><p class="tool-t">${ph ? 'Drawn from this photo' : 'No photo yet'}${ph?.credit ? `, <a href="${esc(ph.credit.source)}" rel="noopener">${esc(ph.credit.author)}, ${esc(ph.credit.license)}</a>` : ''}</p>
         <div class="review-row"><label class="filebtn ghostfile">Use a different photo<input type="file" accept="image/*" data-photo="${esc(s.id)}" data-chain="1"></label>
-          <button type="button" class="ghost slim" data-restage="${esc(s.id)}">Restage</button></div>
+          <button type="button" class="ghost slim" data-restage="${esc(s.id)}">Restage</button>${e.stageHist?.[s.id]?.length ? `<button type="button" class="ghost slim" data-undostage="${esc(s.id)}">Undo the last restage</button>` : ''}</div>
         <span class="ph-status" id="ph-${esc(s.id)}"></span></div></div>
       <ul class="lines">${s.lines.map((l, li) => { const tk = e.takes?.[`${s.id}:${li}`] || [];
         return `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}${au ? `
@@ -366,6 +366,8 @@ async function rebuild(id, fromPhoto) {
     st.textContent = 'Done'; load();
   } catch (err) { st.textContent = 'Stopped: ' + err.message + '. Try again.'; }
 }
+document.addEventListener('click', async (ev) => { const u = ev.target.closest('[data-undostage]'); if (!u) return; const id = u.dataset.undostage, st = document.getElementById('ph-' + id); u.disabled = true;
+  try { st.textContent = 'Putting the earlier staging back…'; await post({ action: 'undoStage', sceneId: id }); st.textContent = 'Drawing the storyboard…'; await post({ action: 'board', only: [id] }); st.textContent = 'Done'; load(); } catch (err) { st.textContent = 'Stopped: ' + err.message; u.disabled = false; } });
 document.addEventListener('click', (ev) => { const nx = ev.target.closest('[data-nextscene]'); if (nx) { ev.preventDefault(); const e = window.EP, id = e.script.scenes.map((x) => x.id).find((x) => e.board?.[x] && !e.stage?.[x]?.ok); const d = id && document.querySelector(`details.sc[data-id="${id}"]`); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; } const b = ev.target.closest('[data-restage]'); if (b) { b.disabled = true; rebuild(b.dataset.restage, false); } });
 // Storyboard: the place, one still per camera shot, the staging in words, and Jeff's yes or notes.
 const SHOT = (k) => { const [a, b] = k.split(':'); const who = (b || '').split(',').map((w) => NAME[w] || w).join(' and ');
@@ -398,6 +400,7 @@ document.addEventListener('submit', async (ev) => {
   try {
     st.textContent = 'Reading your note…';
     const how = await post({ action: 'readNote', sceneId: id });
+    if (how.voice) { st.textContent = 'That note is about the voice, so it was added to your voice notes at the top. The staging is unchanged.'; setTimeout(load, 2500); return; }
     if (how.picture) { st.textContent = 'Changing the painting… about a minute'; await post({ action: 'editBackground', sceneId: id, instruction: how.picture }); }
     if (how.staging || !how.picture) { st.textContent = 'Restaging the scene…'; await post({ action: 'stage', only: [id] }); }
     st.textContent = 'Drawing the new storyboard…'; const b = await post({ action: 'board', only: [id] });
