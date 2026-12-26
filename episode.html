@@ -179,10 +179,10 @@ document.addEventListener('toggle', (ev) => { const d = ev.target; if (!d.matche
 function sceneCard(s, i, e) {
   const img = e.images?.[s.id], au = e.audio?.scenes?.[s.id], st = e.stage?.[s.id], bd = e.board?.[s.id];
   const thumb = bd?.stills?.[0]?.url || img?.bg || img?.url || '';
-  const changed = e.scriptCheck?.changed?.includes(s.id);
+  const changed = e.scriptCheck?.changed?.includes(s.id), hasTakes = Object.keys(e.takes || {}).some((k) => k.startsWith(s.id + ':') && e.takes[k]?.length);
   const chip = !bd ? '' : st?.ok ? '<span class="chip ok">Approved</span>' : st?.note ? '<span class="chip note">Notes sent</span>' : '<span class="chip">To review</span>';
   return `<details class="sc" data-id="${esc(s.id)}"${OPEN.has(s.id) ? ' open' : ''}>
-    <summary>${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : '<span class="nothumb"></span>'}<span class="sc-t"><span class="num">${i + 1}</span>${esc(s.title)}${changed ? ' <span class="new" title="Changed in the new script">New lines</span>' : ''}</span>${chip}</summary>
+    <summary>${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy">` : '<span class="nothumb"></span>'}<span class="sc-t"><span class="num">${i + 1}</span>${esc(s.title)}${changed ? ' <span class="new" title="Changed in the new script">New lines</span>' : ''}${hasTakes ? ' <span class="new">New takes</span>' : ''}</span>${chip}</summary>
     <div class="sc-body">
       ${bd ? `<div class="strip">${bd.stills.map((x) => `<figure><img src="${esc(x.url)}" alt="${esc(SHOT(x.kind))} at ${x.t.toFixed(1)} seconds" loading="lazy"><figcaption>${esc(SHOT(x.kind))}, ${x.t.toFixed(1)}s</figcaption></figure>`).join('')}</div>`
         : img ? `<img class="single" src="${esc(img.url)}" alt="Scene ${i + 1}: ${esc(s.title)}" loading="lazy">` : '<p class="pending">No pictures yet.</p>'}
@@ -190,7 +190,7 @@ function sceneCard(s, i, e) {
       ${au ? `<audio controls preload="none" src="${esc(au.url)}"></audio>` : ''}
       ${st?.note && !st?.ok ? sentNote({ note: st.note, at: st.noteAt }) : ''}
       ${bd ? reviewForm(s, i, st) : ''}
-      <details class="more"><summary>Details: lines, staging and photo</summary>${sceneTools(s, i, e, au, st, img)}</details>
+      <details class="more"${hasTakes ? ' open' : ''}><summary>Details: lines, staging and photo</summary>${sceneTools(s, i, e, au, st, img)}</details>
     </div></details>`;
 }
 function reviewForm(s, i, st) {
@@ -347,7 +347,7 @@ function sceneTools(s, i, e, au, st, img) {
         <span class="ph-status" id="ph-${esc(s.id)}"></span></div></div>
       <ul class="lines">${s.lines.map((l, li) => { const tk = e.takes?.[`${s.id}:${li}`] || [];
         return `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}${au ? `
-          <details class="redo"><summary>Redo this line</summary>
+          <details class="redo"${tk.length ? ' open' : ''}><summary>${tk.length ? 'New takes to choose from' : 'Redo this line'}</summary>
             <p class="tool-t">Three new takes; the rest of the scene stays as it is. To steer the accent, you can respell a word (e.g. "saltwotta").</p>
             <div class="review-row"><label class="sr" for="rt-${s.id}-${li}">Words for the new takes</label><input id="rt-${s.id}-${li}" class="redo-text" value="${esc(l.text)}">
               <button type="button" class="ghost slim" data-takes="${esc(s.id)}" data-line="${li}">Make 3 takes</button><span class="ph-status" id="tk-${s.id}-${li}"></span></div>
