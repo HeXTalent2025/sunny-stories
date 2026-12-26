@@ -161,10 +161,11 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // {warmth 0..0.25, sunX, sunY (0..1 of the frame)} overrides; indoor and night places get the vignette only.
   const ORDER = ep.script.scenes.filter((q) => q.id !== ep.hook), FRAC = ORDER.length > 1 ? Math.max(0, ORDER.findIndex((q) => q.id === SCENE)) / (ORDER.length - 1) : 0;
   const OUTDOOR = !['indoor', 'night', 'city'].includes(ENV);
-  const LIGHT = { warmth: stage.light?.warmth ?? (OUTDOOR ? 0.13 - 0.08 * FRAC : 0), sunX: stage.light?.sunX ?? 0.84, sunY: stage.light?.sunY ?? (0.06 - 0.3 * FRAC) };
-  const lightOver = `<defs><radialGradient id="sunglow" cx="${LIGHT.sunX}" cy="${LIGHT.sunY}" r="0.8"><stop offset="0" stop-color="#fff1c4" stop-opacity="${(LIGHT.warmth * 2.6).toFixed(3)}"/><stop offset="1" stop-color="#fff1c4" stop-opacity="0"/></radialGradient>
+  const LIGHT = { warmth: stage.light?.warmth ?? (OUTDOOR ? 0.17 - 0.09 * FRAC : 0), sunX: stage.light?.sunX ?? 0.84, sunY: stage.light?.sunY ?? (0.06 - 0.3 * FRAC) };
+  const lightOver = `<defs><radialGradient id="sunglow" cx="${LIGHT.sunX}" cy="${LIGHT.sunY}" r="1.0"><stop offset="0" stop-color="#fff0bf" stop-opacity="${Math.min(0.55, LIGHT.warmth * 3.2).toFixed(3)}"/><stop offset="0.45" stop-color="#ffe2a0" stop-opacity="${(LIGHT.warmth * 1.1).toFixed(3)}"/><stop offset="1" stop-color="#ffd890" stop-opacity="0"/></radialGradient>
+    <linearGradient id="skywarm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb35c" stop-opacity="${(LIGHT.warmth * 0.9).toFixed(3)}"/><stop offset="0.55" stop-color="#ffc46e" stop-opacity="${(LIGHT.warmth * 0.35).toFixed(3)}"/><stop offset="1" stop-color="#ffc46e" stop-opacity="${(LIGHT.warmth * 0.25).toFixed(3)}"/></linearGradient>
     <radialGradient id="vignette" cx="0.5" cy="0.52" r="0.78"><stop offset="0.62" stop-color="#2a1d10" stop-opacity="0"/><stop offset="1" stop-color="#2a1d10" stop-opacity="0.16"/></radialGradient></defs>
-    ${LIGHT.warmth > 0 ? `<rect width="${W}" height="${H}" fill="#ffc46e" opacity="${(LIGHT.warmth * 0.55).toFixed(3)}"/><rect width="${W}" height="${H}" fill="url(#sunglow)"/>` : ''}<rect width="${W}" height="${H}" fill="url(#vignette)"/>`;
+    ${LIGHT.warmth > 0 ? `<rect width="${W}" height="${H}" fill="url(#skywarm)"/><rect width="${W}" height="${H}" fill="url(#sunglow)"/>` : ''}<rect width="${W}" height="${H}" fill="url(#vignette)"/>`;
   const horizon = (mark?.horizonY ?? 0.5) * H, shore = (mark?.shoreY ?? 0.6) * H;
   const sparks = ['beach', 'river'].includes(ENV) && mark?.horizonY != null && mark?.shoreY != null && shore > horizon + 10
     ? Array.from({ length: 46 }, (_, i) => ({ x: rnd(i) * W, y: horizon + 6 + rnd(i + 99) * (shore - horizon - 12), w: 6 + rnd(i + 7) * 16, sp: 0.6 + rnd(i + 3) * 1.6, ph: rnd(i + 5) * 6.28 }))
