@@ -18,7 +18,7 @@ import { put } from '@vercel/blob/client';
 const here = dirname(fileURLToPath(import.meta.url));
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, FFMPEG = 'ffmpeg' } = process.env;
 const N = Number(process.env.N || 1), FORCE = (process.env.FORCE || '').split(',').filter(Boolean);
-const RENDERER = 'puppets-2026-12-26-acting'; // bump when the renderer changes, so saved scenes are made again
+const RENDERER = 'puppets-2026-12-26-acting-2'; // bump when the renderer changes, so saved scenes are made again
 const W = 1920, H = 1080, FPS = 25, PAPER = '0xf5fbfd', DIP = 0.3, MUSIC_DB = Number(process.env.MUSIC_DB || -18);
 const api = async (body) => {
   const r = await fetch(`${SITE}/api/episode${body ? '' : `?n=${N}`}`, { method: body ? 'POST' : 'GET', headers: { 'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify({ n: N, ...body }) : undefined });
@@ -273,13 +273,50 @@ for (const p of parts) {
   p.f = o;
 }
 
-// every part the same shape, with a short dip through paper at both ends, then joined
+// every part the same shape, then joined. Between two scenes: THE PAGE TURN (Jeff, 26 Dec 2026, the show's signature):
+// the last frame of a scene turns over like a page of Ruby's notebook, hinged on the left, lifting towards us and casting
+// a soft shadow, to reveal the next scene, with a paper flip and the two-note hook. Elsewhere: the short dip through paper.
+const PAGE = process.env.NO_PAGE ? 0 : 0.8;
+const isScene = (p) => !!(p && p.scene && p !== intro && p !== outro);
+async function pageTurn(aFile, bFile, out) {
+  const { Resvg } = await import('@resvg/resvg-js');
+  await ff(['-sseof', '-0.06', '-i', aFile, '-frames:v', '1', '-vf', `scale=${W}:${H}`, '/tmp/pt-a.png']);
+  await ff(['-ss', '0.04', '-i', bFile, '-frames:v', '1', '-vf', `scale=${W}:${H}`, '/tmp/pt-b.png']);
+  const A = `data:image/png;base64,${readFileSync('/tmp/pt-a.png').toString('base64')}`, B = `data:image/png;base64,${readFileSync('/tmp/pt-b.png').toString('base64')}`;
+  const n = Math.round(PAGE * FPS), STRIPS = 28, sw = W / STRIPS;
+  for (let f = 0; f < n; f++) {
+    const k0 = (f + 0.5) / n, k = k0 < 0.5 ? 2 * k0 * k0 : 1 - Math.pow(-2 * k0 + 2, 2) / 2, th = k * Math.PI * 0.5, c = Math.cos(th), sn = Math.sin(th);
+    let page = '';
+    for (let i = 0; i < STRIPS; i++) {
+      const x0 = i * sw, xm = x0 + sw / 2, sy = 1 + (xm / W) * sn * 0.28; // the free edge comes towards us, so it grows
+      page += `<g transform="translate(${(x0 * c).toFixed(2)} ${H / 2}) scale(${(c * 1.004).toFixed(4)} ${sy.toFixed(4)}) translate(${-x0} ${-H / 2})"><g clip-path="url(#s${i})"><image href="${A}" width="${W}" height="${H}"/></g></g>`;
+    }
+    const edge = W * c, shade = (0.32 * sn).toFixed(3);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${Array.from({ length: STRIPS }, (_, i) => `<clipPath id="s${i}"><rect x="${i * sw - 0.5}" y="-200" width="${sw + 1}" height="${H + 400}"/></clipPath>`).join('')}
+      <linearGradient id="sh" x1="0" x2="1"><stop offset="0" stop-color="#1a1208" stop-opacity="${shade}"/><stop offset="1" stop-color="#1a1208" stop-opacity="0"/></linearGradient>
+      <linearGradient id="curl" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity="${(0.05 + 0.3 * sn).toFixed(3)}"/><stop offset="0.75" stop-color="#000" stop-opacity="${(0.12 * sn).toFixed(3)}"/><stop offset="1" stop-color="#fff" stop-opacity="${(0.22 * sn).toFixed(3)}"/></linearGradient></defs>
+      <image href="${B}" width="${W}" height="${H}"/>
+      <rect x="${edge.toFixed(1)}" y="0" width="${(160 + 220 * sn).toFixed(1)}" height="${H}" fill="url(#sh)"/>
+      ${page}
+      <rect x="0" y="-200" width="${Math.max(1, edge).toFixed(1)}" height="${H + 400}" fill="url(#curl)"/></svg>`;
+    writeFileSync(`/tmp/pt-${String(f).padStart(3, '0')}.png`, new Resvg(svg, { fitTo: { mode: 'width', value: W } }).render().asPng());
+  }
+  const { fxWav, ambienceWav } = await import('./sound.mjs');
+  writeFileSync('/tmp/pt-fx.wav', fxWav([{ t: 0.02, sound: 'pageflip' }, { t: 0.3, sound: 'page' }], PAGE + 0.6));
+  writeFileSync('/tmp/pt-amb.wav', ambienceWav(ep.env || 'beach', PAGE + 0.6, [], 0.6));
+  await ff(['-framerate', String(FPS), '-i', '/tmp/pt-%03d.png', '-i', '/tmp/pt-fx.wav', '-i', '/tmp/pt-amb.wav', '-filter_complex',
+    `[2:a]loudnorm=I=-40:TP=-20[b];[1:a][b]amix=inputs=2:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo,atrim=0:${PAGE}[a]`,
+    '-map', '0:v', '-map', '[a]', '-t', String(PAGE), '-vf', `fps=${FPS},format=yuv420p`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', out]);
+}
 const norm = [];
 for (let i = 0; i < parts.length; i++) {
   const d = await dur(parts[i].f), o = `/tmp/norm-${i}.mp4`;
-  await ff(['-i', parts[i].f, '-vf', `scale=${W}:${H},fps=${FPS},format=yuv420p,fade=t=in:d=${DIP}:color=${PAPER},fade=t=out:st=${(d - DIP).toFixed(2)}:d=${DIP}:color=${PAPER}`,
-    '-af', `aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.15,afade=t=out:st=${(d - 0.2).toFixed(2)}:d=0.2`, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', o]);
+  const pageIn = PAGE && isScene(parts[i]) && isScene(parts[i - 1]), pageOut = PAGE && isScene(parts[i]) && isScene(parts[i + 1]);
+  const vf = [`scale=${W}:${H}`, `fps=${FPS}`, 'format=yuv420p', ...(pageIn ? [] : [`fade=t=in:d=${DIP}:color=${PAPER}`]), ...(pageOut ? [] : [`fade=t=out:st=${(d - DIP).toFixed(2)}:d=${DIP}:color=${PAPER}`])].join(',');
+  const af = `aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=${pageIn ? 0.04 : 0.15},afade=t=out:st=${(d - (pageOut ? 0.05 : 0.2)).toFixed(2)}:d=${pageOut ? 0.05 : 0.2}`;
+  await ff(['-i', parts[i].f, '-vf', vf, '-af', af, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', o]);
   norm.push({ ...parts[i], f: o, d: await dur(o) });
+  if (pageOut) { const t = `/tmp/page-${i}.mp4`; await pageTurn(o, parts[i + 1].f, t); norm.push({ f: t, d: await dur(t), join: true, title: null }); }
 }
 writeFileSync('/tmp/list.txt', norm.map((p) => `file '${p.f}'`).join('\n'));
 await ff(['-f', 'concat', '-safe', '0', '-i', '/tmp/list.txt', '-c', 'copy', '/tmp/joined.mp4']);
@@ -288,7 +325,7 @@ await ff(['-f', 'concat', '-safe', '0', '-i', '/tmp/list.txt', '-c', 'copy', '/t
 // level, heard only around each join between two scenes (0.5 s either side), so the sea keeps rolling through the cut.
 {
   const seams = []; let acc = 0;
-  for (let i = 0; i < norm.length; i++) { if (i && norm[i].scene && norm[i - 1].scene) seams.push(acc); acc += norm[i].d; }
+  for (let i = 0; i < norm.length; i++) { if (i && (norm[i].scene || norm[i].join) && (norm[i - 1].scene || norm[i - 1].join)) seams.push(acc); acc += norm[i].d; }
   if (seams.length && !process.env.NO_SEAMS) {
     const env = ep.env || ep.stage?.[scenes[0]?.id]?.env || 'beach';
     const { ambienceWav } = await import('./sound.mjs');

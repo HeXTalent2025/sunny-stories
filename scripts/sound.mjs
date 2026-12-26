@@ -159,6 +159,7 @@ const STINGS = {
   hmm: (o, t) => { mallet(o, t, 64, 0.06, 1.2, 0.4); mallet(o, t + 0.3, 62, 0.06, 1.2, 0.4); },       // thinking: two low notes
   warm: (o, t) => [50, 57, 62, 66].forEach((m, i) => mallet(o, t + i * 0.03, m, 0.04, 2.2, 0.3)),     // a soft open chord
   hello: (o, t) => { mallet(o, t, 74, 0.06, 0.6); mallet(o, t + 0.12, 78, 0.06, 0.6); },             // two bright notes
+  page: (o, t) => { mallet(o, t, 74, 0.045, 0.7, 0.6); mallet(o, t + 0.17, 81, 0.04, 0.9, 0.6); },    // the page-turn hook (Jeff, 26 Dec 2026): two notes, the show's signature between scenes
 };
 export function fxWav(events = [], seconds = 30) {
   const n = Math.ceil(seconds * SR), out = new Float32Array(n), r = rng(Math.round(seconds * 997) + events.length);
@@ -174,6 +175,7 @@ export function fxWav(events = [], seconds = 30) {
     else if (s === 'door') thunk(out, t, r, 0.08);
     else if (s === 'engine') engine(out, t, e.dur || 3, 0.06);
     else if (s === 'buzz') buzz(out, t, 0.05);
+    else if (s === 'pageflip') { sweep(out, t, r, 0.22, 2600, 900, 0.07); sweep(out, t + 0.14, r, 0.2, 1300, 600, 0.045); } // a notebook page turning over
   }
   const buf = Buffer.alloc(44 + n * 2);
   buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 2, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
@@ -181,4 +183,4 @@ export function fxWav(events = [], seconds = 30) {
   for (let i = 0; i < n; i++) buf.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(out[i] * 32767))), 44 + i * 2);
   return buf;
 }
-export const FX_SOUNDS = ['hop', 'whoosh', 'cheer', 'rustle', 'scratch', 'click', 'door', 'engine', 'buzz', ...Object.keys(STINGS)];
+export const FX_SOUNDS = ['pageflip', 'hop', 'whoosh', 'cheer', 'rustle', 'scratch', 'click', 'door', 'engine', 'buzz', ...Object.keys(STINGS)];

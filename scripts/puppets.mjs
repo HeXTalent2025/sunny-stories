@@ -248,10 +248,10 @@ const EXPR = {
   proud: { brow: [-8, -8, 0, 0], lid: 0.15, idle: 'grin' },
   grin: { brow: [-7, -7, 0, 0], happy: 1, idle: 'grin' },
   giggle: { brow: [-7, -7, 0, 0], happy: 1, idle: 'grin' },
-  unsure: { brow: [-8, -8, -14, 14], idle: 'wobble' },
+  unsure: { brow: [-9, -9, -18, 18], lid: 0.12, idle: 'wobble' },
   eyeroll: { brow: [3, 3, 0, 0], lid: 0.32, idle: 'flat' },
   sideeye: { brow: [5, 5, 5, -5], lid: 0.5, idle: 'flat' },
-  sad: { brow: [-6, -6, -16, 16], idle: 'down' },
+  sad: { brow: [-8, -8, -24, 24], lid: 0.3, idle: 'down' },
 };
 export const FACES = Object.keys(EXPR);
 // two brows from one "M… Q… M… Q…" path, each lifted and tilted about its own middle
