@@ -559,6 +559,18 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const mid = { kind: `mid:${who}`, from: s.from + (s.to - s.from) / 2, to: s.to, cam: clampCam({ z, cx: (xs[0] + xs[1]) / 2, cy: top + (H / z) / 2 - 40 }) };
     s.to = mid.from; shots.splice(i + 1, 0, mid); i++;
   }
+  // nobody talks off camera (Jeff, 26 Dec 2026): a line of 0.45 s or more said while the camera holds someone else's
+  // close-up gets its own close-up (at least 0.8 s after the last cut), then back to that shot if there's time left
+  times.forEach((l) => {
+    if (l.end - l.start < 0.45 || !people.some((q) => q.who === l.who)) return;
+    const mid = (l.start + l.end) / 2, i = shots.findLastIndex((q) => q.from <= mid), s = shots[i];
+    if (!s || !s.kind.startsWith('close:') || s.kind.slice(6) === l.who) return;
+    const a = Math.max(l.start - 0.15, s.from + 0.8), b = Math.min(s.to, l.end + 0.35);
+    if (b - a < 0.5) return;
+    const ins = { kind: `close:${l.who}`, cam: closeOn(l.who, l.start), from: a, to: b }, rest = s.to - b > 0.8 ? [{ ...s, from: b, to: s.to }] : [];
+    if (!rest.length) ins.to = s.to;
+    s.to = a; shots.splice(i + 1, 0, ins, ...rest);
+  });
   if (stage.wide) { shots.length = 0; shots.push({ from: 0, to: DUR, cam: WIDE, kind: 'wide' }); } // a locked wide shot (walk tests, or a place that should just be seen)
   if (log) console.log('shots', shots.map((s) => `${s.from.toFixed(1)} ${s.kind}`).join(' | '));
   function camAt(t) {
