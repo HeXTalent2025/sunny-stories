@@ -285,10 +285,14 @@ const cueFiles = {};
 for (const p of parts) {
   if (!p.scene || p === intro || p === outro) continue;
   const mood = ep.moods?.[p.scene.id] || 'explore', cue = ep.cues?.[mood];
-  if (mood === 'none' || !cue) continue;
-  cueFiles[mood] ||= await get(cue.url, `/tmp/cue-${mood}.mp3`);
+  // the scene's own scored cue when it was composed for this recording (action 'score'), else the looping mood cue
+  const scored = ep.score?.[p.scene.id]?.audio === ep.audio?.scenes?.[p.scene.id]?.url ? ep.score[p.scene.id] : null;
+  if (mood === 'none' || (!cue && !scored)) continue;
+  if (scored) { cueFiles[`score-${p.scene.id}`] = await get(scored.url, `/tmp/score-${p.scene.id}.mp3`); }
+  else cueFiles[mood] ||= await get(cue.url, `/tmp/cue-${mood}.mp3`);
+  const cueFile = scored ? cueFiles[`score-${p.scene.id}`] : cueFiles[mood];
   const d = await dur(p.f), o = p.f.replace(/\.mp4$/, '-music.mp4');
-  await ff(['-i', p.f, '-stream_loop', '-1', '-i', cueFiles[mood], '-filter_complex',
+  await ff(['-i', p.f, ...(scored ? [] : ['-stream_loop', '-1']), '-i', cueFile, '-filter_complex',
     `[1:a]aresample=48000,aformat=channel_layouts=stereo,atrim=0:${d.toFixed(2)},volume=${MUSIC_DB}dB,afade=t=in:d=1.2,afade=t=out:st=${Math.max(0, d - 1.5).toFixed(2)}:d=1.5[m];` +
     `[0:a]aresample=48000,aformat=channel_layouts=stereo,asplit[v][key];[m][key]sidechaincompress=threshold=0.03:ratio=4:attack=60:release=500[md];[v][md]amix=inputs=2:duration=first:normalize=0[a]`,
     '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', o]);

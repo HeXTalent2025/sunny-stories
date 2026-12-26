@@ -769,7 +769,7 @@ async function spliceTake(ep, n, sceneId, i, takeUrl, redo) {
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
 const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', lineTakes: 'voices', useTake: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
-  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', reactions: 'voices' };
+  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', reactions: 'voices', score: 'cut' };
 const firstMonday = '2027-01-04';
 const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
 const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -1168,6 +1168,40 @@ export default async function handler(req, res) {
       if (!ep.images?.[from] || !ep.script.scenes.some((s) => s.id === to)) return res.status(400).json({ error: 'from (a painted scene) and to (a scene) needed' });
       await save({ images: { ...ep.images, [to]: { ...ep.images[from] } }, ...(ep.photos?.[from] ? { photos: { ...ep.photos, [to]: ep.photos[from] } } : {}) });
       return res.json({ ok: true });
+    }
+    if (action === 'score') { // MUSIC SCORED TO PICTURE (Jeff, 26 Dec 2026): each scene's own cue, composed to its exact length, its sections
+      // changing on the scene's moments (a discovery lifts, a joke gets a light sparkle, the heart moment goes soft). One at a time (ElevenLabs allows 2).
+      const ids = (req.body.only || ep.script.scenes.map((x) => x.id)).filter((id) => ep.audio?.scenes?.[id]?.timings && id !== ep.hook);
+      const score = { ...(ep.score || {}) }, done = {};
+      for (const id of ids) {
+        const sc = ep.script.scenes.find((x) => x.id === id), tm = ep.audio.scenes[id].timings, dur = ep.audio.scenes[id].seconds || tm.at(-1).end + 1;
+        if ((ep.moods || {})[id] === 'none') continue;
+        const acting = (ep.stage?.[id]?.acting || []).filter((m) => ['react', 'wow', 'laugh', 'giggle', 'grin', 'sad', 'proud', 'run', 'jump', 'cheer'].includes(m.kind)).map((m) => `${m.who} ${m.kind}${m.sound ? ' ' + m.sound : ''} at line ${m.from ?? '?'}`).join('; ');
+        const lines = sc.lines.map((l, i) => `${i}. ${tm[i] ? `${tm[i].start.toFixed(1)}–${tm[i].end.toFixed(1)}s` : ''} ${l.who}: ${l.text}`).join('\n');
+        const plan = jsonOf(await claude({ max_tokens: 1500, messages: [{ role: 'user', content: `You are the composer for Gran's Van, a gentle cut-paper children's series (think the warmth of the best kids' TV scores). Plan the underscore for one scene, ${dur.toFixed(1)} seconds long, by splitting it into 2 to 6 sections whose boundaries fall on the scene's real moments (a discovery, a joke landing, the heart moment, an arrival). Each section at least 4 seconds. Music sits UNDER dialogue: sparse, light, never busy while people talk; small accents ({a soft glockenspiel sparkle}, {a gentle ukulele strum}, {a warm held chord}) only at section starts.
+Scene: ${sc.title}
+Lines with times:
+${lines}
+Acting beats: ${acting || 'none'}
+Reply JSON only: {"sections": [{"name": "short name", "start": seconds, "styles": ["2 to 4 short musical descriptions for this part, e.g. 'playful pizzicato', 'soft and still', 'gentle lift'"], "accent": "{…} or empty"}]} (starts ascending, first 0).` }] }));
+        const secs = (plan.sections || []).filter((q) => Number.isFinite(+q.start)).sort((a, b) => a.start - b.start);
+        if (!secs.length || secs[0].start > 0.5) secs.unshift({ name: 'Start', start: 0, styles: ['gentle', 'warm'] });
+        const chunks = [];
+        secs.forEach((q, i) => { const a = i ? +q.start : 0, b = i < secs.length - 1 ? +secs[i + 1].start : dur; const d = Math.round((b - a) * 1000);
+          if (d < 3000 && chunks.length) { chunks.at(-1).duration_ms += d; return; }
+          chunks.push({ text: `[${String(q.name || 'Section').slice(0, 40)}]${q.accent ? `\n${String(q.accent).slice(0, 80)}` : ''}`, duration_ms: Math.max(3000, d),
+            positive_styles: [...(i === 0 ? ['instrumental children\'s TV underscore', 'ukulele and glockenspiel', 'soft upright bass', 'light brushed percussion', 'D major', '84 bpm', 'warm and gentle', 'sparse, leaves room for dialogue'] : []), ...(q.styles || []).slice(0, 4).map((x) => String(x).slice(0, 60))],
+            negative_styles: ['vocals', 'singing', 'loud drums', 'electric guitar', 'busy', 'dramatic'], context_adherence: 'high' }); });
+        const r = await fetch('https://api.elevenlabs.io/v1/music?output_format=mp3_44100_192', { method: 'POST', headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model_id: 'music_v2_5', composition_plan: { chunks } }) });
+        if (!r.ok) { done[id] = `music ${r.status}: ${(await r.text()).slice(0, 160)}`; continue; }
+        const url = (await put(`episodes/${n}/score-${id}-${Date.now().toString(36)}.mp3`, Buffer.from(await r.arrayBuffer()), { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false })).url;
+        trackEleven('content', chunks.reduce((t, c) => t + c.duration_ms, 0) / 1000 * 10).catch(() => {});
+        score[id] = { url, seconds: dur, sections: secs.map((q) => ({ name: q.name, start: q.start, styles: q.styles })), audio: ep.audio.scenes[id].url, at: Date.now() };
+        done[id] = 'ok';
+        await save({ score });
+      }
+      return res.json({ done });
     }
     if (action === 'reactions') { // LISTENER NOISES (Jeff, 26 Dec 2026): each character's little sounds in their own voice, made once for the season (Redis season_reactions)
       const v = await voices(), FF = ffmpegStatic || 'ffmpeg';
