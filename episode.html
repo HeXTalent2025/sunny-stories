@@ -131,6 +131,7 @@
   details.pv video { max-width: 720px; margin: 6px 0 10px; }
   .vlist { display: grid; gap: 6px; } .vrow { display: grid; grid-template-columns: minmax(0, 14em) minmax(0, 1fr); gap: 12px; align-items: center; font-size: .95rem; }
   @media (max-width: 560px) { details.sc > summary { grid-template-columns: 72px minmax(0, 1fr); } details.sc > summary .chip { grid-column: 2; justify-self: start; } details.sc > summary img, .nothumb { width: 72px; } .vrow { grid-template-columns: 1fr; gap: 2px; } .photo-row { grid-template-columns: 1fr 1fr; } .photo-row > div { grid-column: 1 / -1; } }
+  .sent { margin: 0; padding: 10px 14px; border-radius: 12px; background: #e3f3e8; color: var(--ink); font-size: .95rem; } .sent b { color: var(--ok); }
 </style>
 <script src="/admin-shell.js"></script>
 </head>
@@ -187,6 +188,7 @@ function sceneCard(s, i, e) {
         : img ? `<img class="single" src="${esc(img.url)}" alt="Scene ${i + 1}: ${esc(s.title)}" loading="lazy">` : '<p class="pending">No pictures yet.</p>'}
       ${st?.actingWhy ? `<p class="acting">${esc(st.actingWhy.replace(/\bSunny\b(?! Stories)/g, "Gran's van"))}</p>` : ''}
       ${au ? `<audio controls preload="none" src="${esc(au.url)}"></audio>` : ''}
+      ${st?.note && !st?.ok ? sentNote({ note: st.note, at: st.noteAt }) : ''}
       ${bd ? reviewForm(s, i, st) : ''}
       <details class="more"><summary>Details: lines, staging and photo</summary>${sceneTools(s, i, e, au, st, img)}</details>
     </div></details>`;
@@ -257,11 +259,11 @@ function nowCard(k, s, e) {
   if (s.state === 'claude' || s.state === 'wait') return `<div class="now"><h3>${esc(STAGES.find((x) => x[0] === k)[1])}: ${esc(s.who.toLowerCase())}</h3><p>${{
     brief: 'Claude is gathering the facts and First Peoples lines from official sources.',
     script: 'Claude is rewriting the script from your notes, then checking every fact again.',
-    voices: 'The cast is recording. Only the lines you flagged are redone.',
+    voices: ap.voices?.note ? 'Claude has your note and is redoing those lines. The new recordings show up here.' : 'The cast is recording.',
     storyboard: 'Claude is painting the places, staging the scenes and drawing a still for every camera shot.',
     cut: 'The approved scenes are being rendered and joined with the notebook, stamp and map. Scenes already rendered are reused.',
     muse: e.muse?.scheduledAt ? 'Muse has it scheduled. Tick Live once it is up.' : 'Muse has the pack. Tick each step as it happens.',
-  }[k]}</p>${k === 'muse' ? museSteps(e) : ''}</div>`;
+  }[k]}</p>${ap[k]?.note && k !== 'muse' ? sentNote(ap[k]) : ''}${k === 'muse' ? museSteps(e) : ''}</div>`;
   if (k === 'script') return `<div class="now"><h3>Read the script</h3><p>About five minutes. This is the cheapest place to change anything: words cost cents, pictures and video cost more.${e.scriptCheck?.problems?.length ? ` The fact check found ${e.scriptCheck.problems.length} thing${e.scriptCheck.problems.length > 1 ? 's' : ''} to look at (under Everything else).` : ' The fact check found nothing wrong.'}</p>
     ${e.scriptCheck?.story ? `<dl class="story">${[['want', 'The want'], ['snag', 'The snag'], ['runner', 'The running joke'], ['heart', 'The heart'], ['payoff', 'The payoff']].filter(([k2]) => e.scriptCheck.story[k2]).map(([k2, lab]) => `<dt>${lab}</dt><dd>${esc(e.scriptCheck.story[k2])}</dd>`).join('')}</dl>` : ''}
     ${e.scriptCheck?.changed?.length ? `<p class="muted">Changed scenes are marked ✎; only those get new recordings.</p>` : ''}
@@ -284,6 +286,8 @@ function nowCard(k, s, e) {
     ${e.muse?.md ? museSteps(e) : '<div class="row"><button type="button" data-muse="1">Make the YouTube pack</button><span class="ph-status" id="mu-st"></span></div>'}</div>`;
   return '';
 }
+const ago = (t) => t ? new Date(t).toLocaleString('en-AU', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Australia/Brisbane' }) : '';
+const sentNote = (x) => `<p class="sent"><b>✓ Your note was saved${x.at ? ` ${esc(ago(x.at))}` : ''}:</b> ${esc(x.note)}</p>`;
 function museSteps(e) {
   const m = e.muse || {}, yt = m.yt || {};
   const tick = (step, label) => `<button type="button" class="${m[step + 'At'] ? '' : 'ghost slim'}" data-mstep="${step}" ${m[step + 'At'] ? 'disabled' : ''}>${m[step + 'At'] ? '✓ ' : ''}${label}</button>`;
