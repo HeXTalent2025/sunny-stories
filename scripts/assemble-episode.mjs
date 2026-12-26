@@ -283,22 +283,32 @@ async function pageTurn(aFile, bFile, out) {
   await ff(['-sseof', '-0.06', '-i', aFile, '-frames:v', '1', '-vf', `scale=${W}:${H}`, '/tmp/pt-a.png']);
   await ff(['-ss', '0.04', '-i', bFile, '-frames:v', '1', '-vf', `scale=${W}:${H}`, '/tmp/pt-b.png']);
   const A = `data:image/png;base64,${readFileSync('/tmp/pt-a.png').toString('base64')}`, B = `data:image/png;base64,${readFileSync('/tmp/pt-b.png').toString('base64')}`;
-  const n = Math.round(PAGE * FPS), STRIPS = 28, sw = W / STRIPS;
+  // a page folding back along a slanted line that sweeps right to left: the page (scene A) left of the fold, its back
+  // (paper with Ruby's notebook lines) folded over on top, mirrored across the fold, scene B uncovered on the right
+  const n = Math.round(PAGE * FPS), D = H * 0.16; // the fold leans: top D to the right of the bottom
+  const lines = Array.from({ length: 14 }, (_, i) => `<path d="M-400 ${80 + i * 68} L${W + 400} ${80 + i * 68}" stroke="#bcd3e6" stroke-width="3"/>`).join('') + `<path d="M${W - 150} -200 L${W - 150} ${H + 200}" stroke="#e8a3a0" stroke-width="3"/>`;
   for (let f = 0; f < n; f++) {
-    const k0 = (f + 0.5) / n, k = k0 < 0.5 ? 2 * k0 * k0 : 1 - Math.pow(-2 * k0 + 2, 2) / 2, th = k * Math.PI * 0.5, c = Math.cos(th), sn = Math.sin(th);
-    let page = '';
-    for (let i = 0; i < STRIPS; i++) {
-      const x0 = i * sw, xm = x0 + sw / 2, sy = 1 + (xm / W) * sn * 0.28; // the free edge comes towards us, so it grows
-      page += `<g transform="translate(${(x0 * c).toFixed(2)} ${H / 2}) scale(${(c * 1.004).toFixed(4)} ${sy.toFixed(4)}) translate(${-x0} ${-H / 2})"><g clip-path="url(#s${i})"><image href="${A}" width="${W}" height="${H}"/></g></g>`;
-    }
-    const edge = W * c, shade = (0.32 * sn).toFixed(3);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>${Array.from({ length: STRIPS }, (_, i) => `<clipPath id="s${i}"><rect x="${i * sw - 0.5}" y="-200" width="${sw + 1}" height="${H + 400}"/></clipPath>`).join('')}
-      <linearGradient id="sh" x1="0" x2="1"><stop offset="0" stop-color="#1a1208" stop-opacity="${shade}"/><stop offset="1" stop-color="#1a1208" stop-opacity="0"/></linearGradient>
-      <linearGradient id="curl" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity="${(0.05 + 0.3 * sn).toFixed(3)}"/><stop offset="0.75" stop-color="#000" stop-opacity="${(0.12 * sn).toFixed(3)}"/><stop offset="1" stop-color="#fff" stop-opacity="${(0.22 * sn).toFixed(3)}"/></linearGradient></defs>
+    const k0 = (f + 0.5) / n, k = k0 < 0.5 ? 2 * k0 * k0 : 1 - Math.pow(-2 * k0 + 2, 2) / 2;
+    const fc = (W + D + 40) * (1 - k) + (-D - 40) * k, xt = fc + D, xb = fc - D; // fold line from (xt, 0) to (xb, H)
+    const len = Math.hypot(xb - xt, H), ux = (xb - xt) / len, uy = H / len, nx = uy, ny = -ux; // fold direction and its normal (pointing right)
+    const ra = 2 * ux * ux - 1, rb = 2 * ux * uy, rd = 2 * uy * uy - 1, re = xt - (ra * xt), rf = 0 - (rb * xt); // reflection across the fold (through (xt,0))
+    const left = `${-10},-10 ${xt},-10 ${xb + (xb - xt) * 0.02},${H + 10} -10,${H + 10}`;
+    const right = `${xt},-10 ${W + D * 2 + 600},-10 ${W + D * 2 + 600},${H + 10} ${xb},${H + 10}`;
+    const sh = Math.min(1, Math.sin(k * Math.PI) * 1.4); // shadows strongest mid-turn
+    const gx1 = (xt + xb) / 2, gy1 = H / 2;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>
+      <clipPath id="L"><polygon points="${left}"/></clipPath><clipPath id="R"><polygon points="${right}"/></clipPath>
+      <linearGradient id="castB" gradientUnits="userSpaceOnUse" x1="${gx1}" y1="${gy1}" x2="${gx1 + nx * 140}" y2="${gy1 + ny * 140}"><stop offset="0" stop-color="#1a1208" stop-opacity="${(0.4 * sh).toFixed(3)}"/><stop offset="1" stop-color="#1a1208" stop-opacity="0"/></linearGradient>
+      <linearGradient id="back" gradientUnits="userSpaceOnUse" x1="${gx1}" y1="${gy1}" x2="${gx1 + nx * 700}" y2="${gy1 + ny * 700}"><stop offset="0" stop-color="#8a7a5c" stop-opacity="${(0.45 * sh).toFixed(3)}"/><stop offset="0.18" stop-color="#ffffff" stop-opacity="0.25"/><stop offset="1" stop-color="#6b5b3e" stop-opacity="${(0.18 * sh).toFixed(3)}"/></linearGradient>
+    </defs>
       <image href="${B}" width="${W}" height="${H}"/>
-      <rect x="${edge.toFixed(1)}" y="0" width="${(160 + 220 * sn).toFixed(1)}" height="${H}" fill="url(#sh)"/>
-      ${page}
-      <rect x="0" y="-200" width="${Math.max(1, edge).toFixed(1)}" height="${H + 400}" fill="url(#curl)"/></svg>`;
+      <polygon points="${right}" fill="url(#castB)"/>
+      <g clip-path="url(#L)"><image href="${A}" width="${W}" height="${H}"/></g>
+      <g transform="matrix(${ra.toFixed(5)} ${rb.toFixed(5)} ${rb.toFixed(5)} ${rd.toFixed(5)} ${re.toFixed(2)} ${rf.toFixed(2)})"><g clip-path="url(#R)">
+        <rect x="-400" y="-400" width="${W + 1600}" height="${H + 800}" fill="#fbf6e6"/>${lines}
+        <rect x="-400" y="-400" width="${W + 1600}" height="${H + 800}" fill="url(#back)"/>
+        <polygon points="${right}" fill="none" stroke="#d8ccb0" stroke-width="3"/></g></g>
+      <path d="M${xt} -10 L${xb} ${H + 10}" stroke="#fffaf0" stroke-opacity="${(0.7 * sh).toFixed(2)}" stroke-width="3"/></svg>`;
     writeFileSync(`/tmp/pt-${String(f).padStart(3, '0')}.png`, new Resvg(svg, { fitTo: { mode: 'width', value: W } }).render().asPng());
   }
   const { fxWav, ambienceWav } = await import('./sound.mjs');
