@@ -50,6 +50,39 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // when each line is spoken: recorded by the mixer for new audio; for older audio, fitted to the pauses
   let times = voice.timings;
   if (!times) times = fitTimes();
+  else times = heardAll(times);
+  // WORDS SPEECH-TO-TEXT MISSED (Jeff, 26 Dec: nobody's mouth moved on "Eugarie"): unusual words (Eugarie, mullu, the
+  // First Peoples names) often aren't recognised, so their time sits outside the line or in a gap between words and the
+  // mouth stays shut. For a line with a word that wasn't heard, the voice itself finds it: voiced sound right before or
+  // after the line (up to the neighbouring lines) or in a gap inside it becomes an unnamed word, so the mouth opens on
+  // its loudness. Numbers said as words ("fifty-two" heard as 52) count as heard.
+  function heardAll(tm) {
+    const NUM = /^(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|first|second|third)$/;
+    const N = (w) => String(w || '').toLowerCase().replace(/[^a-z]/g, '');
+    const voiced = (t) => (env[Math.round(t * FPS)] || 0) > 0.12, step = 1 / FPS;
+    const out = tm.map((l) => ({ ...l, words: (l.words || []).map((w) => [...w]) }));
+    out.forEach((l, i) => {
+      if (!l.words.length || l.who === 'narrator') return;
+      const heard = l.words.map((w) => N(w[2])).join(' ');
+      const said = (scene.lines[i]?.text.match(/[A-Za-z']+/g) || []).map(N).filter((w) => w && !NUM.test(w));
+      if (!said.some((w) => !heard.includes(w))) return; // every word was heard
+      const lo = i ? out[i - 1].end + 0.05 : 0, hi = i < out.length - 1 ? out[i + 1].start - 0.05 : DUR;
+      const reach = (from, dir, bound) => { // walk out from the line while there's voice (allowing 0.2 s pauses)
+        let t = from, edge = from, quiet = 0;
+        while ((dir < 0 ? t > bound : t < bound) && quiet < 0.25) { t += dir * step; if (voiced(t)) { edge = t; quiet = 0; } else quiet += step; }
+        return edge;
+      };
+      const a = reach(l.start, -1, lo), b = reach(l.end, 1, hi);
+      if (l.start - a > 0.12) { l.words.unshift([a, l.start - 0.02, '']); l.start = a; }
+      if (b - l.end > 0.12) { l.words.push([l.end + 0.02, b, '']); l.end = b; }
+      for (let k = l.words.length - 1; k > 0; k--) { // voiced gaps inside the line
+        const g0 = l.words[k - 1][1], g1 = l.words[k][0]; if (g1 - g0 < 0.25) continue;
+        let v = 0, n = 0; for (let t = g0; t < g1; t += step) { n++; if (voiced(t)) v++; }
+        if (v / n > 0.3) l.words.splice(k, 0, [g0 + 0.02, g1 - 0.02, '']);
+      }
+    });
+    return out;
+  }
   function fitTimes() {
     const r = execFileSync('bash', ['-c', `"${FFMPEG}" -i "${voiceFile}" -af silencedetect=noise=-38dB:d=0.22 -f null - 2>&1 | grep -E 'silence_(start|end)'`], { encoding: 'utf8' });
     const ev = [...r.matchAll(/silence_(start|end): ([\d.]+)/g)].map((m) => [m[1], Number(m[2])]);
