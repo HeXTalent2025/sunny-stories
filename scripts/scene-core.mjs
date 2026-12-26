@@ -773,13 +773,13 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // Sam half out of a wide): every shot is checked across its length (its slow push-in, anyone shifting or walking); a
   // close or mid shot pushes a clipped neighbour fully out (the speaker staying well inside) or brings them fully in,
   // else widens a little; a group or pointing shot widens and re-centres. Someone walking in or out is meant to cross
-  // the edge, so walks aren't checked. Arms reach past the body, so a body counts 190 wide each side of its middle.
+  // the edge, so walks aren't checked. Hair, hat brims and arms reach past the body, so a figure counts 286 × scale each side (as castBoxes).
   {
     const walking = (q, t) => (WALKS[q.who] || []).some((w) => (w.kind === 'walkin' || w.kind === 'walkout') && t >= w.at - 0.3 && t <= w.at + w.dur + 0.3);
     const camFor = (s, t) => { const k = (t - s.from) / Math.max(1, s.to - s.from), push = stage.openClose && s === shots[0] ? 0.3 : s.to - s.from > 8 ? 0.1 : 0.035; return clampCam({ z: s.cam.z * (1 + push * k), cx: s.cam.cx, cy: s.cam.cy - (push > 0.1 ? 60 * k : 0) }); };
     const clipsIn = (s) => { // the worst clip in a shot: { q, t, l, r, ql, qr }
       for (let t = s.from + 0.05; t < s.to; t += 0.33) { const c = camFor(s, Math.min(t, s.to - 0.05)), vw = W / c.z, l = c.cx - vw / 2, r = c.cx + vw / 2;
-        for (const q of people) { if (walking(q, t)) continue; const x = posAt(q, t).x, h = 190 * q.pos.scale, ql = x - h, qr = x + h;
+        for (const q of people) { if (walking(q, t)) continue; const x = posAt(q, t).x, h = 286 * q.pos.scale, ql = x - h, qr = x + h; // the drawn figure's width (hair, hat brim, arms), as castBoxes
           const inside = Math.min(qr, r) - Math.max(ql, l), share = inside / (qr - ql);
           if (share > 0.03 && share < 0.97) return { q, t, l, r, ql, qr, vw }; } }
       return null; };
