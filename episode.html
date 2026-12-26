@@ -131,7 +131,7 @@
   details.pv video { max-width: 720px; margin: 6px 0 10px; }
   .vlist { display: grid; gap: 6px; } .vrow { display: grid; grid-template-columns: minmax(0, 14em) minmax(0, 1fr); gap: 12px; align-items: center; font-size: .95rem; }
   @media (max-width: 560px) { details.sc > summary { grid-template-columns: 72px minmax(0, 1fr); } details.sc > summary .chip { grid-column: 2; justify-self: start; } details.sc > summary img, .nothumb { width: 72px; } .vrow { grid-template-columns: 1fr; gap: 2px; } .photo-row { grid-template-columns: 1fr 1fr; } .photo-row > div { grid-column: 1 / -1; } }
-  .sent { margin: 0; padding: 10px 14px; border-radius: 12px; background: #e3f3e8; color: var(--ink); font-size: .95rem; } .sent b { color: var(--ok); }
+  .sent { margin: 0; padding: 10px 14px; border-radius: 12px; background: #e3f3e8; color: var(--ink); font-size: .95rem; } .sent b { color: var(--ok); } .sent ul { margin: 6px 0 0; padding-left: 1.2em; }
 </style>
 <script src="/admin-shell.js"></script>
 </head>
@@ -257,6 +257,7 @@ function nowCard(k, s, e) {
   const sc = e.script, ap = e.approvals || {};
   const notesBox = (stage, ph) => `<label class="sr" for="nt-${stage}">Notes</label><textarea id="nt-${stage}" placeholder="${esc(ph)}">${esc(ap[stage]?.note || '')}</textarea>
     <div class="row"><button type="button" data-approve="${stage}">Approve</button><button type="button" class="ghost slim" data-notes="${stage}">Send notes</button><span class="ph-status" id="ap-${stage}"></span></div>`;
+  if (k === 'voices' && s.state === 'claude' && ap.voices?.note) return voicesCard(e, sc, ap, true);
   if (s.state === 'claude' || s.state === 'wait') return `<div class="now"><h3>${esc(STAGES.find((x) => x[0] === k)[1])}: ${esc(s.who.toLowerCase())}</h3><p>${{
     brief: 'Claude is gathering the facts and First Peoples lines from official sources.',
     script: 'Claude is rewriting the script from your notes, then checking every fact again.',
@@ -271,12 +272,7 @@ function nowCard(k, s, e) {
     <div class="script-read">${sc.scenes.map((x, i) => `<div><h4>${i + 1}. ${esc(x.title)}${e.scriptCheck?.changed?.includes(x.id) ? ' ✎' : ''}</h4><ul class="lines">${x.lines.map((l) => `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}</li>`).join('')}</ul></div>`).join('')}
     ${sc.notebook ? `<p><b>Ruby's notebook:</b> ${esc(sc.notebook)}</p>` : ''}</div>
     ${notesBox('script', 'What to change: a line, a joke, the pace, a fact')}</div>`;
-  if (k === 'voices') { const ch = e.scriptCheck?.changed || [], row = (x) => `<div class="vrow"><span>${sc.scenes.indexOf(x) + 1}. ${esc(x.title)}</span>${e.audio?.scenes?.[x.id] ? `<audio controls preload="none" src="${esc(e.audio.scenes[x.id].url)}"></audio>` : ''}</div>`;
-    const fresh = sc.scenes.filter((x) => ch.includes(x.id)), rest = sc.scenes.filter((x) => !ch.includes(x.id));
-    return `<div class="now"><h3>Listen to the ${fresh.length ? 'new recordings' : 'voices'}</h3><p>Note any line that sounds wrong (scene number and the line); only those get redone.</p>
-    <div class="vlist">${(fresh.length ? fresh : sc.scenes).map(row).join('')}</div>
-    ${fresh.length && rest.length ? `<details class="ex"><summary>The ${rest.length} scenes that didn't change</summary><div class="vlist">${rest.map(row).join('')}</div></details>` : ''}
-    ${notesBox('voices', 'e.g. Scene 3, Sam\'s second line sounds flat')}</div>`; }
+  if (k === 'voices') return voicesCard(e, sc, ap, false);
   if (k === 'storyboard') return `<div class="now"><h3>Approve the storyboard</h3><p>Open each scene below: a still for every camera shot. Approve it, or send notes and it's restaged. Only approved scenes are rendered.</p>
     <div class="row"><a class="filebtn" href="#sc" data-nextscene="1">Start reviewing</a></div></div>`;
   if (k === 'cut') { const v = e.video.main, sh = e.video.short;
@@ -287,8 +283,18 @@ function nowCard(k, s, e) {
     ${e.muse?.md ? museSteps(e) : '<div class="row"><button type="button" data-muse="1">Make the YouTube pack</button><span class="ph-status" id="mu-st"></span></div>'}</div>`;
   return '';
 }
-const ago = (t) => t ? new Date(t).toLocaleString('en-AU', { weekday: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Australia/Brisbane' }) : '';
-const sentNote = (x) => `<p class="sent"><b>✓ Your note was saved${x.at ? ` ${esc(ago(x.at))}` : ''}:</b> ${esc(x.note)}</p>`;
+const ago = (t) => t ? new Date(t).toLocaleString('en-AU', { weekday: 'short', hour: 'numeric', minute: '2-digit', }) : '';
+const sentNote = (x) => { const list = String(x.note).split('\n').filter(Boolean); return `<div class="sent"><b>✓ ${list.length > 1 ? `Your ${list.length} notes are saved` : 'Your note was saved'}${x.at ? `, last ${esc(ago(x.at))}` : ''}</b>${list.length > 1 ? `<ul>${list.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ` ${esc(list[0])}`}</div>`; };
+function voicesCard(e, sc, ap, sent) {
+  const ch = e.scriptCheck?.changed || [], row = (x) => `<div class="vrow"><span>${sc.scenes.indexOf(x) + 1}. ${esc(x.title)}</span>${e.audio?.scenes?.[x.id] ? `<audio controls preload="none" src="${esc(e.audio.scenes[x.id].url)}"></audio>` : ''}</div>`;
+  const fresh = sc.scenes.filter((x) => ch.includes(x.id)), rest = sc.scenes.filter((x) => !ch.includes(x.id));
+  return `<div class="now"><h3>Listen to the ${fresh.length ? 'new recordings' : 'voices'}</h3><p>Note any line that sounds wrong (scene number and the line). Send as many notes as you like; each one is added to the list for Claude, and only those lines are redone.</p>
+    ${sent ? sentNote(ap.voices) : ''}
+    <div class="vlist">${(fresh.length ? fresh : sc.scenes).map(row).join('')}</div>
+    ${fresh.length && rest.length ? `<details class="ex"><summary>The ${rest.length} scenes that didn't change</summary><div class="vlist">${rest.map(row).join('')}</div></details>` : ''}
+    <label class="sr" for="nt-voices">${sent ? 'Another note' : 'Notes'}</label><textarea id="nt-voices" placeholder="${sent ? 'Another note, e.g. Scene 4, Gran\'s first line is too quick' : 'e.g. Scene 3, Sam\'s second line sounds flat'}"></textarea>
+    <div class="row">${sent ? '' : '<button type="button" data-approve="voices">Approve</button>'}<button type="button" class="${sent ? '' : 'ghost slim'}" data-notes="voices">${sent ? 'Add this note' : 'Send notes'}</button><span class="ph-status" id="ap-voices"></span></div></div>`;
+}
 function museSteps(e) {
   const m = e.muse || {}, yt = m.yt || {};
   const tick = (step, label) => `<button type="button" class="${m[step + 'At'] ? '' : 'ghost slim'}" data-mstep="${step}" ${m[step + 'At'] ? 'disabled' : ''}>${m[step + 'At'] ? '✓ ' : ''}${label}</button>`;
@@ -303,7 +309,8 @@ document.addEventListener('click', async (ev) => {
   if (a) { const stage = a.dataset.approve || a.dataset.notes, ok = !!a.dataset.approve, st = document.getElementById('ap-' + stage), note = document.getElementById('nt-' + stage)?.value || '';
     if (!ok && !note.trim()) { st.textContent = 'Write a note first'; return; }
     a.disabled = true; st.textContent = 'Saving…';
-    try { await post({ action: 'approve', stage, ok, note: ok ? '' : note });
+    const prev = !ok && stage === 'voices' ? (window.EP?.approvals?.voices?.note || '') : '';
+    try { await post({ action: 'approve', stage, ok, note: ok ? '' : (prev ? prev + '\n' + note.trim() : note) });
       if (!ok && stage === 'script') { st.textContent = 'Rewriting with your notes… about a minute'; await post({ action: 'script', notes: note }); }
       load(); } catch (err) { st.textContent = err.message; a.disabled = false; }
     return; }
