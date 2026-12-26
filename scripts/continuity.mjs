@@ -160,29 +160,34 @@ function skyPixels(img) {
   while (q.length) { const i = q.pop(), x = i % W;
     for (const j of [i - 1, i + 1, i - W, i + W]) { if (j < 0 || j >= n || sky[j] || (j === i - 1 && x === 0) || (j === i + 1 && x === W - 1)) continue;
       if (blue(j) && step(i, j) < 0.018) { sky[j] = 1; q.push(j); } } }
+  // the sea's top edge: in each column, the first clearly blue pixel below the sky that the sky didn't reach; its
+  // median is the horizon. Nothing at or below it is ever a cloud (white wave foam sits in blue sea too)
+  const tops = []; for (let x = 0; x < W; x++) { let y = 0; while (y < Hh && sky[y * W + x]) y++; for (; y < Hh * 0.92; y++) { const i = y * W + x; if (blue(i) && blue(i + W) && blue(i + 2 * W)) { tops.push(y); break; } } }
+  const seaTop = tops.length > W * 0.15 ? [...tops].sort((a, b) => a - b)[tops.length >> 1] : Hh * 0.6;
   // 2. painted clouds: each patch of white touching that sky, kept only if mostly ringed by sky (a white building
   // stands on land, so much of its edge touches something that isn't sky)
   const seen = new Uint8Array(n); let clouds = 0;
   for (let s0 = 0; s0 < n; s0++) { if (seen[s0] || sky[s0] || !white(s0)) continue;
-    const comp = [s0], st = [s0]; seen[s0] = 1; let edgeSky = 0, edgeOther = 0, sL = 0, sC = 0;
+    const comp = [s0], st = [s0]; seen[s0] = 1; let edgeSky = 0, edgeOther = 0, edgeTrue = 0, sL = 0, sC = 0;
     while (st.length) { const i = st.pop(), x = i % W;
       for (const j of [i - 1, i + 1, i - W, i + W]) { if (j < 0 || j >= n || (j === i - 1 && x === 0) || (j === i + 1 && x === W - 1)) { edgeSky++; continue; }
         if (seen[j]) continue;
         if (!sky[j] && white(j)) { seen[j] = 1; comp.push(j); st.push(j); sL += L(j); sC += Math.hypot(A(j), B(j)); }
         // a cloud's soft edge (between white and blue) counts as sky; land, trees and buildings don't
-        else if (sky[j] || (L(j) > 0.6 && B(j) < 0.005)) edgeSky++; else edgeOther++; } }
+        else if (sky[j] || (L(j) > 0.6 && B(j) < 0.005)) { edgeSky++; if (sky[j] === 1) edgeTrue++; } else edgeOther++; } }
     // a bright, near-colourless patch that is still mostly sky-edged is a cloud sitting on the horizon (a building
     // is darker or more coloured, and stands mostly in land)
-    const ring = edgeSky / Math.max(1, edgeSky + edgeOther), bright = comp.length > 1 && sL / (comp.length - 1) > 0.88 && sC / (comp.length - 1) < 0.045;
-    if (edgeSky > 0 && (ring > 0.6 || (bright && ring > 0.35))) { for (const i of comp) sky[i] = 2; clouds += comp.length; } }
+    const per = edgeSky + edgeOther, ring = edgeSky / Math.max(1, per), bright = comp.length > 1 && sL / (comp.length - 1) > 0.84 && sC / (comp.length - 1) < 0.045;
+    // it must touch the real sky, not just something blue-ish (the sea), and only what's above the horizon goes
+    if (edgeTrue > per * 0.15 && (ring > 0.6 || (bright && ring > 0.35))) for (const i of comp) if (i / W < seaTop - 2) { sky[i] = 2; clouds++; } }
   // 3. the soft fringe round each cloud (blends of white and blue): light, unsaturated pixels next to the sky, twice over
   for (let pass = 0; pass < 2; pass++) { const add = [];
-    for (let i = W; i < n - W; i++) if (!sky[i] && L(i) > 0.62 && B(i) < 0.02 && Math.hypot(A(i), B(i)) < 0.09 && (sky[i - 1] || sky[i + 1] || sky[i - W] || sky[i + W])) add.push(i);
+    for (let i = W; i < Math.min(n - W, (seaTop - 2) * W); i++) if (!sky[i] && L(i) > 0.62 && B(i) < 0.02 && Math.hypot(A(i), B(i)) < 0.09 && (sky[i - 1] || sky[i + 1] || sky[i - W] || sky[i + W])) add.push(i);
     for (const i of add) sky[i] = 3; }
   // the horizon: per column, the lowest sky pixel reached from the top; its median is where the sky's gradient ends
   const depth = []; for (let x = 0; x < W; x++) { let y = 0; while (y < Hh && sky[y * W + x]) y++; depth.push(y); }
   const hz = Math.max(Hh * 0.15, [...depth].sort((a, b) => a - b)[Math.floor(W / 2)]);
-  return { sky, lab, hz, clouds };
+  return { sky, lab, hz, clouds, seaTop };
 }
 const SKY = process.env.CLOUDS !== 'keep';
 if (SKY) {
@@ -200,7 +205,7 @@ if (SKY) {
       const a = m / k; if (!a) continue; const i = (y * W + x) * 3, t = Math.min(1, y / f.hz) ** 1.3;
       const c = toRgb(top[0] + (low[0] - top[0]) * t, top[1] + (low[1] - top[1]) * t, top[2] + (low[2] - top[2]) * t);
       for (let ch = 0; ch < 3; ch++) raw[i + ch] = Math.round(raw[i + ch] * (1 - a) + c[ch] * a); }
-    console.log('sky', f.p.scenes.join('+'), 'clouds taken out', Math.round(100 * f.clouds / (W * Hh)) + '% of the picture', 'horizon', Math.round(100 * f.hz / Hh) + '%');
+    console.log('sky', f.p.scenes.join('+'), 'clouds taken out', Math.round(100 * f.clouds / (W * Hh)) + '% of the picture', 'horizon', Math.round(100 * f.hz / Hh) + '%', 'sea', Math.round(100 * f.seaTop / Hh) + '%');
   }
 }
 for (const p of places) {
