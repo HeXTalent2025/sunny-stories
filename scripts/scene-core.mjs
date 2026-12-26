@@ -218,13 +218,17 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // made by scripts/continuity.mjs) says where the open sky is. Paper clouds drift slowly with the breeze in the sky's
   // widest bands and fade out before they could touch a tree, building or hill; gulls fly only in sky too. No map, no clouds.
   const SKYMAP = ep.images?.[SCENE]?.sky;
+  // a square counts as sky only if its neighbours are sky too: a safe margin from treetops, roofs and headlands, where
+  // the map's squares straddle the edge
+  const rawSky = (gx, gy) => gx >= 0 && gy >= 0 && gx < SKYMAP.w && gy < SKYMAP.h && SKYMAP.rows[gy][gx] === '1';
   const skyAt = (x, y) => { if (!SKYMAP) return 0; const gx = Math.floor(x / W * SKYMAP.w), gy = Math.floor(y / H * SKYMAP.h);
-    return gx >= 0 && gy >= 0 && gx < SKYMAP.w && gy < SKYMAP.h && SKYMAP.rows[gy][gx] === '1' ? 1 : 0; };
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (!rawSky(gx + dx, gy + dy) && !(gy + dy < 0 && rawSky(gx + dx, 0))) return 0;
+    return 1; };
   const skyShare = (x, y, w, h) => { let n = 0, k = 0; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 2; j++) { k++; n += skyAt(x - w / 2 + w * i / 4, y - h / 2 + h * j / 2); } return n / k; };
   const CLOUDS = (() => {
     if (!SKYMAP || ['night', 'rain', 'indoor'].includes(ENV)) return [];
     // rows of the grid that are open sky across most of the width, highest first
-    const lanes = SKYMAP.rows.map((r, gy) => ({ gy, share: r.split('').filter((ch) => ch === '1').length / SKYMAP.w })).filter((l) => l.share > 0.45 && l.gy >= 1).map((l) => (l.gy + 0.5) / SKYMAP.h * H);
+    const lanes = SKYMAP.rows.map((r, gy) => { const y = (gy + 0.5) / SKYMAP.h * H; let n = 0; for (let gx = 0; gx < SKYMAP.w; gx++) n += skyAt((gx + 0.5) / SKYMAP.w * W, y); return { y, share: n / SKYMAP.w }; }).filter((l) => l.share > 0.45 && l.y > H * 0.04).map((l) => l.y);
     if (lanes.length < 2) return [];
     const pick = (f) => lanes[Math.min(lanes.length - 1, Math.floor(f * lanes.length))];
     const sd = (SCENE.charCodeAt(1) || 3) % 5;
