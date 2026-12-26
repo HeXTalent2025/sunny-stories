@@ -18,7 +18,7 @@ import { put } from '@vercel/blob/client';
 const here = dirname(fileURLToPath(import.meta.url));
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, FFMPEG = 'ffmpeg' } = process.env;
 const N = Number(process.env.N || 1), FORCE = (process.env.FORCE || '').split(',').filter(Boolean);
-const RENDERER = 'puppets-2026-12-26-acting-2'; // bump when the renderer changes, so saved scenes are made again
+const RENDERER = 'puppets-2026-12-26-acting-3-life'; // bump when the renderer changes, so saved scenes are made again
 const W = 1920, H = 1080, FPS = 25, PAPER = '0xf5fbfd', DIP = 0.3, MUSIC_DB = Number(process.env.MUSIC_DB || -18);
 const api = async (body) => {
   const r = await fetch(`${SITE}/api/episode${body ? '' : `?n=${N}`}`, { method: body ? 'POST' : 'GET', headers: { 'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify({ n: N, ...body }) : undefined });
@@ -250,11 +250,33 @@ if (theme && (needed.includes(scenes.at(-1)) || PREVIEW === 'ending')) {
 // order (Jeff, 17 Dec): opening → scenes (the stamp lands over the stamp scene) → map to next week → end card
 const parts = intro ? [intro] : [{ f: title, title: null }];
 // no van trips between scenes (Jeff, 18 Dec: "doesn't work at all"); scenes join with the paper dip only
-scenes.forEach((s, i) => {
-  if (intro && i === 0) return;
-  if (outro && i === scenes.length - 1) return;
-  parts.push({ f: files[s.id], title: s.title, scene: s });
-});
+// ESTABLISHING SHOTS (Jeff, 26 Dec 2026): when the story moves to a new place, 2.4 s of the place on its own first, close
+// on its landmark and drifting, with its sound, before we cut to the cast (the framing differs, so the cut is clean)
+const EST = process.env.NO_EST ? 0 : 2.4;
+async function establishing(s, out) {
+  const img = ep.images?.[s.id], st = ep.stage?.[s.id] || {}, mk = st.mark ? img?.marks?.[st.mark] : null;
+  const src = await get(img.bg, `/tmp/est-${s.id}.img`);
+  const n = Math.round(EST * FPS), cx = Math.min(0.75, Math.max(0.25, mk?.found ? mk.x : 0.5)), cy = Math.min(0.6, Math.max(0.3, mk?.found ? mk.y - 0.05 : 0.4));
+  const Z0 = 1.42, Z1 = 1.34, BW = 3840, BH = 2160; // drawn from a 4K copy so the slow move stays smooth
+  const zx = `(${Z0}-(${Z0 - Z1})*on/${n})`;
+  const { ambienceWav } = await import('./sound.mjs');
+  writeFileSync(`/tmp/est-${s.id}.wav`, ambienceWav(ep.env || st.env || 'beach', EST + 0.5, [], 0.8));
+  await ff(['-loop', '1', '-i', src, '-i', `/tmp/est-${s.id}.wav`, '-filter_complex',
+    `[0:v]scale=${BW}:${BH},zoompan=z='${zx}':x='${BW}*${cx}-(iw/${zx})/2+${BW}*0.03*on/${n}':y='${BH}*${cy}-(ih/${zx})/2':d=${n}:s=${W}x${H}:fps=${FPS},format=yuv420p[v];[1:a]loudnorm=I=-38:TP=-9,aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.3[a]`,
+    '-map', '[v]', '-map', '[a]', '-t', String(EST), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', out]);
+  return out;
+}
+let lastPlace = null;
+for (const [i, s] of scenes.entries()) {
+  const place = ep.images?.[s.id]?.bg;
+  if (intro && i === 0) { lastPlace = place; continue; }
+  if (outro && i === scenes.length - 1) continue;
+  if (EST && place && lastPlace && place !== lastPlace && !ep.script.scenes.find((x) => x.id === s.id)?.noEstablish)
+    parts.push({ f: await establishing(s, `/tmp/est-${s.id}.mp4`), title: s.title, est: s.id }); // the chapter starts on the establishing shot
+  const hadEst = parts.at(-1)?.est === s.id;
+  lastPlace = place || lastPlace;
+  parts.push({ f: files[s.id], title: hadEst ? null : s.title, scene: s });
+}
 if (outro) parts.push(outro); else parts.push({ f: '/tmp/seg-map.mp4', title: 'Where to next?' }, { f: end, title: null });
 
 // music under the scenes (Jeff, 18 Dec): each scene's mood cue (episode moods, default 'explore'; 'none' for silence),
@@ -277,7 +299,7 @@ for (const p of parts) {
 // the last frame of a scene turns over like a page of Ruby's notebook, hinged on the left, lifting towards us and casting
 // a soft shadow, to reveal the next scene, with a paper flip and the two-note hook. Elsewhere: the short dip through paper.
 const PAGE = process.env.NO_PAGE ? 0 : 0.8;
-const isScene = (p) => !!(p && p.scene && p !== intro && p !== outro);
+const isScene = (p) => !!(p && (p.scene || p.est) && p !== intro && p !== outro); // story parts: scenes and their establishing shots
 async function pageTurn(aFile, bFile, out) {
   const { Resvg } = await import('@resvg/resvg-js');
   await ff(['-sseof', '-0.06', '-i', aFile, '-frames:v', '1', '-vf', `scale=${W}:${H}`, '/tmp/pt-a.png']);
@@ -321,9 +343,10 @@ async function pageTurn(aFile, bFile, out) {
 const norm = [];
 for (let i = 0; i < parts.length; i++) {
   const d = await dur(parts[i].f), o = `/tmp/norm-${i}.mp4`;
-  const pageIn = PAGE && isScene(parts[i]) && isScene(parts[i - 1]), pageOut = PAGE && isScene(parts[i]) && isScene(parts[i + 1]);
-  const vf = [`scale=${W}:${H}`, `fps=${FPS}`, 'format=yuv420p', ...(pageIn ? [] : [`fade=t=in:d=${DIP}:color=${PAPER}`]), ...(pageOut ? [] : [`fade=t=out:st=${(d - DIP).toFixed(2)}:d=${DIP}:color=${PAPER}`])].join(',');
-  const af = `aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=${pageIn ? 0.04 : 0.15},afade=t=out:st=${(d - (pageOut ? 0.05 : 0.2)).toFixed(2)}:d=${pageOut ? 0.05 : 0.2}`;
+  const cutIn = !!parts[i - 1]?.est, cutOut = !!parts[i].est; // an establishing shot cuts straight into its scene
+  const pageIn = !cutIn && PAGE && isScene(parts[i]) && isScene(parts[i - 1]), pageOut = !cutOut && PAGE && isScene(parts[i]) && isScene(parts[i + 1]);
+  const vf = [`scale=${W}:${H}`, `fps=${FPS}`, 'format=yuv420p', ...(pageIn || cutIn ? [] : [`fade=t=in:d=${DIP}:color=${PAPER}`]), ...(pageOut || cutOut ? [] : [`fade=t=out:st=${(d - DIP).toFixed(2)}:d=${DIP}:color=${PAPER}`])].join(',');
+  const af = `aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=${pageIn || cutIn ? 0.04 : 0.15},afade=t=out:st=${(d - (pageOut || cutOut ? 0.05 : 0.2)).toFixed(2)}:d=${pageOut || cutOut ? 0.05 : 0.2}`;
   await ff(['-i', parts[i].f, '-vf', vf, '-af', af, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-b:a', '192k', o]);
   norm.push({ ...parts[i], f: o, d: await dur(o) });
   if (pageOut) { const t = `/tmp/page-${i}.mp4`; await pageTurn(o, parts[i + 1].f, t); norm.push({ f: t, d: await dur(t), join: true, title: null }); }
@@ -335,7 +358,7 @@ await ff(['-f', 'concat', '-safe', '0', '-i', '/tmp/list.txt', '-c', 'copy', '/t
 // level, heard only around each join between two scenes (0.5 s either side), so the sea keeps rolling through the cut.
 {
   const seams = []; let acc = 0;
-  for (let i = 0; i < norm.length; i++) { if (i && (norm[i].scene || norm[i].join) && (norm[i - 1].scene || norm[i - 1].join)) seams.push(acc); acc += norm[i].d; }
+  for (let i = 0; i < norm.length; i++) { if (i && (norm[i].scene || norm[i].join || norm[i].est) && (norm[i - 1].scene || norm[i - 1].join || norm[i - 1].est)) seams.push(acc); acc += norm[i].d; }
   if (seams.length && !process.env.NO_SEAMS) {
     const env = ep.env || ep.stage?.[scenes[0]?.id]?.env || 'beach';
     const { ambienceWav } = await import('./sound.mjs');
