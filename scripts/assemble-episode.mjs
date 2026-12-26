@@ -256,7 +256,7 @@ const EST = process.env.NO_EST ? 0 : 2.4;
 async function establishing(s, out) {
   const img = ep.images?.[s.id], st = ep.stage?.[s.id] || {}, mk = st.mark ? img?.marks?.[st.mark] : null;
   const src = await get(img.bg, `/tmp/est-${s.id}.img`);
-  const n = Math.round(EST * FPS), cx = Math.min(0.75, Math.max(0.25, mk?.found ? mk.x : 0.5)), cy = Math.min(0.6, Math.max(0.3, mk?.found ? mk.y - 0.05 : 0.4));
+  const n = Math.round(EST * FPS), cx = Math.min(0.75, Math.max(0.25, mk?.found ? mk.x : 0.5)), cy = Math.min(0.66, Math.max(0.38, mk?.found ? mk.y + 0.03 : 0.48));
   const Z0 = 1.42, Z1 = 1.34, BW = 3840, BH = 2160; // drawn from a 4K copy so the slow move stays smooth
   const zx = `(${Z0}-(${Z0 - Z1})*on/${n})`;
   const { ambienceWav } = await import('./sound.mjs');
