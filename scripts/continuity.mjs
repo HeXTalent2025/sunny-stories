@@ -186,7 +186,8 @@ function skyPixels(img) {
     for (const i of add) sky[i] = 3; }
   // the horizon: per column, the lowest sky pixel reached from the top; its median is where the sky's gradient ends
   const depth = []; for (let x = 0; x < W; x++) { let y = 0; while (y < Hh && sky[y * W + x]) y++; depth.push(y); }
-  const hz = Math.max(Hh * 0.15, [...depth].sort((a, b) => a - b)[Math.floor(W / 2)]);
+  // the gradient ends at the sea's horizon when there is sea, so every place's sky fades the same way to its horizon
+  const hz = Math.max(Hh * 0.15, tops.length > W * 0.15 ? seaTop : [...depth].sort((a, b) => a - b)[Math.floor(W / 2)]);
   return { sky, lab, hz, clouds, seaTop };
 }
 const SKY = process.env.CLOUDS !== 'keep';
