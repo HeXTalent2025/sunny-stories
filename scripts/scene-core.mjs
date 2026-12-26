@@ -32,7 +32,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const scene = ep.script.scenes.find((s) => s.id === SCENE);
   const FFMPEG = ffmpeg;
   const base = ep.stage?.[SCENE] || STAGE[SCENE] || { cast: {}, moves: [] }; // staging reviewed on /episode, else the built-in plan
-  const stage = { ...base, moves: [...(base.moves || [])] };                  // a copy: the automatic moves below are never saved
+  const stage = { ...base, moves: [...(base.moves || []), ...(base.acting || [])] }; // + the acting pass (faces, reactions, physical play), kept apart so a restage keeps it                  // a copy: the automatic moves below are never saved
   const GROUND = (stage.groundY ? Math.min(0.985, Math.max(0.6, stage.groundY)) : 0.955) * H; // where feet stand in this place
   const SIZE = Math.min(1.3, Math.max(0.55, stage.size || 1)); // the cast smaller for a far view, larger for a near one
   const img = ep.images[SCENE];
@@ -226,10 +226,11 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const people = Object.entries(stage.cast).map(([who, c]) => ({ who, c, pos: { x: c.x * W, y: GROUND, scale: (HEIGHT[who] * H * SIZE) / 1000, facing: c.facing } }));
   // walks: walkin (from off to the mark at the start), walkto (to a new x from a line), walkout (off the edge from a line)
   function walksOf(who) {
-    return stage.moves.filter((m) => m.who === who && ['walkin', 'walkto', 'walkout'].includes(m.kind)).map((m) => {
-      const at = m.kind === 'walkin' ? (m.at ?? 0.2) : lineAt(m.from).start + (m.delay || 0);
+    // physical play (Jeff, 26 Dec 2026): 'run' is a quick walkto (Sam racing to the water's edge); any walk can start at a time (at) instead of a line
+    return stage.moves.filter((m) => m.who === who && ['walkin', 'walkto', 'walkout', 'run'].includes(m.kind)).map((m) => {
+      const at = m.kind === 'walkin' ? (m.at ?? 0.2) : m.at ?? lineAt(m.from).start + (m.delay || 0);
       const to = m.kind === 'walkout' ? (m.toX ?? ((stage.cast[who]?.x ?? 0.5) < 0.5 ? -0.15 : 1.15)) : m.toX;
-      return { ...m, at, dur: m.dur || (m.kind === 'walkin' ? 2.4 : 2.8), to };
+      return { ...m, at, dur: m.dur || (m.kind === 'walkin' ? 2.4 : m.kind === 'run' ? 1.1 : 2.8), to };
     }).sort((a, b) => a.at - b.at);
   }
   const WALKS = Object.fromEntries(people.map((p) => [p.who, walksOf(p.who)]));
@@ -380,7 +381,9 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       let mouth = talking && inWord ? env[f + 1] ?? env[f] ?? 0 : 0;
       const vis = talking && inWord ? visAt(speaking, t) : '';
       const W_ = { point: w('point'), open: w('open'), wave: w('wave'), cheer: w('cheer'), jump: w('jump'), shrug: w('shrug'), think: w('think'), wow: w('wow'), laugh: w('laugh'),
-        crouch: w('crouch'), lookup: w('lookup'), lookdown: w('lookdown'), binoculars: p.who === 'sam' ? w('binoculars') : 0, shiver: w('shiver'), nod: w('nod'), write: w('write') };
+        crouch: w('crouch'), lookup: w('lookup'), lookdown: w('lookdown'), binoculars: p.who === 'sam' ? w('binoculars') : 0, shiver: w('shiver'), nod: w('nod'), write: w('write'),
+        // the acting pass (Jeff, 26 Dec 2026): faces from the move bank
+        smirk: w('smirk'), proud: w('proud'), grin: w('grin'), giggle: w('giggle'), unsure: w('unsure'), eyeroll: w('eyeroll'), sideeye: w('sideeye'), sad: w('sad') };
       // arms: one pose wins, strongest first
       const talk = talking ? Math.min(1, (t - speaking.start) / 0.4) : 0;
       // talking: a small, slow lift of the arm, not a flap (Jeff, 18 Dec: Gran's arms were distracting)
@@ -403,15 +406,18 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       if (hop > 0.02) pos = { ...pos, y: pos.y - Math.abs(Math.sin(t * 7)) * 70 * pos.scale * hop };
       if (W_.shiver > 0.02) pos = { ...pos, x: pos.x + Math.sin(t * 47) * 4 * W_.shiver };
       // face and eyes
-      let face = W_.wow > 0.4 ? 'wow' : W_.think > 0.4 ? 'think' : '';
+      let face = W_.wow > 0.4 ? 'wow' : W_.think > 0.4 ? 'think' : (['giggle', 'grin', 'smirk', 'proud', 'unsure', 'sad', 'eyeroll', 'sideeye'].find((k) => W_[k] > 0.4) || '');
       let blink = blinkAt(p.who)(t) ? 1 : 0;
       if (W_.laugh > 0.4) { blink = 1; mouth = Math.max(mouth, 0.55 + Math.abs(Math.sin(t * 11)) * 0.35); }
-      const lookY = W_.lookdown + W_.crouch * 0.8 - W_.lookup - W_.think * 0.7 + (p.who === 'ruby' ? W_.write * 0.8 : 0);
+      if (W_.giggle > 0.4) pos = { ...pos, y: pos.y - Math.abs(Math.sin(t * 12)) * 8 * pos.scale * W_.giggle }; // a giggle shakes the shoulders
+      const lookY = W_.lookdown + W_.crouch * 0.8 - W_.lookup - W_.think * 0.7 + (p.who === 'ruby' ? W_.write * 0.8 : 0) - W_.eyeroll * 1.8 + W_.sad * 0.6;
       let look = 0;
       if (pointing > 0.3 && target) look = Math.sign((target.x - pos.x) * pos.facing) * pointing;
       else if (speaking && !talking && where[speaking.who]) look = Math.sign((where[speaking.who].x - pos.x) * pos.facing) * 0.7;
+      if (W_.eyeroll > 0.4) look = Math.sin(Math.min(1, (t % 1.2) / 0.9) * Math.PI) * 1.4; // the eyes sweep up and over
+      if (W_.sideeye > 0.4 && speaking && !talking && where[speaking.who]) look = Math.sign((where[speaking.who].x - pos.x) * pos.facing) * 1.6;
       const nod = W_.nod * Math.sin(t * 9) * 5 + (talking ? mouth * 5 + Math.sin(t * 4.7) * 2 : 0) + W_.laugh * Math.sin(t * 14) * 3
-        - W_.lookup * 8 + W_.lookdown * 8 + W_.shrug * 5 - W_.think * 5;
+        - W_.lookup * 8 + W_.lookdown * 8 + W_.shrug * 5 - W_.think * 5 - W_.proud * 7 + W_.unsure * 5 + W_.sad * 8 + W_.smirk * 3;
       // small life: breathing, a slow weight shift, and listeners nodding now and then while someone else talks
       const seed = { gran: 0.3, ruby: 1.7, sam: 2.9 }[p.who];
       if (!pos.walk) pos = { ...pos, y: pos.y - (Math.sin(t * 1.7 + seed) * 0.5 + 0.5) * 5 * pos.scale, x: pos.x + Math.sin(t * 0.37 + seed * 2) * 3 };

@@ -146,6 +146,39 @@ ${JSON.stringify(script)}`;
   return out?.scenes?.length ? out : script;
 }
 
+// THE ACTING PASS (Jeff, 26 Dec 2026): an animation director reads each scene and plans the performance: a face for
+// the speaker where the line has a feeling, listeners reacting (side-eye, giggle, eye-roll, a grin), gestures from the
+// bank, at least one moment of physical play, and the little noises listeners make. Saved as stage[id].acting.
+const ACT_KINDS = ['smirk', 'proud', 'grin', 'giggle', 'unsure', 'eyeroll', 'sideeye', 'sad', 'wow', 'think', 'laugh', 'nod', 'shrug', 'cheer', 'jump', 'crouch', 'lookup', 'lookdown', 'wave', 'binoculars', 'open', 'run', 'walkto', 'react'];
+async function draftActing(scene, st, timings) {
+  const lines = scene.lines.map((l, i) => `${i}. ${l.who}${timings?.[i] ? ` (${timings[i].start.toFixed(1)}–${timings[i].end.toFixed(1)}s)` : ''}: ${l.text}`).join('\n');
+  const cast = Object.entries(st?.cast || {}).map(([k, c]) => `${k} at x ${(+c.x).toFixed(2)} facing ${c.facing > 0 ? 'right' : 'left'}`).join('; ');
+  const ask = `You are the animation director on Gran's Van, a cut-paper puppet series for children, aiming for the acting of the best animated shows in the world (Bluey, Hey Duggee). Plan the performance for one scene.
+
+Characters: Gran (warm, dry, unflappable: small, precise reactions; a proud look, a dry smirk, a slow nod), Ruby (8, careful, earnest, a planner: thinks, writes, rolls her eyes at Sam, unsure then proud), Sam (6, all-in, physical, funny without trying: runs ahead, jumps, crouches to look, grins, giggles, big wows).
+Who is on stage: ${cast || 'see the lines'}. x runs 0 (left) to 1 (right) of the picture; keep everyone between 0.1 and 0.9 and at least 0.12 apart.
+Existing staged moves (keep in mind, don't repeat): ${JSON.stringify((st?.moves || []).filter((m) => !['word', 'secret'].includes(m.kind)))}
+
+Scene: ${scene.title}
+Lines (numbered${timings ? ', with times' : ''}):
+${lines}
+
+Moves you can use (each {who, kind, from, to} with line numbers, or {who, kind, at, dur} in seconds when times are given):
+- faces: smirk (cheeky), proud, grin (delighted), giggle (happy eyes, shaking), unsure, eyeroll, sideeye (a suspicious look at whoever talks), sad, wow, think, laugh
+- body: nod, shrug, cheer, jump, crouch (look at something low), lookup, lookdown, wave, open (present the place), binoculars (Sam only)
+- physical play: run {who, kind:'run', at|from, toX} (a dash; Sam mostly) or walkto {who, kind:'walkto', at|from, toX, dur}; if someone runs off, bring them back later or let them stay where it makes sense
+- react {who, kind:'react', sound: laugh|giggle|ooh|gasp|hmm|aww, at|from}: a small noise a LISTENER makes (never the speaker), only on a real moment (a joke, a discovery, a tender line); at most 3 a scene
+
+Rules: every line with a feeling gets a face for the speaker; on every joke or surprise at least one listener reacts; at least one moment of physical play in the scene, motivated by the lines (never during the First Peoples lines: there everyone listens still and respectfully, nods at most); no move longer than its line(s); nothing unsafe (no touching animals or shellfish, no running into the water). Fewer, stronger choices beat many small ones.
+Reply with JSON only: {"acting": [moves], "why": "one sentence"}`;
+  const j = await claude({ model: STORY_MODEL, max_tokens: 3000, messages: [{ role: 'user', content: ask }] }).catch(() => claude({ max_tokens: 3000, messages: [{ role: 'user', content: ask }] }));
+  const out = jsonOf(j);
+  const who = new Set(Object.keys(st?.cast || {}));
+  const acting = (out.acting || []).filter((m) => m && ACT_KINDS.includes(m.kind) && (!who.size || who.has(m.who)) && (m.from != null || m.at != null))
+    .map((m) => ({ ...m, ...(m.toX != null ? { toX: Math.min(0.9, Math.max(0.1, +m.toX)) } : {}), ...(m.dur != null ? { dur: Math.min(8, Math.max(0.3, +m.dur)) } : {}) }));
+  return { acting, why: out.why || '' };
+}
+
 /** Second read: every claim about the place must be one of the given facts. Returns problems (empty = clean). */
 async function checkScript(script, b) {
   const words = script.scenes.flatMap((s) => s.lines.map((l) => `${l.who}: ${l.text}`)).join('\n');
@@ -732,7 +765,7 @@ async function spliceTake(ep, n, sceneId, i, takeUrl, redo) {
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
 const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', lineTakes: 'voices', useTake: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
-  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse' };
+  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard' };
 const firstMonday = '2027-01-04';
 const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
 const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -1121,7 +1154,7 @@ export default async function handler(req, res) {
         }
         // words on screen and the hidden secret letters are placed by hand: a restage keeps them
         const keep = (stage[s.id]?.moves || []).filter((m) => m.kind === 'word' || m.kind === 'secret');
-        stage[s.id] = { ...st, moves: [...st.moves, ...keep], at: Date.now(), ok: false, note: stage[s.id]?.note || '' };
+        stage[s.id] = { ...st, moves: [...st.moves, ...keep], ...(stage[s.id]?.acting && !req.body.freshActing ? { acting: stage[s.id].acting } : {}), at: Date.now(), ok: false, note: stage[s.id]?.note || '' };
       }));
       await save({ stage, images });
       return res.json({ stage });
@@ -1131,6 +1164,18 @@ export default async function handler(req, res) {
       if (!ep.images?.[from] || !ep.script.scenes.some((s) => s.id === to)) return res.status(400).json({ error: 'from (a painted scene) and to (a scene) needed' });
       await save({ images: { ...ep.images, [to]: { ...ep.images[from] } }, ...(ep.photos?.[from] ? { photos: { ...ep.photos, [to]: ep.photos[from] } } : {}) });
       return res.json({ ok: true });
+    }
+    if (action === 'act') { // the acting pass for named scenes (or every staged scene): stage[id].acting; boards redrawn after
+      const ids = (req.body.only || ep.script.scenes.map((x) => x.id)).filter((id) => ep.stage?.[id]);
+      const stage = { ...(ep.stage || {}) }, done = {};
+      for (const id of ids) {
+        const sc = ep.script.scenes.find((x) => x.id === id);
+        const { acting, why } = await draftActing(sc, stage[id], ep.audio?.scenes?.[id]?.timings);
+        stage[id] = { ...stage[id], acting, actingWhy: why, ok: false };
+        done[id] = acting.length;
+        await save({ stage });
+      }
+      return res.json({ done });
     }
     if (action === 'setStage') {
       const { sceneId, stage: st } = req.body;

@@ -40,17 +40,18 @@ function shapeMouth(x, y, w, m, shape, lip, tongue) {
 // mouth: 0 closed … 1 wide. blink: 0 open … 1 shut.
 function granHead({ mouth = 0, blink = 0, look = 0, lookY = 0, face = '', vis = '', t = 0, wind = 0 }) {
   const b = breeze(t) * wind; // loose wisps lift in the gusts
-  const ey = 6 * lookY, brow = face === 'wow' ? -14 : face === 'think' ? -6 : 0;
+  const ey = 6 * lookY, X = EXPR[face] || {};
   const ex = 6 * look; // eyes drift towards what she looks at
-  const eye = (x) => blink > 0.5
+  const lidY = -786 + 20 * (X.lid || 0);
+  const eye = (x) => X.happy ? `<path d="M${x - 10 + ex} -772 Q${x + ex} -790 ${x + 10 + ex} -772" stroke="${C.ink}" stroke-width="6" fill="none" stroke-linecap="round"/>` : blink > 0.5
     ? `<path d="M${x - 10 + ex} -776 Q${x + ex} -770 ${x + 10 + ex} -776" stroke="${C.ink}" stroke-width="6" fill="none" stroke-linecap="round"/>`
-    : `<ellipse cx="${x + ex}" cy="${-776 + ey}" rx="8.5" ry="${10 * (1 - blink * 0.6)}" fill="${C.ink}"/><circle cx="${x + 3 + ex}" cy="${-780 + ey}" r="2.6" fill="#fff"/><path d="M${x + 8 + ex} -785 L${x + 15 + ex} -791 M${x + 9 + ex} -780 L${x + 17 + ex} -783" stroke="${C.ink}" stroke-width="3" stroke-linecap="round"/>`;
+    : `<ellipse cx="${x + ex}" cy="${-776 + ey}" rx="8.5" ry="${10 * (1 - blink * 0.6)}" fill="${C.ink}"/><circle cx="${x + 3 + ex}" cy="${-780 + ey}" r="2.6" fill="#fff"/><path d="M${x + 8 + ex} -785 L${x + 15 + ex} -791 M${x + 9 + ex} -780 L${x + 17 + ex} -783" stroke="${C.ink}" stroke-width="3" stroke-linecap="round"/>${X.lid ? `<path d="M${x - 13 + ex} -790 L${x + 13 + ex} -790 L${x + 13 + ex} ${lidY} L${x - 13 + ex} ${lidY} Z" fill="${C.skin}"/><path d="M${x - 11 + ex} ${lidY} L${x + 11 + ex} ${lidY}" stroke="${C.ink}" stroke-width="3.5" stroke-linecap="round"/>` : ''}`;
   const m = Math.max(0, Math.min(1, mouth));
   const shaped = vis && m >= 0.05 && face !== 'wow' ? shapeMouth(48, -718, 20, m, vis, C.lip, C.tongue) : (vis === 'M' ? shapeMouth(48, -718, 20, 0, 'M', C.lip, C.tongue) : null);
   const mouthSvg = shaped ? shaped : face === 'wow' && m < 0.35
     ? `<ellipse cx="48" cy="-708" rx="11" ry="15" fill="${C.lip}"/>`
     : m < 0.12
-    ? `<path d="M28 -717 Q47 -702 68 -718" stroke="${C.lip}" stroke-width="8" fill="none" stroke-linecap="round"/>`
+    ? (idleMouth(face, 48, -717, 20, C.lip, 8) || `<path d="M28 -717 Q47 -702 68 -718" stroke="${C.lip}" stroke-width="8" fill="none" stroke-linecap="round"/>`)
     : `<path d="M28 -718 Q47 -714 68 -718 Q66 ${-716 + 30 * m} 48 ${-712 + 32 * m} Q30 ${-716 + 30 * m} 28 -718 Z" fill="${C.lip}"/>
        <ellipse cx="48" cy="${-711 + 24 * m}" rx="${11 * m}" ry="${6 * m}" fill="${C.tongue}"/>`;
   return `
@@ -64,8 +65,7 @@ function granHead({ mouth = 0, blink = 0, look = 0, lookY = 0, face = '', vis = 
     <path d="M-120 -790 Q-118 -880 -30 -890 Q-80 -850 -95 -760 Q-108 -720 -122 -735 Z" fill="${C.hair}" stroke="${C.hairD}" stroke-width="4"/>
     <ellipse cx="-96" cy="-760" rx="20" ry="28" fill="${C.skin}" stroke="${C.skinD}" stroke-width="4"/><circle cx="-98" cy="-726" r="10" fill="#f6f1e6" stroke="#cfc6b4" stroke-width="3"/>
     <circle cx="-6" cy="-738" r="22" fill="${C.cheek}" opacity="0.38"/><circle cx="96" cy="-738" r="18" fill="${C.cheek}" opacity="0.38"/>
-    <g transform="translate(0 ${brow})"><path d="M8 -818 Q28 -830 48 -820" stroke="${C.hairD}" stroke-width="7" fill="none" stroke-linecap="round"/>
-    <path d="M72 -820 Q88 -828 104 -818" stroke="${C.hairD}" stroke-width="7" fill="none" stroke-linecap="round"/></g>
+    ${brows('M8 -818 Q28 -830 48 -820 M72 -820 Q88 -828 104 -818', face, C.hairD, 7)}
     ${eye(28)}${eye(88)}
     <circle cx="28" cy="-776" r="30" fill="#fff" fill-opacity="0.12" stroke="${C.glass}" stroke-width="6"/>
     <circle cx="90" cy="-776" r="27" fill="#fff" fill-opacity="0.12" stroke="${C.glass}" stroke-width="6"/>
@@ -237,16 +237,55 @@ const K = {
   hat: '#c9b27c', hatD: '#a38c58', navy: '#2f3e5c', binoc: '#2b2b2b',
 };
 
-function eyes(xs, y, r, blink, look, ink = '#2b2523', lookY = 0) {
-  const ey = 6 * lookY;
+
+// EXPRESSIONS (Jeff, 26 Dec 2026: "a series with the quality of the best animated studios"; the acting pass). Each face
+// sets the brows (each one's lift and tilt), the eyelids, happy eyes and the resting mouth; the talking mouth still
+// shapes the words. brow: [left lift, right lift, left tilt°, right tilt°] (negative lift = up; tilt lifts the inner end).
+const EXPR = {
+  wow: { brow: [-14, -14, 0, 0] },
+  think: { brow: [-6, -6, 0, 0] },
+  smirk: { brow: [3, -16, 0, -8], lid: 0.22, idle: 'smirk' },
+  proud: { brow: [-8, -8, 0, 0], lid: 0.15, idle: 'grin' },
+  grin: { brow: [-7, -7, 0, 0], happy: 1, idle: 'grin' },
+  giggle: { brow: [-7, -7, 0, 0], happy: 1, idle: 'grin' },
+  unsure: { brow: [-8, -8, -14, 14], idle: 'wobble' },
+  eyeroll: { brow: [3, 3, 0, 0], lid: 0.32, idle: 'flat' },
+  sideeye: { brow: [5, 5, 5, -5], lid: 0.5, idle: 'flat' },
+  sad: { brow: [-6, -6, -16, 16], idle: 'down' },
+};
+export const FACES = Object.keys(EXPR);
+// two brows from one "M… Q… M… Q…" path, each lifted and tilted about its own middle
+function brows(d, face, stroke, width) {
+  const e = EXPR[face]?.brow || [0, 0, 0, 0];
+  return d.split(/(?=M)/).map((one, i) => {
+    const n = one.match(/-?[\d.]+/g).map(Number), cx = (n[0] + n.at(-2)) / 2, cy = (n[1] + n.at(-1)) / 2;
+    const tilt = (i === 0 ? 1 : 1) * e[2 + i];
+    return `<path transform="translate(0 ${e[i]}) rotate(${tilt} ${cx} ${cy})" d="${one.trim()}" stroke="${stroke}" stroke-width="${width}" fill="none" stroke-linecap="round"/>`;
+  }).join('');
+}
+// a resting mouth for a face (when not speaking); null = the usual one
+function idleMouth(face, x, y, w, lip, sw = 6) {
+  const k = EXPR[face]?.idle, P = (d) => `<path d="${d}" stroke="${lip}" stroke-width="${sw}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+  if (k === 'smirk') return P(`M${x - w * 0.9} ${y + 3} Q${x + w * 0.15} ${y + w * 0.55} ${x + w * 1.05} ${y - 9}`);
+  if (k === 'grin') return `<path d="M${x - w * 1.2} ${y - 3} Q${x} ${y + w * 1.05} ${x + w * 1.2} ${y - 3} Q${x} ${y + w * 0.45} ${x - w * 1.2} ${y - 3} Z" fill="${lip}"/>`;
+  if (k === 'wobble') return P(`M${x - w * 0.65} ${y + 5} q${w * 0.32} -6 ${w * 0.65} 0 t${w * 0.65} 0`);
+  if (k === 'flat') return P(`M${x - w * 0.6} ${y + 4} L${x + w * 0.6} ${y + 2}`);
+  if (k === 'down') return P(`M${x - w * 0.7} ${y + 9} Q${x} ${y - 3} ${x + w * 0.7} ${y + 9}`);
+  return null;
+}
+function eyes(xs, y, r, blink, look, ink = '#2b2523', lookY = 0, face = '', skin = '#f1c7a3') {
+  const ey = 6 * lookY, ex = EXPR[face] || {};
+  if (ex.happy) return xs.map((x) => `<path d="M${x - r} ${y + r * 0.35} Q${x} ${y - r * 1.05} ${x + r} ${y + r * 0.35}" stroke="${ink}" stroke-width="6" fill="none" stroke-linecap="round"/>`).join('');
+  const lid = (x) => ex.lid && blink <= 0.5 ? `<path d="M${x - r * 1.5 + 7 * look} ${y + ey - r * 1.5} L${x + r * 1.5 + 7 * look} ${y + ey - r * 1.5} L${x + r * 1.5 + 7 * look} ${y + ey - r * 1.15 + r * 2.3 * ex.lid} L${x - r * 1.5 + 7 * look} ${y + ey - r * 1.15 + r * 2.3 * ex.lid} Z" fill="${skin}"/><path d="M${x - r * 1.2 + 7 * look} ${y + ey - r * 1.15 + r * 2.3 * ex.lid} L${x + r * 1.2 + 7 * look} ${y + ey - r * 1.15 + r * 2.3 * ex.lid}" stroke="${ink}" stroke-width="4" stroke-linecap="round"/>` : '';
   return xs.map((x) => blink > 0.5
     ? `<path d="M${x - r} ${y} Q${x} ${y + r * 0.7} ${x + r} ${y}" stroke="${ink}" stroke-width="6" fill="none" stroke-linecap="round"/>`
-    : `<ellipse cx="${x + 7 * look}" cy="${y + ey}" rx="${r}" ry="${r * 1.15}" fill="${ink}"/><circle cx="${x + 4 + 7 * look}" cy="${y + ey - r * 0.45}" r="${r * 0.38}" fill="#fff"/>`).join('');
+    : `<ellipse cx="${x + 7 * look}" cy="${y + ey}" rx="${r}" ry="${r * 1.15}" fill="${ink}"/><circle cx="${x + 4 + 7 * look}" cy="${y + ey - r * 0.45}" r="${r * 0.38}" fill="#fff"/>${lid(x)}`).join('');
 }
 function kidMouth(x, y, w, m, lip = '#8a3b33', tongue = '#d8706a', face = '', vis = '') {
   m = Math.max(0, Math.min(1, m));
   if (vis && face !== 'wow' && (m >= 0.05 || vis === 'M')) return shapeMouth(x, y, w, m, vis, lip, tongue);
   if (face === 'wow' && m < 0.35) return `<ellipse cx="${x}" cy="${y + 6}" rx="${w * 0.5}" ry="${w * 0.7}" fill="${lip}"/>`;
+  if (m < 0.12 && !vis) { const idle = idleMouth(face, x, y, w, lip); if (idle) return idle; }
   return m < 0.12
     ? `<path d="M${x - w} ${y} Q${x} ${y + w * 0.55} ${x + w} ${y}" stroke="${lip}" stroke-width="6" fill="none" stroke-linecap="round"/>`
     : `<path d="M${x - w} ${y} Q${x} ${y + 4} ${x + w} ${y} Q${x + w * 0.8} ${y + 4 + 30 * m} ${x} ${y + 6 + 32 * m} Q${x - w * 0.8} ${y + 4 + 30 * m} ${x - w} ${y} Z" fill="${lip}"/><ellipse cx="${x}" cy="${y + 4 + 24 * m}" rx="${w * 0.5 * m}" ry="${6 * m}" fill="${tongue}"/>`;
@@ -321,8 +360,8 @@ export function ruby({ x, y, scale, facing = 1, t = 0, wind = 0, vis = '', mouth
           <path d="M-128 -770 Q-130 -905 10 -908 Q130 -905 150 -800 Q110 -850 70 -846 Q40 -872 6 -850 Q-30 -870 -60 -842 Q-100 -846 -128 -770 Z" fill="${K.rubyHair}"/>
           <g fill="${K.rubyHair}"><circle cx="-112" cy="-812" r="30"/><circle cx="-76" cy="-858" r="28"/><circle cx="-30" cy="-880" r="28"/><circle cx="20" cy="-886" r="28"/><circle cx="70" cy="-874" r="26"/><circle cx="112" cy="-850" r="24"/></g>
           <ellipse cx="-110" cy="-750" rx="22" ry="30" fill="${K.rubySkin}" stroke="${K.rubySkinD}" stroke-width="4"/>
-          <path transform="translate(0 ${face === 'wow' ? -14 : face === 'think' ? -6 : 0})" d="M14 -812 Q34 -824 54 -814 M84 -814 Q104 -824 120 -810" stroke="${K.rubyHairD}" stroke-width="8" fill="none" stroke-linecap="round"/>
-          ${eyes([34, 100], -770, 13, blink, look, undefined, lookY)}
+          ${brows('M14 -812 Q34 -824 54 -814 M84 -814 Q104 -824 120 -810', face, K.rubyHairD, 8)}
+          ${eyes([34, 100], -770, 13, blink, look, undefined, lookY, face, K.rubySkin)}
           ${[[10, -735], [24, -725], [118, -735], [104, -726], [16, -720]].map(([a, b]) => `<circle cx="${a}" cy="${b}" r="4" fill="#9c6646" opacity="0.7"/>`).join('')}
           <path d="M80 -748 Q92 -734 78 -728" stroke="${K.rubySkinD}" stroke-width="5" fill="none" stroke-linecap="round"/>
           ${kidMouth(66, -704, 20, mouth, undefined, undefined, face, vis)}
@@ -410,7 +449,8 @@ export function sam({ x, y, scale, facing = 1, t = 0, wind = 0, vis = '', mouth 
           <circle cx="10" cy="-680" r="152" fill="${K.samSkin}" stroke="${K.samSkinD}" stroke-width="4"/>
           <path d="M-138 -740 Q-120 -660 -96 -680 Q-90 -640 -60 -700 Q-30 -660 -20 -730 Q10 -690 30 -740 L20 -790 L-130 -790 Z" fill="${K.samHair}" stroke="${K.samHairD}" stroke-width="3"/>
           <ellipse cx="-118" cy="-670" rx="22" ry="30" fill="${K.samSkin}" stroke="${K.samSkinD}" stroke-width="4"/>
-          ${eyes([42, 106], -690, 14, blink, look, undefined, lookY)}
+          ${brows('M22 -728 Q42 -738 62 -730 M88 -730 Q106 -738 126 -728', face, K.samHairD, 7)}
+          ${eyes([42, 106], -690, 14, blink, look, undefined, lookY, face, K.samSkin)}
           ${binocs > 0.5 ? `<g fill="${K.binoc}"><rect x="18" y="-716" width="46" height="50" rx="10"/><rect x="84" y="-716" width="46" height="50" rx="10"/><rect x="60" y="-702" width="28" height="18"/></g><circle cx="41" cy="-691" r="12" fill="#6f8fa3"/><circle cx="107" cy="-691" r="12" fill="#6f8fa3"/>` : ''}
           <circle cx="20" cy="-648" r="22" fill="#ee9a8a" opacity="0.4"/><circle cx="124" cy="-650" r="18" fill="#ee9a8a" opacity="0.4"/>
           <path d="M84 -668 Q96 -654 82 -648" stroke="${K.samSkinD}" stroke-width="5" fill="none" stroke-linecap="round"/>
@@ -505,8 +545,8 @@ export function parent({ who = 'mum', x, y, scale, facing = 1, t = 0, vis = '', 
           <circle cx="8" cy="-760" r="122" fill="${c.skin}" stroke="${c.skinD}" stroke-width="4"/>
           <ellipse cx="-104" cy="-752" rx="20" ry="28" fill="${c.skin}" stroke="${c.skinD}" stroke-width="4"/>${dad ? '' : `<circle cx="-106" cy="-720" r="8" fill="#e2b85c"/>`}
           ${hairTop}
-          <path transform="translate(0 ${face === 'wow' ? -14 : face === 'think' ? -6 : 0})" d="M10 -812 Q30 -824 50 -814 M78 -814 Q98 -824 116 -810" stroke="${c.hairD}" stroke-width="8" fill="none" stroke-linecap="round"/>
-          ${eyes([32, 96], -772, 12.5, blink, look, undefined, lookY)}
+          ${brows('M10 -812 Q30 -824 50 -814 M78 -814 Q98 -824 116 -810', face, c.hairD, 8)}
+          ${eyes([32, 96], -772, 12.5, blink, look, undefined, lookY, face, c.skin)}
           <circle cx="12" cy="-728" r="20" fill="#ec9a8a" opacity="0.32"/><circle cx="112" cy="-728" r="16" fill="#ec9a8a" opacity="0.32"/>
           <path d="M78 -752 Q92 -738 76 -730" stroke="${c.skinD}" stroke-width="5" fill="none" stroke-linecap="round"/>
           ${kidMouth(64, -702, 22, mouth, c.lip, undefined, face, vis)}
