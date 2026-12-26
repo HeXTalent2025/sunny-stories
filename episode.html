@@ -332,7 +332,7 @@ document.addEventListener('click', async (ev) => {
   const use = ev.target.closest('[data-usetake]');
   if (use) { const id = use.dataset.usetake, li = use.dataset.line, st = document.getElementById(`tk-${id}-${li}`);
     use.disabled = true; if (st) st.textContent = 'Putting it into the scene…';
-    try { await post({ action: 'useTake', sceneId: id, line: Number(li), url: use.dataset.url }); if (st) st.textContent = 'Done'; load(); }
+    try { await post({ action: 'useTake', sceneId: id, line: Number(li), url: use.dataset.url, redo: !!window.EP?.audio?.scenes?.[id]?.prev }); if (st) st.textContent = 'Done'; load(); }
     catch (err) { if (st) st.textContent = err.message; use.disabled = false; } }
 });
 
