@@ -82,21 +82,35 @@ for (const [url, scenes] of groups) {
 
 // 2. the palette: this episode's colours, pulled towards the season's (episode 1's) when there is one
 const pool = places.flatMap((p) => p.C), pw = places.flatMap((p) => p.share);
-let palette = kmeans(pool, pw, 14).C;
+let palette = kmeans(pool, pw, 9).C;
 const season = N > 1 ? (await get(1)).palette : null;
 if (season?.length) palette = palette.map((c) => { let best = season[0]; for (const s of season) if (d2(c, s) < d2(c, best)) best = s; return Math.sqrt(d2(c, best)) < 0.12 ? c.map((v, k) => v * 0.3 + best[k] * 0.7) : c; });
 
 // 3 + 4. move each picture's colours, pixel by pixel
-const pull = (d) => (d < 0.06 ? 0.85 : d > 0.2 ? 0.15 : 0.85 - ((d - 0.06) / 0.14) * 0.7);
-const SIG = 0.05 ** 2;
+const pull = (d) => (d < 0.1 ? 0.9 : d > 0.26 ? 0.2 : 0.9 - ((d - 0.1) / 0.16) * 0.7);
+const SIG = 0.075 ** 2, RESID = 0.45;
+// one overall correction per picture (per channel: scale and shift, fitted to where its colours want to go), so a
+// picture's colours keep their contrast with each other (a wall stays apart from the path beside it); then a
+// smaller nudge per colour on top for what the overall correction can't reach
+function fit(xs, ys, ws) {
+  let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0;
+  xs.forEach((x, i) => { const w = ws[i]; sw += w; sx += w * x; sy += w * ys[i]; sxx += w * x * x; sxy += w * x * ys[i]; });
+  const den = sw * sxx - sx * sx, a = den > 1e-9 ? Math.max(0.85, Math.min(1.15, (sw * sxy - sx * sy) / den)) : 1;
+  return [a, (sy - a * sx) / sw];
+}
 for (const p of places) {
-  const moves = p.C.map((c) => { let best = palette[0]; for (const q of palette) if (d2(c, q) < d2(c, best)) best = q; const s = pull(Math.sqrt(d2(c, best))); return [(best[0] - c[0]) * s, (best[1] - c[1]) * s, (best[2] - c[2]) * s]; });
+  const want = p.C.map((c) => { let best = palette[0]; for (const q of palette) if (d2(c, q) < d2(c, best)) best = q; const s = pull(Math.sqrt(d2(c, best))); return { t: c.map((v, k) => v + (best[k] - v) * s), w: s }; });
+  const ab = [0, 1, 2].map((k) => fit(p.C.map((c) => c[k]), want.map((x) => x.t[k]), p.share.map((sh, j) => sh * want[j].w)));
+  const glob = (c) => c.map((v, k) => ab[k][0] * v + ab[k][1]);
+  const moves = p.C.map((c, j) => { const g = glob(c); return [0, 1, 2].map((k) => g[k] - c[k] + (want[j].t[k] - g[k]) * RESID); });
   const { W, H: Hh, raw } = p.img, out = Buffer.alloc(raw.length);
   for (let i = 0; i < raw.length; i += 3) {
     const lab = toLab(raw[i], raw[i + 1], raw[i + 2]);
+    // the overall correction applies to the pixel itself; the nudges blend from the colours near it
+    const g = glob(lab);
     let ws = 0, m0 = 0, m1 = 0, m2 = 0;
-    for (let j = 0; j < p.C.length; j++) { const wt = Math.exp(-d2(lab, p.C[j]) / SIG) + 1e-9; ws += wt; m0 += moves[j][0] * wt; m1 += moves[j][1] * wt; m2 += moves[j][2] * wt; }
-    const rgb = toRgb(lab[0] + m0 / ws, lab[1] + m1 / ws, lab[2] + m2 / ws);
+    for (let j = 0; j < p.C.length; j++) { const wt = Math.exp(-d2(lab, p.C[j]) / SIG) + 1e-9, gc = glob(p.C[j]); ws += wt; m0 += (moves[j][0] - (gc[0] - p.C[j][0])) * wt; m1 += (moves[j][1] - (gc[1] - p.C[j][1])) * wt; m2 += (moves[j][2] - (gc[2] - p.C[j][2])) * wt; }
+    const rgb = toRgb(g[0] + m0 / ws, g[1] + m1 / ws, g[2] + m2 / ws);
     out[i] = rgb[0]; out[i + 1] = rgb[1]; out[i + 2] = rgb[2];
   }
   const f = `${OUT}/${p.scenes[0]}-matched.jpg`;
