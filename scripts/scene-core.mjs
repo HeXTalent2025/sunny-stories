@@ -189,7 +189,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // A HAND ON THE BIG WORD (Muse's review, 26 Dec 2026: "4s+ stretches where only mouths move"): in a line of 3 s or
   // more from someone on screen with nothing staged then, a small open-hand gesture lands on its longest word (the one
   // most likely stressed), at most one every 4 s. Timed, so it never reads as "this is the place" to the camera
-  times.forEach((l) => {
+  // off unless the episode asks (ep.handBeats; Jeff, 26 Dec 2026: arm movements that aren't intended are distracting)
+  if (ep.handBeats) times.forEach((l) => {
     if (!castHere.includes(l.who) || l.end - l.start < 3 || !l.words?.length) return;
     let last = -9;
     const words = l.words.filter((w) => w[0] > l.start + 0.4 && w[1] < l.end - 0.3).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
@@ -211,6 +212,15 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const at = w ? w[0] : times[i].start + 0.2;
     stage.moves.push({ who: 'ruby', kind: 'write', at, dur: Math.max(1.8, times[i].end - at + 1.4), auto: true });
   });
+  // IN OR OUT (Jeff, 26 Dec 2026: "arm movements can be distracting when not intentional", "use the laughing, gulping,
+  // ooh'ing sounds sparingly ... find a quick and easy way to say what's in/out"): every gesture and listener sound gets
+  // an id; Jeff's picks (stage.pick {id: 'in'|'out'}, set on /episode) win; 'out' takes it out of the scene
+  const PICK = stage.pick || {};
+  const CHOICE_KINDS = new Set(['react', 'point', 'open', 'wave', 'cheer', 'shrug', 'binoculars', 'jump', 'crouch', 'wow', 'laugh', 'think', 'lookup', 'lookdown', 'shiver', 'run', 'walkto', 'fx']);
+  const choiceId = (m) => [m.who || '', m.kind, m.sound || m.what || '', m.from ?? '', m.at != null ? (+m.at).toFixed(1) : ''].join('|');
+  stage.moves.forEach((m) => { if (CHOICE_KINDS.has(m.kind)) m.cid = choiceId(m); });
+  const CANDS = stage.moves.filter((m) => m.cid).map((m) => ({ ...m }));
+  stage.moves = stage.moves.filter((m) => !m.cid || PICK[m.cid] !== 'out');
   if (log) console.log('timings', times.map((t) => `${t.who} ${t.start.toFixed(2)}-${t.end.toFixed(2)}`).join(' | '));
 
   const WIDE_CAM = { z: 1, cx: W / 2, cy: H / 2 };
@@ -221,7 +231,9 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const WINDY = stage.wind ?? ({ beach: 1, lookout: 1, river: 0.7, bush: 0.6, desert: 0.8, snow: 0.6, rain: 0.7, rainforest: 0.3, night: 0.3, city: 0.3, indoor: 0 }[ENV] ?? 0.5);
   // (A morning-light grade was tried on 26 Dec 2026 and removed the same day: Jeff found it softened the cast. No overlay on the frame.)
   const horizon = (mark?.horizonY ?? 0.5) * H, shore = (mark?.shoreY ?? 0.6) * H;
-  const sparks = ['beach', 'river'].includes(ENV) && mark?.horizonY != null && mark?.shoreY != null && shore > horizon + 10
+  // NO SEA LINES (Jeff, 26 Dec 2026: sparkles and wave crests landed in the sky, in trees and over the horizon; we can't
+  // place them reliably in a picture, so they are gone, along with the far-off boats and surfers)
+  const sparks = false && ['beach', 'river'].includes(ENV) && mark?.horizonY != null && mark?.shoreY != null && shore > horizon + 10
     ? Array.from({ length: 46 }, (_, i) => ({ x: rnd(i) * W, y: horizon + 6 + rnd(i + 99) * (shore - horizon - 12), w: 6 + rnd(i + 7) * 16, sp: 0.6 + rnd(i + 3) * 1.6, ph: rnd(i + 5) * 6.28 }))
     : [];
   // ROLLING CRESTS (Muse's review, 26 Dec 2026: "the ocean is static"): short white wave crests that rise in the sea
@@ -274,7 +286,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     // A LIVED-IN PLACE (Jeff, 26 Dec 2026): far-off life, tiny and muted, ONLY where staging found it in this picture
     // (stage.life {boatY, surfer {x,y}, walkY, walkX [l, r]}, fractions of the place; Jeff 26 Dec: a boat sailed across
     // the sky where the sea's horizon was hidden behind land, so nothing is guessed from the landmark's lines any more)
-    const LIFE = stage.life && typeof stage.life === 'object' ? stage.life : null;
+    const LIFE = null; // far-off boats, surfers and walkers: removed (Jeff, 26 Dec 2026)
     if (LIFE) {
       const sd = (SCENE.charCodeAt(1) || 3) % 7, ink = '#4a5560';
       if (LIFE.boatY != null) { const bx = wrap(-80 + (t + sd * 9) * 14, W + 160) - 80, by = LIFE.boatY * H + 2; // a boat sailing along the horizon
@@ -353,7 +365,18 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   const reactMoves = stage.moves.filter((m) => m.kind === 'react' && REACT_FACE[m.sound]).map((m) => {
     const at = m.at ?? lineAt(m.from ?? 0).end - 0.05, next = times.find((l) => l.start > at + 0.05)?.start ?? Infinity, room = next - at - 0.12;
     return { ...m, at, dur: Math.min(0.9, Math.max(0, room)), max: room };
-  }).filter((m) => m.max >= 0.35);
+  }).filter((m) => m.max >= 0.35).filter((() => {
+    // SPARINGLY (Jeff, 26 Dec 2026: "Sam's gulp in s0 ... a lot of noise over each other"): by default no gasps (they read
+    // as a gulp), at most two listener sounds a scene, 6 s apart, laughs first; anything Jeff marked 'in' always stays
+    const RANK = { laugh: 0, giggle: 0, aww: 1, ooh: 2, hmm: 3, gasp: 9 }, kept = [];
+    return (m, _i, all) => {
+      if (PICK[m.cid] === 'in') return true;
+      if (m.sound === 'gasp') return false;
+      const better = all.filter((o) => PICK[o.cid] !== 'in' && o.sound !== 'gasp').sort((a, b) => (RANK[a.sound] ?? 5) - (RANK[b.sound] ?? 5) || a.at - b.at);
+      const pick = []; for (const o of better) { if (pick.length >= 2 || pick.some((q) => Math.abs(q.at - o.at) < 6)) continue; pick.push(o); }
+      return pick.includes(m);
+    };
+  })());
   const reactOn = (who, faces, t) => reactMoves.filter((m) => m.who === who && faces.includes(REACT_FACE[m.sound])).reduce((a, m) => Math.max(a, on({ at: m.at, dur: m.dur }, t)), 0);
   const target = mark?.found ? { x: mark.x * W, y: (mark.y - 0.07) * H } : null;
   // ROOM BETWEEN THEM (Jeff, 26 Dec 2026: stood a body-width apart, close-ups couldn't leave a neighbour out and the wide
@@ -958,6 +981,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     if (m.kind === 'fx' && m.sound) { cues.push({ t: m.at ?? lineAt(m.from ?? 0).start + (m.delay || 0), sound: m.sound, dur: m.dur }); continue; }
     if (m.kind === 'drive') { const d0 = m.at ?? lineAt(m.from ?? 0).start; cues.push({ t: Math.max(0, d0 - 1.1), sound: 'door' }, { t: Math.max(0, d0 - 0.6), sound: 'engine', dur: 3.5 }); continue; }
     if (m.kind === 'wave' && m.cam) { cues.push({ t: m.at + 0.05, sound: 'hello' }); continue; }
+    if (m.auto === 'business' || m.auto === 'beat') continue; // background business makes no sound (Jeff: too much noise)
     const snd = FX[m.kind]; if (!snd) continue;
     const [a, b] = span(m); cues.push({ t: a + 0.35, sound: snd, dur: b - a });
   }
@@ -966,7 +990,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   if (q) scene.lines.forEach((l, i) => { const tx = l.text.toLowerCase().replace(/[^a-z ]/g, '').trim(); if (l.who === 'sam' && tx && (tx.includes(q) || q.includes(tx)) && times[i]) cues.push({ t: times[i].end + 0.12, sound: 'curious' }); });
   // keep it tasteful: no two sounds within 0.6 s, no two stings within 6 s
   cues.sort((a, b) => a.t - b.t); const fx = []; let lastS = -99;
-  for (const c of cues) { if (fx.length && c.t - fx.at(-1).t < 0.6) continue; if (STING.has(c.sound)) { if (c.t - lastS < 6) continue; lastS = c.t; } fx.push(c); }
+  for (const c of cues) { if (fx.length && c.t - fx.at(-1).t < 0.6) continue; if (reactMoves.some((r) => Math.abs(r.at - c.t) < 1.2)) continue; if (STING.has(c.sound)) { if (c.t - lastS < 6) continue; lastS = c.t; } fx.push(c); }
   const sounds = { reacts: reactMoves.filter((m) => people.some((q) => q.who === m.who)).map((m) => ({ t: m.at, who: m.who, sound: m.sound, max: Number.isFinite(m.max) ? +m.max.toFixed(2) : null })), env: stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none'), steps: steps.sort((a, b) => a.t - b.t), fx, wind: WINDY,
     // SOUND FOLLOWS THE CAMERA (Jeff, 26 Dec 2026): the place's sound fuller on wide shots, tucked back on close-ups and
     // prop looks (as a real microphone would hear it), easing over 0.4 s at each cut. [from, gain] per shot.
@@ -980,5 +1004,13 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       const sx = (v) => (v - c.cx) * c.z + W / 2, sy = (v) => (v - c.cy) * c.z + H / 2;
       return { who: p.who, x0: sx(q.x - hw), x1: sx(q.x + hw), y0: sy(q.y - h), y1: sy(q.y) }; });
   }
-  return { scene, stage, times, shots, camAt, shotAt, frame, compose, castBoxes, secretView, DUR, people, env, sounds, FACE };
+  // the in/out list for the page: every gesture and listener sound, when it happens, and whether it's in
+  const lineOfT = (t) => times.findIndex((l) => t >= l.start - 0.3 && t <= l.end + 0.6);
+  const choices = CANDS.map((m) => {
+    const t = m.kind === 'react' ? (m.at ?? lineAt(m.from ?? 0).end) : m.at ?? (m.from != null && times[m.from] ? times[m.from].start : 0);
+    const li = m.from != null ? m.from : lineOfT(t), live = m.kind === 'react' ? reactMoves.some((r) => r.cid === m.cid) : stage.moves.some((x) => x.cid === m.cid);
+    const state = PICK[m.cid] === 'out' ? 'out' : PICK[m.cid] === 'in' ? 'in' : live ? 'in' : 'off';
+    return { id: m.cid, who: m.who || '', kind: m.kind, sound: m.sound || '', t: +t.toFixed(1), auto: m.auto || '', line: li >= 0 && scene.lines[li] ? `${scene.lines[li].who}: ${scene.lines[li].text}`.slice(0, 90) : '', state, picked: PICK[m.cid] || '' };
+  }).sort((a, b) => a.t - b.t);
+  return { scene, stage, times, shots, camAt, shotAt, frame, compose, castBoxes, secretView, DUR, people, env, sounds, FACE, choices };
 }

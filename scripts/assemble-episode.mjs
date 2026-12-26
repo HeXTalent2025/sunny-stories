@@ -18,7 +18,7 @@ import { put } from '@vercel/blob/client';
 const here = dirname(fileURLToPath(import.meta.url));
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, FFMPEG = 'ffmpeg' } = process.env;
 const N = Number(process.env.N || 1), FORCE = (process.env.FORCE || '').split(',').filter(Boolean);
-const RENDERER = 'puppets-2026-12-26-see-who-we-hear'; // bump when the renderer changes, so saved scenes are made again
+const RENDERER = 'puppets-2026-12-26-in-or-out'; // bump when the renderer changes, so saved scenes are made again
 const W = 1920, H = 1080, FPS = 25, PAPER = '0xf5fbfd', DIP = 0.3, MUSIC_DB = Number(process.env.MUSIC_DB || -18);
 const api = async (body) => {
   const r = await fetch(`${SITE}/api/episode${body ? '' : `?n=${N}`}`, { method: body ? 'POST' : 'GET', headers: { 'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify({ n: N, ...body }) : undefined });
@@ -102,15 +102,17 @@ if (PREVIEW === 'sounds') {
   console.log('preview', url); process.exit(0);
 }
 
-if (one) {
-  const url = await upload(files[one.id], `preview-${one.id}-${Date.now().toString(36)}.mp4`);
-  await api({ action: 'savePreview', name: `scene-${one.id}`, url, note: `Scene "${one.title}", rendered on its own.` });
-  console.log('preview', url); process.exit(0);
-}
-
 // 2. segments and cards
 const segEnv = { N: String(N), PLACE: ep.brief?.place || '', STATE: ep.brief?.state || 'QLD', THEME: seg.theme || 'coast', LON: String(seg.lon ?? 153.12), LAT: String(seg.lat ?? -26.68),
   HINT: seg.hint || 'Somewhere new', NEXT_DLAT: String(seg.nextDLat ?? 0), NEXT_DLON: String(seg.nextDLon ?? 0), NOTE: ep.script.notebook || '' };
+// a scene on its own for the page; the stamp scene keeps its passport stamp (Jeff, 26 Dec 2026: "we've lost our cool stamp insert!")
+if (one) {
+  let f = files[one.id];
+  if (one === scenes[stampAt]) f = await stampOver(one, f, '/tmp/stamp-scene.mp4');
+  const url = await upload(f, `preview-${one.id}-${Date.now().toString(36)}.mp4`);
+  await api({ action: 'savePreview', name: `scene-${one.id}`, url, note: `Scene "${one.title}", rendered on its own${one === scenes[stampAt] ? ', with the stamp' : ''}.` });
+  console.log('preview', url); process.exit(0);
+}
 if (!PREVIEW || PREVIEW === 'ending') await Promise.all(['map'].map((k) => sh(process.execPath, [join(here, 'segments.mjs'), k, `/tmp/seg-${k}.mp4`], segEnv))); // side by side: each is one core
 // the theme tune: the sung theme song when one is chosen (Studio > Theme song, Redis season_song; Jeff, 24 Dec 2026),
 // else the instrumental theme (Redis season_theme). It carries the opening titles and the play-out at the end.

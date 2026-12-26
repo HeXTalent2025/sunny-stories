@@ -570,8 +570,9 @@ async function drawBoard(ep, sceneId, n) {
   execFileSync(FF, ['-y', '-loglevel', 'error', '-i', bgRaw, '-vf', `scale=${SW}:${SH}:force_original_aspect_ratio=increase,crop=${SW}:${SH}`, '-q:v', '3', bgS]);
   execFileSync(FF, ['-y', '-loglevel', 'error', '-i', bgS, '-vf', `gblur=sigma=${ep.images?.[sceneId]?.look ? 1.2 : 7}`, '-q:v', '4', bgB]);
   const S = `data:image/jpeg;base64,${(await readFile(bgS)).toString('base64')}`, B = `data:image/jpeg;base64,${(await readFile(bgB)).toString('base64')}`;
-  const { shots, camAt, compose } = planScene({ ep, sceneId, ffmpeg: FF, voiceFile: vo });
+  const { shots, camAt, compose, choices } = planScene({ ep, sceneId, ffmpeg: FF, voiceFile: vo });
   const stills = [];
+  stills.choices = choices; // the scene's gestures and listener sounds, for the in/out list on the page
   for (let i = 0; i < shots.length; i++) {
     const sh = shots[i], t = +(sh.from + Math.min(1.2, (sh.to - sh.from) / 2)).toFixed(2), c = camAt(t);
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${SW}" height="${SH}"><defs>${puppetDefs()}</defs>${compose(t, Math.round(t * 25), c, { sharp: S, soft: B }).replace(/ filter="url\(#paper\)"/g, '')}</svg>`;
@@ -1242,7 +1243,7 @@ export default async function handler(req, res) {
         // words on screen and the hidden secret letters are placed by hand: a restage keeps them
         const keep = (stage[s.id]?.moves || []).filter((m) => m.kind === 'word' || m.kind === 'secret' || (m.kind === 'wave' && m.cam) || (m.kind === 'write' && m.at != null)); // placed by hand: word cards, secret letters, hello cuts, timed writes
         if (stage[s.id]?.cast) stageHist[s.id] = [{ ...stage[s.id], replacedAt: Date.now() }, ...(stageHist[s.id] || [])].slice(0, 5);
-        stage[s.id] = { ...st, moves: [...st.moves, ...keep], ...(stage[s.id]?.acting && !req.body.freshActing ? { acting: stage[s.id].acting } : {}), at: Date.now(), ok: false, note: stage[s.id]?.note || '' };
+        stage[s.id] = { ...st, moves: [...st.moves, ...keep], ...(stage[s.id]?.acting && !req.body.freshActing ? { acting: stage[s.id].acting } : {}), ...(stage[s.id]?.pick ? { pick: stage[s.id].pick } : {}), at: Date.now(), ok: false, note: stage[s.id]?.note || '' };
       }));
       await save({ stage, images, stageHist });
       return res.json({ stage });
@@ -1326,7 +1327,7 @@ Reply JSON only: {"sections": [{"name": "short name", "start": seconds, "styles"
     if (action === 'board') { // redraw storyboard stills for scenes (after a new photo or new staging)
       const todo = ep.script.scenes.filter((s) => !only || only.includes(s.id));
       const board = { ...(ep.board || {}) }, errors = {};
-      for (const s of todo) { try { board[s.id] = { stills: await drawBoard(ep, s.id, n), at: Date.now() }; } catch (e) { errors[s.id] = e.message; console.error('board', s.id, e.message); } }
+      for (const s of todo) { try { const st = await drawBoard(ep, s.id, n); board[s.id] = { stills: st, choices: st.choices || [], at: Date.now() }; } catch (e) { errors[s.id] = e.message; console.error('board', s.id, e.message); } }
       await save({ board });
       return res.json({ board, errors });
     }
@@ -1335,6 +1336,15 @@ Reply JSON only: {"sections": [{"name": "short name", "start": seconds, "styles"
       if (!Array.isArray(stills) || !stills.every((x) => /^https:\/\/[a-z0-9]+\.public\.blob\.vercel-storage\.com\//.test(x.url || ''))) return res.status(400).json({ error: 'Blob urls needed' });
       await save({ board: { ...(ep.board || {}), [sceneId]: { stills: stills.map((x) => ({ url: x.url, t: +x.t || 0, kind: String(x.kind || '').slice(0, 40) })), at: Date.now() } } });
       return res.json({ ok: true });
+    }
+    if (action === 'pick') { // IN OR OUT (Jeff, 26 Dec 2026): one gesture or listener sound in a scene kept in, taken out, or back to the default
+      const { sceneId, id, v } = req.body;
+      if (!ep.stage?.[sceneId] || typeof id !== 'string' || id.length > 120) return res.status(400).json({ error: 'Scene and id' });
+      const pick = { ...(ep.stage[sceneId].pick || {}) };
+      if (v === 'in' || v === 'out') pick[id] = v; else delete pick[id];
+      const board = ep.board?.[sceneId] ? { ...ep.board, [sceneId]: { ...ep.board[sceneId], choices: (ep.board[sceneId].choices || []).map((c) => (c.id === id ? { ...c, state: v === 'out' ? 'out' : v === 'in' ? 'in' : c.state === 'out' && !c.picked ? 'off' : c.state, picked: v || '' } : c)) } } : ep.board;
+      await save({ stage: { ...ep.stage, [sceneId]: { ...ep.stage[sceneId], pick } }, board });
+      return res.json({ ok: true, pick });
     }
     if (action === 'boardReview') { // Jeff's yes, or his notes, per scene
       const { sceneId, ok, note } = req.body;
