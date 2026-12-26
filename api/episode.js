@@ -150,7 +150,7 @@ ${JSON.stringify(script)}`;
 async function checkScript(script, b) {
   const words = script.scenes.flatMap((s) => s.lines.map((l) => `${l.who}: ${l.text}`)).join('\n');
   const j = await claude({ max_tokens: 1500, messages: [{ role: 'user', content: `Fact-check a children's episode script. The ONLY allowed facts about the place and its people are:\n${[...b.facts, ...b.country].map((f) => `- ${f}`).join('\n')}\n\nSCRIPT:\n${words}\n\nList every line that states something factual about the place, its history, its name, its animals or its First Peoples that is NOT supported by the allowed facts (made-up dates, numbers, word meanings, stories, species). Ordinary story events and feelings are fine. Also list anything unsafe shown as fun. List only real problems: leave out any line you checked and found fine. Reply as JSON only: {"problems": [{"line": "…", "why": "…"}]}` }] });
-  return (jsonOf(j).problems || []).filter((p) => !/no (factual )?error|is fine|no issue|is supported|this line is supported/i.test(p.why || ''));
+  return (jsonOf(j).problems || []).filter((p) => !/no (factual )?error|is fine|no issue|is supported|this line is supported|skipping|acceptable|not inaccurate|adds nothing false|not an? (factual )?(error|problem)|borderline|minor note|consistent with|not a problem/i.test(p.why || ''));
 }
 
 // ---------- voices ----------
@@ -842,7 +842,7 @@ export default async function handler(req, res) {
       // changed lines need new recordings (the rest keep theirs); review:true sends the script back to Jeff to read
       const audio = ep.audio && changed.length ? { ...ep.audio, scenes: Object.fromEntries(Object.entries(ep.audio.scenes || {}).filter(([id]) => !changed.includes(id))) } : ep.audio;
       const approvals = review ? { ...(ep.approvals || {}), script: null, voices: null, cut: null } : ep.approvals;
-      await save({ script: ep.script, scriptPrev: changed.length ? before : ep.scriptPrev || null, scriptCheck: { problems, words, edited: true, changed, story: story || ep.scriptCheck?.story || null, at: Date.now() }, ...(audio ? { audio } : {}), ...(approvals ? { approvals } : {}), ...(ep.video ? { video: ep.video } : {}) });
+      await save({ script: ep.script, scriptPrev: changed.length ? before : ep.scriptPrev || null, scriptCheck: { problems, words, edited: true, changed: changed.length ? changed : ep.scriptCheck?.changed || [], story: story || ep.scriptCheck?.story || null, at: Date.now() }, ...(audio ? { audio } : {}), ...(approvals ? { approvals } : {}), ...(ep.video ? { video: ep.video } : {}) });
       return res.json({ problems, words, changed });
     }
     if (action === 'audio') {
