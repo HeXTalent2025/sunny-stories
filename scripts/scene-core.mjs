@@ -161,14 +161,15 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // SOMETHING TO DO WHILE THE NARRATOR TALKS (Jeff, 26 Dec 2026: "on the narrated parts the cast could be doing things"):
   // anyone on stage with nothing staged during a narrated stretch gets small business of their own, in character, spaced
   // out so it reads as life rather than a routine. Never during a walk, never over someone's own staged move.
-  const BUSINESS = { gran: [['lookup', 1.8], ['nod', 1.2], ['think', 1.6]], ruby: [['lookdown', 1.6], ['think', 1.5], ['lookup', 1.4]], sam: [['binoculars', 2.6], ['crouch', 1.8], ['jump', 0.9]] };
+  // actions big enough to read in a wide shot (a glance or a nod doesn't show at that size)
+  const BUSINESS = { gran: [['open', 2.0], ['point', 2.2], ['shrug', 1.4]], ruby: [['point', 2.0], ['cheer', 1.4], ['crouch', 1.8]], sam: [['binoculars', 2.8], ['crouch', 2.0], ['jump', 1.0], ['point', 1.8]] };
   const busyAt = (who, a, b) => stage.moves.some((m) => m.who === who && (() => { const [x, y] = m.at != null ? [m.at - 0.2, m.at + (m.dur || 1.8)] : m.from != null && times[m.from] ? [times[m.from].start - 0.35, (times[m.to ?? m.from] || times[m.from]).end + 0.25] : [1e9, 1e9]; return x < b && y > a; })());
   const walkEnd = Math.max(0, ...stage.moves.filter((m) => ['walkin', 'walkto', 'run'].includes(m.kind)).map((m) => (m.at ?? 0) + (m.dur || 2.4)));
   times.forEach((l, i) => {
     if (l.who !== 'narrator' || l.end - l.start < 3) return;
     castHere.forEach((who, ci) => {
       const bank = BUSINESS[who]; if (!bank) return;
-      for (let t = Math.max(l.start + 0.6 + ci * 1.3, walkEnd + 0.4), k = i + ci; t < l.end - 1.2; t += 4.2 + ci * 0.9, k++) {
+      for (let t = Math.max(l.start + 0.5 + ci * 1.1, walkEnd + 0.4), k = i + ci; t < l.end - 1.2; t += 3.2 + ci * 0.6, k++) {
         const [kind, dur] = bank[k % bank.length];
         if (!busyAt(who, t - 0.3, t + dur + 0.3)) stage.moves.push({ who, kind, at: t, dur, auto: 'business' });
       }
@@ -518,7 +519,9 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     // a crouch lowers the head (puppets fold to 58% height), and Ruby writing needs her notebook in shot (Jeff, 26 Dec
     // 2026: a close-up framed at standing height showed only the sea; the notebook was cut off at the bottom)
     const wOf = (kind) => Math.max(...[0, 0.4, 0.8, 1.2].map((d) => stage.moves.filter((m) => m.who === who && m.kind === kind).reduce((a, m) => Math.max(a, on(m, at + d)), 0)));
-    const cw = wOf('crouch'), ww = who === 'ruby' ? wOf('write') : 0;
+    const cw = wOf('crouch');
+    const rubyNear = who === 'ruby' || people.some((q) => q.who === 'ruby' && Math.abs(posAt(q, at).x - posAt(p, at).x) < W * 0.22);
+    const ww = rubyNear ? Math.max(...[0, 0.4, 0.8, 1.2, 1.8].map((d) => stage.moves.filter((m) => m.who === 'ruby' && m.kind === 'write').reduce((a, m) => Math.max(a, on(m, at + d)), 0))) : 0;
     const top = GROUND - 1010 * s * (1 - 0.42 * cw), boxH = 620 * s * (1 + 0.45 * ww);
     let z = Math.min(3.1, Math.max(1.6, (H * 0.86) / boxH));
     // nobody half in frame: push a neighbour fully out or fully in, whichever moves the camera less; if neither fits, widen a little and try again
@@ -532,9 +535,12 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
         const m = vw * 0.035 + 12;                                       // room for the slow push-in
         const out = ql < l ? qr - l + m : -(r - ql + m);              // shift that pushes them out
         const inn = ql < l ? -(l - ql + m) : qr - r + m;              // shift that brings them in
-        const pick = Math.abs(out) <= Math.abs(inn) ? out : inn;
-        const keep = Math.abs((X(p) - (cx + pick)) / vw) < 0.34;     // the speaker stays well inside the frame
-        if (keep) cx += pick; else { ok = false; break; }
+        // a close-up is about one person (Jeff, 26 Dec 2026: Ruby's hello showed mostly Gran): push the neighbour out when
+        // the speaker still sits well inside the frame, else bring them fully in; a writing Ruby is kept in
+        const fits = (d) => Math.abs((X(p) - (cx + d)) / vw) < 0.34;
+        const keepIn = q.who === 'ruby' && ww > 0.2;
+        const pick = !keepIn && fits(out) ? out : fits(inn) ? inn : fits(out) ? out : null;
+        if (pick != null) cx += pick; else { ok = false; break; }
       }
       if (ok) return clampCam({ z, cx, cy: top - vh * 0.06 + vh / 2 });
       z = Math.max(1.3, z * 0.85);
