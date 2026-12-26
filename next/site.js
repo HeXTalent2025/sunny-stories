@@ -70,7 +70,9 @@ document.addEventListener('click', function (e) {
   var bar = document.querySelector('.follow-bar'); if (!bar || !window.IntersectionObserver) return;
   bar.hidden = false;
   var past = false, covered = 0;
-  function show() { bar.classList.toggle('on', past && covered === 0); }
+  // and it waits until the cookie notice has gone, so the two never stack on the same thumb
+  function show() { bar.classList.toggle('on', past && covered === 0 && !document.querySelector('[aria-label="Cookie notice"]')); }
+  new MutationObserver(show).observe(document.body, { childList: true });
   var hero = document.querySelector('.hero, .place-hero, .creator') || document.querySelector('main > *');
   if (hero) new IntersectionObserver(function (es) { past = !es[0].isIntersecting; show(); }).observe(hero);
   var seen = new Set();
