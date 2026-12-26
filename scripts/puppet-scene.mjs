@@ -86,6 +86,15 @@ const lufs = Number(/I:\s+(-?[\d.]+) LUFS/.exec(execFileSync('bash', ['-c', `"${
 const bedGain = Number.isFinite(lufs) && lufs > -90 ? Math.pow(10, (Number(process.env.BED_LUFS || -40) - lufs) / 20) : 1; // the bed at -40 LUFS, as Jeff set it
 const { fxWav } = await import('./sound.mjs');
 writeFileSync(`${T}/fx.wav`, fxWav(sounds.fx || [], DUR + 0.5)); // action sounds and stings, at their own level under the voices
-execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', `${T}/parts.txt`, '-i', `${T}/voice.mp3`, '-i', `${T}/amb.wav`, '-i', `${T}/fx.wav`,
-  '-filter_complex', `[2:a]volume=${bedGain.toFixed(3)},volume='${perspExpr}':eval=frame[b];[3:a]volume=${Number(process.env.FX_GAIN || 0.7)}[fx];[1:a][b][fx]amix=inputs=3:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo[a]`, '-map', '0:v', '-map', '[a]', '-t', String(DUR), '-vf', img.look === 'paper' ? 'format=yuv420p' : 'noise=alls=3:allf=t,format=yuv420p', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
+// listener noises (scene-core sounds.reacts → the season's bank of each character's laughs, oohs and hmms), a little under the voices
+const reacts = (sounds.reacts || []).filter((r) => ep.reactions?.[r.who]?.[r.sound]);
+if (reacts.length) {
+  const files = [];
+  for (const [i, r] of reacts.entries()) { const f = `${T}/react-${i}.mp3`; writeFileSync(f, Buffer.from(await (await fetch(ep.reactions[r.who][r.sound])).arrayBuffer())); files.push(f); }
+  execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-t', String(DUR + 0.5), '-i', 'anullsrc=r=48000:cl=stereo', ...files.flatMap((f) => ['-i', f]), '-filter_complex',
+    reacts.map((r, i) => `[${i + 1}:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-24:TP=-3,adelay=${Math.round(Math.max(0, r.t) * 1000)}|${Math.round(Math.max(0, r.t) * 1000)}[r${i}]`).join(';') + `;[0:a]${reacts.map((_, i) => `[r${i}]`).join('')}amix=inputs=${reacts.length + 1}:duration=first:normalize=0[a]`,
+    '-map', '[a]', `${T}/reacts.wav`]);
+} else execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-t', String(DUR + 0.5), '-i', 'anullsrc=r=48000:cl=stereo', `${T}/reacts.wav`]);
+execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', `${T}/parts.txt`, '-i', `${T}/voice.mp3`, '-i', `${T}/amb.wav`, '-i', `${T}/fx.wav`, '-i', `${T}/reacts.wav`,
+  '-filter_complex', `[2:a]volume=${bedGain.toFixed(3)},volume='${perspExpr}':eval=frame[b];[3:a]volume=${Number(process.env.FX_GAIN || 0.7)}[fx];[1:a][b][fx][4:a]amix=inputs=4:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo[a]`, '-map', '0:v', '-map', '[a]', '-t', String(DUR), '-vf', img.look === 'paper' ? 'format=yuv420p' : 'noise=alls=3:allf=t,format=yuv420p', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
 console.log('done', out, DUR);

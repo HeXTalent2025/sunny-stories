@@ -43,7 +43,7 @@ const DELIVERY = {
   parent: { stability: 0.55, similarity_boost: 0.9, style: 0.25, speed: 1.0 },
 };
 
-async function speak(text, voiceId, model, role) {
+export async function speak(text, voiceId, model, role) {
   const s = DELIVERY[role] || DELIVERY.narrator;
   const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_192`, {
     method: 'POST',

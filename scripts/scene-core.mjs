@@ -222,6 +222,11 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // a move lasts from its line to its last line, or for dur seconds from at (a moment inside a line, e.g. a wave on a name)
   const span = (m) => (m.at != null && m.kind !== 'walkin' && m.kind !== 'drive' ? [m.at - 0.2, m.at + (m.dur || 1.8)] : [lineAt(m.from ?? 0).start - 0.35, lineAt(m.to ?? m.from ?? 0).end + 0.25]);
   const on = (m, t) => { const [a, b] = span(m); return ease(a, a + 0.5, t) * (1 - ease(b, b + 0.6, t)); };
+  // LISTENER NOISES (Jeff, 26 Dec 2026): a 'react' move is a listener's little sound (laugh, giggle, ooh, gasp, hmm, aww)
+  // just after the line it reacts to (or at a set time), with the face that goes with it; puppet-scene mixes the sound
+  const REACT_FACE = { laugh: 'laugh', giggle: 'laugh', ooh: 'wow', gasp: 'wow', hmm: 'think', aww: 'grin' };
+  const reactMoves = stage.moves.filter((m) => m.kind === 'react' && REACT_FACE[m.sound]).map((m) => ({ ...m, at: m.at ?? lineAt(m.from ?? 0).end - 0.05, dur: 0.9 }));
+  const reactOn = (who, faces, t) => reactMoves.filter((m) => m.who === who && faces.includes(REACT_FACE[m.sound])).reduce((a, m) => Math.max(a, on({ at: m.at, dur: m.dur }, t)), 0);
   const target = mark?.found ? { x: mark.x * W, y: (mark.y - 0.07) * H } : null;
   const people = Object.entries(stage.cast).map(([who, c]) => ({ who, c, pos: { x: c.x * W, y: GROUND, scale: (HEIGHT[who] * H * SIZE) / 1000, facing: c.facing } }));
   // walks: walkin (from off to the mark at the start), walkto (to a new x from a line), walkout (off the edge from a line)
@@ -380,10 +385,10 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
         || speaking.words.some(([, b], i) => speaking.words[i + 1] && t > b && t < speaking.words[i + 1][0] && speaking.words[i + 1][0] - b < 0.8);
       let mouth = talking && inWord ? env[f + 1] ?? env[f] ?? 0 : 0;
       const vis = talking && inWord ? visAt(speaking, t) : '';
-      const W_ = { point: w('point'), open: w('open'), wave: w('wave'), cheer: w('cheer'), jump: w('jump'), shrug: w('shrug'), think: w('think'), wow: w('wow'), laugh: w('laugh'),
+      const W_ = { point: w('point'), open: w('open'), wave: w('wave'), cheer: w('cheer'), jump: w('jump'), shrug: w('shrug'), think: Math.max(w('think'), reactOn(p.who, ['think'], t)), wow: Math.max(w('wow'), reactOn(p.who, ['wow'], t)), laugh: Math.max(w('laugh'), reactOn(p.who, ['laugh'], t)),
         crouch: w('crouch'), lookup: w('lookup'), lookdown: w('lookdown'), binoculars: p.who === 'sam' ? w('binoculars') : 0, shiver: w('shiver'), nod: w('nod'), write: w('write'),
         // the acting pass (Jeff, 26 Dec 2026): faces from the move bank
-        smirk: w('smirk'), proud: w('proud'), grin: w('grin'), giggle: w('giggle'), unsure: w('unsure'), eyeroll: w('eyeroll'), sideeye: w('sideeye'), sad: w('sad') };
+        smirk: w('smirk'), proud: w('proud'), grin: Math.max(w('grin'), reactOn(p.who, ['grin'], t)), giggle: w('giggle'), unsure: w('unsure'), eyeroll: w('eyeroll'), sideeye: w('sideeye'), sad: w('sad') };
       // arms: one pose wins, strongest first
       const talk = talking ? Math.min(1, (t - speaking.start) / 0.4) : 0;
       // talking: a small, slow lift of the arm, not a flap (Jeff, 18 Dec: Gran's arms were distracting)
@@ -708,7 +713,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   // keep it tasteful: no two sounds within 0.6 s, no two stings within 6 s
   cues.sort((a, b) => a.t - b.t); const fx = []; let lastS = -99;
   for (const c of cues) { if (fx.length && c.t - fx.at(-1).t < 0.6) continue; if (STING.has(c.sound)) { if (c.t - lastS < 6) continue; lastS = c.t; } fx.push(c); }
-  const sounds = { env: stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none'), steps: steps.sort((a, b) => a.t - b.t), fx, wind: WINDY,
+  const sounds = { reacts: reactMoves.filter((m) => people.some((q) => q.who === m.who)).map((m) => ({ t: m.at, who: m.who, sound: m.sound })), env: stage.env || ep.env || (mark?.horizonY != null ? 'beach' : 'none'), steps: steps.sort((a, b) => a.t - b.t), fx, wind: WINDY,
     // SOUND FOLLOWS THE CAMERA (Jeff, 26 Dec 2026): the place's sound fuller on wide shots, tucked back on close-ups and
     // prop looks (as a real microphone would hear it), easing over 0.4 s at each cut. [from, gain] per shot.
     perspective: shots.map((q) => [q.from, q.kind === 'wide' || q.kind.startsWith('point:') ? 1.15 : q.kind.startsWith('mid:') ? 0.9 : 0.68]) };

@@ -14,7 +14,7 @@ import { put } from '@vercel/blob';
 import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client';
 import { readFile } from 'node:fs/promises';
 import { adminFromBasic } from './_guard.js';
-import { castMix } from './_cast.js';
+import { castMix, speak } from './_cast.js';
 import { researchPlace, placeAnchor, checkImage } from './_truth.js';
 import { ambience, renderPng, el } from './_reel.js';
 import { track, trackClaude, trackEleven, costScope } from './_costs.js';
@@ -765,7 +765,7 @@ async function spliceTake(ep, n, sceneId, i, takeUrl, redo) {
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
 const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', lineTakes: 'voices', useTake: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
-  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard' };
+  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', reactions: 'voices' };
 const firstMonday = '2027-01-04';
 const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
 const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -824,7 +824,7 @@ export default async function handler(req, res) {
   const ep = (await redis.get(KEY(n))) || { n };
   // Steps can run side by side (audio and pictures), so each save merges only its own fields into the latest copy.
   const save = async (patch) => { Object.assign(ep, patch); const now = (await redis.get(KEY(n))) || { n }; await redis.set(KEY(n), { ...now, ...patch, updatedAt: Date.now() }); };
-  if (req.method === 'GET') return res.json({ ...ep, voices: (await redis.get('season_voices')) || {}, auditions: (await redis.get('season_auditions')) || {}, theme: (await redis.get('season_theme')) || null, song: (await redis.get('season_song')) || null, cues: (await redis.get('season_cues')) || {}, costs: (await redis.hgetall(`episode_cost_${n}`).catch(() => null)) || {}, brief: await brief(n).then((x) => ({ place: x.place, state: x.state, area: x.area, segments: x.segments || null, airDate: airDate(n) })).catch(() => null) });
+  if (req.method === 'GET') return res.json({ ...ep, voices: (await redis.get('season_voices')) || {}, auditions: (await redis.get('season_auditions')) || {}, theme: (await redis.get('season_theme')) || null, song: (await redis.get('season_song')) || null, cues: (await redis.get('season_cues')) || {}, reactions: (await redis.get('season_reactions')) || {}, costs: (await redis.hgetall(`episode_cost_${n}`).catch(() => null)) || {}, brief: await brief(n).then((x) => ({ place: x.place, state: x.state, area: x.area, segments: x.segments || null, airDate: airDate(n) })).catch(() => null) });
   const { action, only } = req.body || {};
   // every paid call made while this runs also counts towards this episode's stage (shown on the tracker)
   return costScope.run({ key: `episode_cost_${n}`, stage: STAGE_OF[action] || 'other' }, async () => {
@@ -1164,6 +1164,24 @@ export default async function handler(req, res) {
       if (!ep.images?.[from] || !ep.script.scenes.some((s) => s.id === to)) return res.status(400).json({ error: 'from (a painted scene) and to (a scene) needed' });
       await save({ images: { ...ep.images, [to]: { ...ep.images[from] } }, ...(ep.photos?.[from] ? { photos: { ...ep.photos, [to]: ep.photos[from] } } : {}) });
       return res.json({ ok: true });
+    }
+    if (action === 'reactions') { // LISTENER NOISES (Jeff, 26 Dec 2026): each character's little sounds in their own voice, made once for the season (Redis season_reactions)
+      const v = await voices(), FF = ffmpegStatic || 'ffmpeg';
+      const SAY = { laugh: 'Ha ha ha!', giggle: 'Hee hee hee!', ooh: 'Ooooh!', gasp: 'Oh!', hmm: 'Hmmm.', aww: 'Awww.' };
+      const who = req.body.who || ['gran', 'ruby', 'sam'], sounds = req.body.sounds || Object.keys(SAY);
+      const bank = (await redis.get('season_reactions')) || {};
+      for (const w of who) for (const k of sounds) {
+        if (!v[w] || !SAY[k] || (bank[w]?.[k] && !req.body.redo)) continue;
+        const raw = await speak(SAY[k], v[w], 'eleven_v4', CAST[w]?.role || 'narrator');
+        trackEleven('content', SAY[k].length).catch(() => {});
+        await writeFileP('/tmp/react-in.mp3', raw);
+        // trim the silence either side, so it lands exactly where it's placed
+        execFileSync(FF, ['-y', '-loglevel', 'error', '-i', '/tmp/react-in.mp3', '-af', 'silenceremove=start_periods=1:start_threshold=-45dB,areverse,silenceremove=start_periods=1:start_threshold=-45dB,areverse', '-c:a', 'libmp3lame', '-b:a', '160k', '/tmp/react-out.mp3']);
+        const url = (await put(`season/react-${w}-${k}-${Date.now().toString(36)}.mp3`, await readFile('/tmp/react-out.mp3'), { access: 'public', contentType: 'audio/mpeg', addRandomSuffix: false })).url;
+        (bank[w] ||= {})[k] = url;
+        await redis.set('season_reactions', bank);
+      }
+      return res.json({ bank });
     }
     if (action === 'act') { // the acting pass for named scenes (or every staged scene): stage[id].acting; boards redrawn after
       const ids = (req.body.only || ep.script.scenes.map((x) => x.id)).filter((id) => ep.stage?.[id]);
