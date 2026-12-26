@@ -151,7 +151,7 @@ function skyPixels(img) {
   const { W, H: Hh, raw } = img, n = W * Hh, lab = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const c = toLab(raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2]); lab[i * 3] = c[0]; lab[i * 3 + 1] = c[1]; lab[i * 3 + 2] = c[2]; }
   const L = (i) => lab[i * 3], A = (i) => lab[i * 3 + 1], B = (i) => lab[i * 3 + 2];
-  const blue = (i) => B(i) < -0.02 && L(i) > 0.5 && A(i) < 0.02;
+  const blue = (i) => B(i) < -0.035 && L(i) > 0.5 && A(i) < 0.02; // clearly blue: a blue-green leaf is not
   const white = (i) => L(i) > 0.72 && Math.hypot(A(i), B(i)) < 0.06;
   const step = (i, j) => Math.hypot(L(i) - L(j), A(i) - A(j), B(i) - B(j));
   const sky = new Uint8Array(n), q = [];
@@ -164,14 +164,17 @@ function skyPixels(img) {
   // stands on land, so much of its edge touches something that isn't sky)
   const seen = new Uint8Array(n); let clouds = 0;
   for (let s0 = 0; s0 < n; s0++) { if (seen[s0] || sky[s0] || !white(s0)) continue;
-    const comp = [s0], st = [s0]; seen[s0] = 1; let edgeSky = 0, edgeOther = 0;
+    const comp = [s0], st = [s0]; seen[s0] = 1; let edgeSky = 0, edgeOther = 0, sL = 0, sC = 0;
     while (st.length) { const i = st.pop(), x = i % W;
       for (const j of [i - 1, i + 1, i - W, i + W]) { if (j < 0 || j >= n || (j === i - 1 && x === 0) || (j === i + 1 && x === W - 1)) { edgeSky++; continue; }
         if (seen[j]) continue;
-        if (!sky[j] && white(j)) { seen[j] = 1; comp.push(j); st.push(j); }
+        if (!sky[j] && white(j)) { seen[j] = 1; comp.push(j); st.push(j); sL += L(j); sC += Math.hypot(A(j), B(j)); }
         // a cloud's soft edge (between white and blue) counts as sky; land, trees and buildings don't
         else if (sky[j] || (L(j) > 0.6 && B(j) < 0.005)) edgeSky++; else edgeOther++; } }
-    if (edgeSky > 0 && edgeSky / (edgeSky + edgeOther) > 0.6) { for (const i of comp) sky[i] = 2; clouds += comp.length; } }
+    // a bright, near-colourless patch that is still mostly sky-edged is a cloud sitting on the horizon (a building
+    // is darker or more coloured, and stands mostly in land)
+    const ring = edgeSky / Math.max(1, edgeSky + edgeOther), bright = comp.length > 1 && sL / (comp.length - 1) > 0.88 && sC / (comp.length - 1) < 0.045;
+    if (edgeSky > 0 && (ring > 0.6 || (bright && ring > 0.35))) { for (const i of comp) sky[i] = 2; clouds += comp.length; } }
   // 3. the soft fringe round each cloud (blends of white and blue): light, unsaturated pixels next to the sky, twice over
   for (let pass = 0; pass < 2; pass++) { const add = [];
     for (let i = W; i < n - W; i++) if (!sky[i] && L(i) > 0.62 && B(i) < 0.02 && Math.hypot(A(i), B(i)) < 0.09 && (sky[i - 1] || sky[i + 1] || sky[i - W] || sky[i + W])) add.push(i);
