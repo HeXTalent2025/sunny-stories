@@ -176,15 +176,18 @@ function skyPixels(img) {
   const { W, H: Hh, raw } = img, n = W * Hh, lab = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) { const c = toLab(raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2]); lab[i * 3] = c[0]; lab[i * 3 + 1] = c[1]; lab[i * 3 + 2] = c[2]; }
   const L = (i) => lab[i * 3], A = (i) => lab[i * 3 + 1], B = (i) => lab[i * 3 + 2];
-  const blue = (i) => B(i) < -0.035 && L(i) > 0.5 && A(i) < 0.02; // clearly blue: a blue-green leaf is not
+  const blue = (i) => B(i) < -0.035 && L(i) > 0.5 && A(i) < 0.02; // clearly blue: the sea's test
+  // the sky (clouds already out): bluish, from deep blue to a pale teal, grown in small steps from the top edge, so it
+  // stops at any drawn edge (a leaf, a roof, the horizon) whatever its colour
+  const skyCol = (i) => B(i) < -0.008 && L(i) > 0.55 && A(i) < 0.02;
   const white = (i) => L(i) > 0.72 && Math.hypot(A(i), B(i)) < 0.06;
   const step = (i, j) => Math.hypot(L(i) - L(j), A(i) - A(j), B(i) - B(j));
   const sky = new Uint8Array(n), q = [];
   // 1. the blue: grown from the top edge in small steps (a sky's gradient is gentle; the sea's edge and a hill's are not)
-  for (let x = 0; x < W; x++) if (blue(x)) { sky[x] = 1; q.push(x); }
+  for (let x = 0; x < W; x++) if (skyCol(x)) { sky[x] = 1; q.push(x); }
   while (q.length) { const i = q.pop(), x = i % W;
     for (const j of [i - 1, i + 1, i - W, i + W]) { if (j < 0 || j >= n || sky[j] || (j === i - 1 && x === 0) || (j === i + 1 && x === W - 1)) continue;
-      if (blue(j) && step(i, j) < 0.018) { sky[j] = 1; q.push(j); } } }
+      if (skyCol(j) && step(i, j) < 0.018) { sky[j] = 1; q.push(j); } } }
   // the sea's top edge: in each column, the first clearly blue pixel below the sky that the sky didn't reach; its
   // median is the horizon. Nothing at or below it is ever a cloud (white wave foam sits in blue sea too)
   const tops = []; for (let x = 0; x < W; x++) { let y = 0; while (y < Hh && sky[y * W + x]) y++; for (; y < Hh * 0.92; y++) { const i = y * W + x; if (blue(i) && blue(i + W) && blue(i + 2 * W)) { tops.push(y); break; } } }
