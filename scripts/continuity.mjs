@@ -140,10 +140,71 @@ for (const p of places) {
     const rgb = toRgb(g[0] + m0 / ws, g[1] + m1 / ws, g[2] + m2 / ws);
     out[i] = rgb[0]; out[i + 1] = rgb[1]; out[i + 2] = rgb[2];
   }
+  p.W = W; p.H = Hh; p.raw = out;
+}
+
+// 5. ONE SKY (Jeff, 26 Dec 2026: half the places had painted clouds and half had none, so the sky changed at every
+// cut). Every place's sky is found pixel by pixel, the painted clouds in it are taken out, and the whole sky is
+// repainted with one episode sky (the same top colour fading to the same horizon colour everywhere). The renderer's
+// drifting paper clouds are then the only clouds, the same in every scene. CLOUDS=keep skips this.
+function skyPixels(img) {
+  const { W, H: Hh, raw } = img, n = W * Hh, lab = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const c = toLab(raw[i * 3], raw[i * 3 + 1], raw[i * 3 + 2]); lab[i * 3] = c[0]; lab[i * 3 + 1] = c[1]; lab[i * 3 + 2] = c[2]; }
+  const L = (i) => lab[i * 3], A = (i) => lab[i * 3 + 1], B = (i) => lab[i * 3 + 2];
+  const blue = (i) => B(i) < -0.02 && L(i) > 0.5 && A(i) < 0.02;
+  const white = (i) => L(i) > 0.72 && Math.hypot(A(i), B(i)) < 0.06;
+  const step = (i, j) => Math.hypot(L(i) - L(j), A(i) - A(j), B(i) - B(j));
+  const sky = new Uint8Array(n), q = [];
+  // 1. the blue: grown from the top edge in small steps (a sky's gradient is gentle; the sea's edge and a hill's are not)
+  for (let x = 0; x < W; x++) if (blue(x)) { sky[x] = 1; q.push(x); }
+  while (q.length) { const i = q.pop(), x = i % W;
+    for (const j of [i - 1, i + 1, i - W, i + W]) { if (j < 0 || j >= n || sky[j] || (j === i - 1 && x === 0) || (j === i + 1 && x === W - 1)) continue;
+      if (blue(j) && step(i, j) < 0.018) { sky[j] = 1; q.push(j); } } }
+  // 2. painted clouds: each patch of white touching that sky, kept only if mostly ringed by sky (a white building
+  // stands on land, so much of its edge touches something that isn't sky)
+  const seen = new Uint8Array(n); let clouds = 0;
+  for (let s0 = 0; s0 < n; s0++) { if (seen[s0] || sky[s0] || !white(s0)) continue;
+    const comp = [s0], st = [s0]; seen[s0] = 1; let edgeSky = 0, edgeOther = 0;
+    while (st.length) { const i = st.pop(), x = i % W;
+      for (const j of [i - 1, i + 1, i - W, i + W]) { if (j < 0 || j >= n || (j === i - 1 && x === 0) || (j === i + 1 && x === W - 1)) { edgeSky++; continue; }
+        if (seen[j]) continue;
+        if (!sky[j] && white(j)) { seen[j] = 1; comp.push(j); st.push(j); }
+        else if (sky[j]) edgeSky++; else edgeOther++; } }
+    if (edgeSky > 0 && edgeSky / (edgeSky + edgeOther) > 0.6) { for (const i of comp) sky[i] = 2; clouds += comp.length; } }
+  // 3. the soft fringe round each cloud (blends of white and blue): light, unsaturated pixels next to the sky, twice over
+  for (let pass = 0; pass < 2; pass++) { const add = [];
+    for (let i = W; i < n - W; i++) if (!sky[i] && L(i) > 0.62 && B(i) < 0.02 && Math.hypot(A(i), B(i)) < 0.09 && (sky[i - 1] || sky[i + 1] || sky[i - W] || sky[i + W])) add.push(i);
+    for (const i of add) sky[i] = 3; }
+  // the horizon: per column, the lowest sky pixel reached from the top; its median is where the sky's gradient ends
+  const depth = []; for (let x = 0; x < W; x++) { let y = 0; while (y < Hh && sky[y * W + x]) y++; depth.push(y); }
+  const hz = Math.max(Hh * 0.15, [...depth].sort((a, b) => a - b)[Math.floor(W / 2)]);
+  return { sky, lab, hz, clouds };
+}
+const SKY = process.env.CLOUDS !== 'keep';
+if (SKY) {
+  const found = places.map((p) => ({ p, ...skyPixels(p) }));
+  // the episode sky: the median top colour and horizon colour across the places' blue sky
+  const sample = (frac) => { const L = [], A = [], B = []; for (const f of found) { const { W } = f.p; for (let i = 0; i < f.sky.length; i += 7) { if (f.sky[i] !== 1) continue; const y = (i / W) | 0, t = y / f.hz; if (Math.abs(t - frac) > 0.08) continue; L.push(f.lab[i * 3]); A.push(f.lab[i * 3 + 1]); B.push(f.lab[i * 3 + 2]); } }
+    const med = (v) => v.sort((a, b) => a - b)[v.length >> 1] ?? 0; return [med(L), med(A), med(B)]; };
+  const top = sample(0.05), low = sample(0.9);
+  console.log('sky top', top.map((v) => v.toFixed(3)).join(','), 'horizon', low.map((v) => v.toFixed(3)).join(','));
+  for (const f of found) {
+    const { W, H: Hh, raw } = f.p;
+    // a soft edge: how much of each pixel's 3 × 3 neighbourhood is sky
+    for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) { let k = 0, m = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, xx = x + dx; if (yy < 0) { k++; m++; continue; } if (yy >= Hh || xx < 0 || xx >= W) continue; k++; if (f.sky[yy * W + xx]) m++; }
+      const a = m / k; if (!a) continue; const i = (y * W + x) * 3, t = Math.min(1, y / f.hz) ** 1.3;
+      const c = toRgb(top[0] + (low[0] - top[0]) * t, top[1] + (low[1] - top[1]) * t, top[2] + (low[2] - top[2]) * t);
+      for (let ch = 0; ch < 3; ch++) raw[i + ch] = Math.round(raw[i + ch] * (1 - a) + c[ch] * a); }
+    console.log('sky', f.p.scenes.join('+'), 'clouds taken out', Math.round(100 * f.clouds / (W * Hh)) + '% of the picture', 'horizon', Math.round(100 * f.hz / Hh) + '%');
+  }
+}
+for (const p of places) {
+  const { W, H: Hh, raw: out } = p;
   const f = `${OUT}/${p.scenes[0]}-matched.jpg`;
   execFileSync(FF, ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${Hh}`, '-i', '-', '-q:v', '2', f], { input: out });
   p.out = f; p.sky = skyMap({ W, H: Hh, raw: out });
-  console.log('matched', p.scenes.join('+'), 'moves', moves.map((m) => Math.hypot(...m).toFixed(3)).join(' '));
+  console.log('matched', p.scenes.join('+'));
 }
 if (process.env.DRY) { console.log('DRY: pictures in', OUT); process.exit(0); }
 
