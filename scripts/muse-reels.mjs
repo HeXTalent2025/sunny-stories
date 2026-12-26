@@ -242,7 +242,7 @@ R.chorus = () => {
     // the line being sung, big, under the map
     if (t < len) {
       const li = ls.findLastIndex((l) => t >= l[0][0] - 0.15); const l = ls[Math.max(0, li)];
-      if (l) s += caption(l, t, 1130, 84);
+      if (l) s += caption(l, t, 1240, 84);
     } else s += signOff(t, len + 0.2);
     // Gran's van and the three of them bobbing on the beat
     const bob = (k) => Math.abs(Math.sin((t / beat + k) * Math.PI)) * 22;
@@ -255,7 +255,7 @@ R.chorus = () => {
     return s;
   };
   return { DUR, frame, fx: [{ sound: 'door', t: len + 0.65 }], music: { url: ep.song?.full, from, gain: 1, fadeAt: len - 0.4 },
-    cover: () => frame(1.3), caption: 'Hop in, hop in, it\'s Gran\'s Van! The chorus your kids will be singing every Monday in 2027. Learn it now and you\'ll know it by Mooloolaba on Monday 4 January.\n\nThe full song is on YouTube: youtube.com/@GransVan',
+    cover: () => frame(4.2), caption: 'Hop in, hop in, it\'s Gran\'s Van! The chorus your kids will be singing every Monday in 2027. Learn it now and you\'ll know it by Mooloolaba on Monday 4 January.\n\nThe full song is on YouTube: youtube.com/@GransVan',
     alt: 'Cut-paper animation of a map of Australia with 52 dots around the coast lighting up one by one in time with the music, while the words of the Gran\'s Van song chorus appear below. Gran, Ruby and Sam bob along to the beat beside Gran\'s van at the bottom of the screen.' };
 };
 
@@ -327,7 +327,7 @@ R.postcard = () => {
     let s = paperGround('#efe4cc');
     if (t < so) {
       const f = ease(flipAt, flipAt + 0.8, t), back = f > 0.5, sx = Math.abs(Math.cos(f * Math.PI)), tilt = -4 + 6 * f, lift = Math.sin(f * Math.PI) * 60;
-      const cw = 940, ch = 640, cx = W / 2, cy = H / 2 + 40 - lift;
+      const cw = 880, ch = 620, cx = W / 2, cy = H / 2 + 40 - lift;
       s += `<ellipse cx="${cx}" cy="${H / 2 + ch / 2 + 40}" rx="${cw / 2 * sx}" ry="30" fill="#2a1d10" opacity="0.12"/>`;
       s += `<g transform="translate(${cx} ${cy}) rotate(${tilt}) scale(${sx.toFixed(3)} 1)">`;
       if (!back) {
@@ -354,7 +354,7 @@ R.postcard = () => {
   };
   return { DUR, frame, fx: [{ sound: 'rustle', t: 0.4 }, { sound: 'whoosh', t: flipAt + 0.1 }, { sound: 'scratch', t: flipAt + 0.9, dur: 3.4 }, { sound: 'warm', t: flipAt + 3.8 }, { sound: 'door', t: so + 0.6 }],
     music: { url: ep.theme?.chosen, from: 8, gain: 0.3 },
-    cover: () => frame(flipAt + 4.2), caption: 'A postcard from Gran: wish you were here. Next stop, Monday. Every Monday in 2027, Gran\'s van goes somewhere real in Australia, starting at Mooloolaba on 4 January.\n\nyoutube.com/@GransVan',
+    cover: () => frame(1.6), caption: 'A postcard from Gran: wish you were here. Next stop, Monday. Every Monday in 2027, Gran\'s van goes somewhere real in Australia, starting at Mooloolaba on 4 January.\n\nyoutube.com/@GransVan',
     alt: 'Cut-paper animation of a postcard showing a beach and a van with the words Greetings from the road. It flips over to the back, where handwriting appears line by line: Dear you, Wish you were here. Next stop: Monday. Love, Gran x, beside a Mooloolaba passport stamp.' };
 };
 
