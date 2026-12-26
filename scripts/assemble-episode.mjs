@@ -53,8 +53,11 @@ const stampAt = (() => { const t = scenes.findIndex((s) => /stamp/i.test(s.title
   const l = scenes.map((s, i) => (s.lines.some((x) => /stamp/i.test(x.text)) ? i : -1)).filter((i) => i >= 0); return l.length ? l.at(-1) : scenes.length - 1; })();
 // the cold open (Jeff, 18 Dec): a few seconds of the best moment before the theme, {scene, from, to} as line numbers
 const cold = !hook && (ep.coldOpen || ep.script.coldOpen) && scenes.find((s) => s.id === (ep.coldOpen || ep.script.coldOpen).scene) ? (ep.coldOpen || ep.script.coldOpen) : null;
+// PREVIEW=run:s0,s1,s2 (Jeff, 26 Dec 2026): those scenes through the real final-cut steps (establishing shots, scored music,
+// page turns, the sea across the joins, loudness), without the opening, map or end card, saved as one preview
+const RUN = PREVIEW.startsWith('run:') ? PREVIEW.slice(4).split(',').map((x) => x.trim()).filter(Boolean) : null;
 const one = PREVIEW.startsWith('scene:') ? ep.script.scenes.find((s) => s.id === PREVIEW.slice(6)) : null; // PREVIEW=scene:s9c renders one scene for the page
-const needed = one ? [one] : PREVIEW === 'opening' ? [...new Set([scenes[0], ...(hook ? [hook] : []), ...(cold ? [scenes.find((s) => s.id === cold.scene)] : [])])] : PREVIEW === 'stamp' ? [scenes[stampAt]] : PREVIEW === 'ending' ? [scenes.at(-1)] : [...(hook ? [hook] : []), ...scenes];
+const needed = RUN ? ep.script.scenes.filter((s) => RUN.includes(s.id)) : one ? [one] : PREVIEW === 'opening' ? [...new Set([scenes[0], ...(hook ? [hook] : []), ...(cold ? [scenes.find((s) => s.id === cold.scene)] : [])])] : PREVIEW === 'stamp' ? [scenes[stampAt]] : PREVIEW === 'ending' ? [scenes.at(-1)] : [...(hook ? [hook] : []), ...scenes];
 
 // 1. scenes
 const files = {};
@@ -144,7 +147,7 @@ const shortPlace = (ep.brief?.place || '').replace(/ (Beach|Bay|Island)$/, '');
 const STATES = { QLD: 'Queensland', NSW: 'New South Wales', VIC: 'Victoria', TAS: 'Tasmania', SA: 'South Australia', WA: 'Western Australia', NT: 'Northern Territory', ACT: 'Australian Capital Territory' };
 const airLong = ep.brief?.airDate ? new Date(`${ep.brief.airDate}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).replace(',', '') : '';
 let intro = null;
-if (theme && needed.includes(scenes[0])) {
+if (theme && needed.includes(scenes[0]) && !RUN) {
   await sh(process.execPath, [join(here, 'opening.mjs'), '/tmp/opening.mp4'], { N: String(N), PLACE: shortPlace, STATE_NAME: STATES[ep.brief?.state] || '', DATE: airLong, TITLE: ep.script.title || '',
     THEME: seg.theme || 'coast', LON: String(seg.lon ?? 153.12), LAT: String(seg.lat ?? -26.68), THEME_FILE: theme });
   const OD = await dur('/tmp/opening.mp4'), X = 1.5, LEAD = 2.2;
@@ -226,7 +229,7 @@ if (needed.includes(scenes[stampAt])) {
 // the play-out (Jeff, 17 Dec): the theme comes in softly under the last scene, rises after its last word, carries over
 // the map to next week and the end card, and its final chord ends the episode
 let outro = null;
-if (theme && (needed.includes(scenes.at(-1)) || PREVIEW === 'ending')) {
+if (theme && !RUN && (needed.includes(scenes.at(-1)) || PREVIEW === 'ending')) {
   const last = scenes.at(-1), lf = files[last.id], LD = await dur(lf), MD = await dur('/tmp/seg-map.mp4');
   const tm = ep.audio?.scenes?.[last.id]?.timings || [], lastWord = tm.length ? tm.at(-1).end : LD - 1;
   const CARD = Math.max(5, themeLen - (LD + MD) + 0.5), total = LD + MD + CARD, start = Math.max(0, total - themeLen);
@@ -248,7 +251,7 @@ if (theme && (needed.includes(scenes.at(-1)) || PREVIEW === 'ending')) {
 }
 
 // order (Jeff, 17 Dec): opening → scenes (the stamp lands over the stamp scene) → map to next week → end card
-const parts = intro ? [intro] : [{ f: title, title: null }];
+const parts = RUN ? [] : intro ? [intro] : [{ f: title, title: null }];
 // no van trips between scenes (Jeff, 18 Dec: "doesn't work at all"); scenes join with the paper dip only
 // ESTABLISHING SHOTS (Jeff, 26 Dec 2026): when the story moves to a new place, 2.4 s of the place on its own first, close
 // on its landmark and drifting, with its sound, before we cut to the cast (the framing differs, so the cut is clean)
@@ -267,7 +270,9 @@ async function establishing(s, out) {
   return out;
 }
 let lastPlace = null;
+if (RUN && hook && needed.includes(hook)) { parts.push({ f: files[hook.id], title: hook.title, scene: hook, noPage: true }); lastPlace = ep.images?.[hook.id]?.bg || null; }
 for (const [i, s] of scenes.entries()) {
+  if (RUN && !needed.includes(s)) continue;
   const place = ep.images?.[s.id]?.bg;
   if (intro && i === 0) { lastPlace = place; continue; }
   if (outro && i === scenes.length - 1) continue;
@@ -277,7 +282,7 @@ for (const [i, s] of scenes.entries()) {
   lastPlace = place || lastPlace;
   parts.push({ f: files[s.id], title: hadEst ? null : s.title, scene: s });
 }
-if (outro) parts.push(outro); else parts.push({ f: '/tmp/seg-map.mp4', title: 'Where to next?' }, { f: end, title: null });
+if (RUN) {} else if (outro) parts.push(outro); else parts.push({ f: '/tmp/seg-map.mp4', title: 'Where to next?' }, { f: end, title: null });
 
 // music under the scenes (Jeff, 18 Dec): each scene's mood cue (episode moods, default 'explore'; 'none' for silence),
 // looped, faded in and out, well under the voices and ducked further while anyone speaks
@@ -303,7 +308,7 @@ for (const p of parts) {
 // the last frame of a scene turns over like a page of Ruby's notebook, hinged on the left, lifting towards us and casting
 // a soft shadow, to reveal the next scene, with a paper flip and the two-note hook. Elsewhere: the short dip through paper.
 const PAGE = process.env.NO_PAGE ? 0 : 0.8;
-const isScene = (p) => !!(p && (p.scene || p.est) && p !== intro && p !== outro); // story parts: scenes and their establishing shots
+const isScene = (p) => !!(p && (p.scene || p.est) && p !== intro && p !== outro && !p.noPage); // story parts: scenes and their establishing shots
 async function pageTurn(aFile, bFile, out) {
   const { Resvg } = await import('@resvg/resvg-js');
   await ff(['-sseof', '-0.06', '-i', aFile, '-frames:v', '1', '-vf', `scale=${W}:${H}`, '/tmp/pt-a.png']);
@@ -377,6 +382,11 @@ await ff(['-f', 'concat', '-safe', '0', '-i', '/tmp/list.txt', '-c', 'copy', '/t
   }
 }
 await ff(['-i', '/tmp/joined.mp4', '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '/tmp/episode.mp4']);
+if (RUN) {
+  const ids = needed.map((s) => s.id), url = await upload('/tmp/episode.mp4', `preview-run-${ids.join('-')}-${Date.now().toString(36)}.mp4`);
+  await api({ action: 'savePreview', name: `run-${ids.join('-')}`, url, note: `Scenes ${needed.map((s) => ep.script.scenes.indexOf(s) + 1).join(', ')} as they'll play in the episode: places, colours, acting, music, sound and page turns (no opening or end card).` });
+  console.log('preview', url, Math.round(await dur('/tmp/episode.mp4')), 's'); process.exit(0);
+}
 
 // chapters: one per scene/segment, at least 10s each (YouTube's rule), the first at 0:00
 const chapters = []; let at = 0;

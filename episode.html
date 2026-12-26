@@ -229,12 +229,12 @@ function reviewForm(s, i, st) {
 // Everything that isn't today's job, folded away in one place.
 function extras(e, prob) {
   const v = e.video || {}, sc = e.script;
-  const part = (title, body) => body ? `<details class="ex"><summary>${title}</summary><div class="ex-b">${body}</div></details>` : '';
+  const part = (title, body, open = false) => body ? `<details class="ex"${open ? ' open' : ''}><summary>${title}</summary><div class="ex-b">${body}</div></details>` : '';
   const pv = Object.entries(e.previews || {}).sort((a, b) => b[1].at - a[1].at);
   const castNeeded = ['mum', 'dad'].filter((r) => !e.voices?.[r] && (sc.scenes || []).some((s) => s.lines.some((l) => l.who === r)));
   return `${castNeeded.length ? `<section class="facts"><h2>Choose voices for ${castNeeded.map((r) => NAME[r]).join(' and ')}</h2>${castNeeded.map((r) => audHtml(e, r)).join('')}</section>` : ''}
   <section class="extras" aria-labelledby="ex"><h2 id="ex">Everything else</h2>
-    ${part(`Previews (${pv.length})`, pv.map(([k, x]) => `<details class="pv"><summary>${esc(PREVIEW_NAME[k] || k.replace(/^scene-/, 'Scene '))}</summary>${x.note ? `<p class="tool-t">${esc(x.note)}</p>` : ''}<video controls preload="none" src="${esc(x.url)}"></video></details>`).join(''))}
+    ${part(`Previews (${pv.length})`, pv.map(([k, x], i) => `<details class="pv"${i === 0 && Date.now() - x.at < 6 * 3600e3 ? ' open' : ''}><summary>${esc(PREVIEW_NAME[k] || (k.startsWith('run-') ? 'Scenes ' + k.slice(4).split('-').map((id) => sc.scenes.findIndex((z) => z.id === id) + 1).join(', ') + ' in sequence' : k.replace(/^scene-/, 'Scene ')))}</summary>${x.note ? `<p class="tool-t">${esc(x.note)}</p>` : ''}<video controls preload="none" src="${esc(x.url)}"></video></details>`).join(''), pv.length && Date.now() - pv[0][1].at < 6 * 3600e3)}
     ${part(`Fact check${prob.length ? ` (${prob.length} to look at)` : ', all clear'}`, `<p>${e.scriptCheck?.words || ''} words. Every claim about the place is checked against the official sources.${prob.length ? '' : ' No problems found.'}</p>${prob.length ? `<ul>${prob.map((p) => `<li><b>${esc(p.line)}</b> ${esc(p.why)}</li>`).join('')}</ul>` : ''}`)}
     ${part('Theme tune', e.theme?.options?.length ? e.theme.options.slice(0, 8).map((o) => `<div class="take"><audio controls preload="none" src="${esc(o.url)}"></audio><button type="button" class="${e.theme.chosen === o.url ? '' : 'ghost '}slim" data-theme="${esc(o.url)}" ${e.theme.chosen === o.url ? 'disabled' : ''}>${e.theme.chosen === o.url ? '✓ The theme' : 'Use this one'}</button></div>`).join('') : '')}
     ${part('Cast voices', ['sam', 'ruby', 'mum', 'dad'].filter((r) => e.auditions?.[r]?.length).map((r) => audHtml(e, r)).join(''))}
