@@ -33,7 +33,7 @@ const { shots, camAt, compose, sounds, DUR } = planScene({ ep, sceneId: SCENE, f
 if (process.env.PART === undefined) {
   execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', `${T}/bg.jpg`, '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`, '-q:v', '3', `${T}/bg_s.jpg`]);
   // flat cut-paper places (Jeff, 18 Dec) stay crisp on close shots, like the cast: a cartoon, not a lens
-  execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', `${T}/bg_s.jpg`, '-vf', `gblur=sigma=${img.look === 'paper' ? 1.2 : 7}`, '-q:v', '4', `${T}/bg_b.jpg`]);
+  execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-i', `${T}/bg_s.jpg`, '-vf', `gblur=sigma=${img.look ? 1.2 : 7}`, '-q:v', '4', `${T}/bg_b.jpg`]);
 }
 const BG_S = `data:image/jpeg;base64,${readFileSync(`${T}/bg_s.jpg`).toString('base64')}`;
 const BG_B = `data:image/jpeg;base64,${readFileSync(`${T}/bg_b.jpg`).toString('base64')}`;
@@ -96,5 +96,5 @@ if (reacts.length) {
     '-map', '[a]', `${T}/reacts.wav`]);
 } else execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-t', String(DUR + 0.5), '-i', 'anullsrc=r=48000:cl=stereo', `${T}/reacts.wav`]);
 execFileSync(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', `${T}/parts.txt`, '-i', `${T}/voice.mp3`, '-i', `${T}/amb.wav`, '-i', `${T}/fx.wav`, '-i', `${T}/reacts.wav`,
-  '-filter_complex', `[2:a]volume=${bedGain.toFixed(3)},volume='${perspExpr}':eval=frame[b];[3:a]volume=${Number(process.env.FX_GAIN || 0.7)}[fx];[1:a][b][fx][4:a]amix=inputs=4:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo[a]`, '-map', '0:v', '-map', '[a]', '-t', String(DUR), '-vf', img.look === 'paper' ? 'format=yuv420p' : 'noise=alls=3:allf=t,format=yuv420p', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
+  '-filter_complex', `[2:a]volume=${bedGain.toFixed(3)},volume='${perspExpr}':eval=frame[b];[3:a]volume=${Number(process.env.FX_GAIN || 0.7)}[fx];[1:a][b][fx][4:a]amix=inputs=4:duration=first:normalize=0,aresample=48000,aformat=channel_layouts=stereo[a]`, '-map', '0:v', '-map', '[a]', '-t', String(DUR), '-vf', img.look ? 'format=yuv420p' : 'noise=alls=3:allf=t,format=yuv420p', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '22', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', out]);
 console.log('done', out, DUR);
