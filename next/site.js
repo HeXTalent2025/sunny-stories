@@ -34,7 +34,7 @@ document.querySelectorAll('form.signup').forEach(function (f) {
     btn.disabled = true; btn.textContent = 'Adding you';
     var hs = f.querySelector('[name=homeschool]');
     fetch('/api/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: email, homeschool: !!(hs && (hs.checked || hs.value === 'on')), website: f.querySelector('.hp').value, page: location.pathname }) })
+      body: JSON.stringify({ email: email, homeschool: !!(hs && (hs.type === 'checkbox' ? hs.checked : hs.value === 'on')), website: f.querySelector('.hp').value, page: location.pathname }) })
       .then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'Something went wrong'); return d; }); })
       .then(function () {
         note.textContent = "You're on the list. The first place arrives Monday 4 January."; note.className = 'note ok';
