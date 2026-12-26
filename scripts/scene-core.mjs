@@ -559,7 +559,10 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
       // face and eyes
       let face = W_.wow > 0.4 ? 'wow' : W_.think > 0.4 ? 'think' : (['giggle', 'grin', 'smirk', 'proud', 'unsure', 'sad', 'eyeroll', 'sideeye'].find((k) => W_[k] > 0.4) || '');
       let blink = blinkAt(p.who)(t) ? 1 : 0;
-      if (W_.laugh > 0.4) { blink = 1; mouth = Math.max(mouth, 0.55 + Math.abs(Math.sin(t * 11)) * 0.35); }
+      // a laughing mouth only moves with a laugh you can hear from this character (Jeff, 26 Dec 2026: Gran's laugh played
+      // while Sam's mouth worked to it); a silent laugh is the happy face with the mouth still
+      const ownLaugh = reactOn(p.who, ['laugh'], t);
+      if (W_.laugh > 0.4) { blink = 1; if (ownLaugh > 0.3) mouth = Math.max(mouth, 0.55 + Math.abs(Math.sin(t * 11)) * 0.35); }
       // EYES OPEN WHILE TALKING (Jeff, 26 Dec 2026: "I don't mind characters blinking, just don't ever want their eyes
       // to seem closed as they are talking"): a speaker still blinks, but only a quick one (two frames, never read as
       // closed eyes); no laughing squints, happy closed arcs or heavy lids during their line; the face keeps its
@@ -756,6 +759,19 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     if (!rest.length) ins.to = s.to;
     s.to = a; shots.splice(i + 1, 0, ins, ...rest);
   });
+  // WE SEE WHO WE HEAR (Jeff, 26 Dec 2026: Gran laughed at the end of scene 3 while the camera held Sam): a listener's
+  // laugh, giggle, gasp or ooh of 0.5 s or more, heard while the camera is on someone else's close-up, cuts to the one
+  // making it (at least 0.8 s after the last cut), then back if there's time
+  for (const m of reactMoves) {
+    if (m.dur < 0.5 || !people.some((q) => q.who === m.who)) continue;
+    const i = shots.findLastIndex((q) => q.from <= m.at + 0.1), s = shots[i];
+    if (!s || !(s.kind.startsWith('close:') || s.kind.startsWith('mid:')) || s.kind.split(':')[1] === m.who) continue;
+    const a = Math.max(m.at - 0.1, s.from + 0.8), b = Math.min(s.to, m.at + m.dur + 0.4);
+    if (b - a < 0.5) continue;
+    const ins = { kind: `close:${m.who}`, cam: closeOn(m.who, a), from: a, to: b }, rest = s.to - b > 0.8 ? [{ ...s, from: b, to: s.to }] : [];
+    if (!rest.length) ins.to = s.to;
+    s.to = a; shots.splice(i + 1, 0, ins, ...rest);
+  }
   // wides that run on settle into the group wide once the cast have arrived (walk-ins done, or 4 s in), and any later
   // wide that isn't about the place (narration, a return to the wide) is the group wide too
   {
