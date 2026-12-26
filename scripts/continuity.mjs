@@ -200,6 +200,10 @@ if (SKY) {
   console.log('sky top', top.map((v) => v.toFixed(3)).join(','), 'horizon', low.map((v) => v.toFixed(3)).join(','));
   for (const f of found) {
     const { W, H: Hh, raw } = f.p;
+    if (process.env.DRY) { // what was taken for cloud, in magenta, and the horizon line, to check by eye
+      const m = Buffer.from(raw); for (let i = 0; i < f.sky.length; i++) if (f.sky[i] > 1) { m[i * 3] = 255; m[i * 3 + 1] = 0; m[i * 3 + 2] = 255; }
+      for (let x = 0; x < W; x++) { const i = (Math.round(f.seaTop) * W + x) * 3; m[i] = 255; m[i + 1] = 0; m[i + 2] = 0; }
+      execFileSync(FF, ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${W}x${Hh}`, '-i', '-', '-q:v', '3', `${OUT}/${f.p.scenes[0]}-clouds.jpg`], { input: m }); }
     // a soft edge: how much of each pixel's 3 × 3 neighbourhood is sky
     for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) { let k = 0, m = 0;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = y + dy, xx = x + dx; if (yy < 0) { k++; m++; continue; } if (yy >= Hh || xx < 0 || xx >= W) continue; k++; if (f.sky[yy * W + xx]) m++; }
