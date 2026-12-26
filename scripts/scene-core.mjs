@@ -786,7 +786,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     for (const s of shots) {
       if (s.kind === 'wide' || s.kind === 'call' || s.kind.startsWith('prop:') || !s.cam) continue;
       const who = s.kind.startsWith('close:') || s.kind.startsWith('mid:') ? s.kind.split(':')[1] : null, me = who && people.find((q) => q.who === who);
-      for (let tries = 0; tries < 8; tries++) {
+      for (let tries = 0; tries < 16; tries++) {
         const c = clipsIn(s); if (!c) break;
         if (me && c.q !== me) {
           const m = c.vw * 0.03;
@@ -795,8 +795,9 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
           const keepIn = c.q.who === 'ruby' && stage.moves.some((mv) => mv.who === 'ruby' && mv.kind === 'write' && on(mv, c.t) > 0.2);
           const d = !keepIn && ok(out) ? out : ok(inn) ? inn : null;
           if (d != null) { const moved = clampCam({ ...s.cam, cx: s.cam.cx + d }); if (Math.abs(moved.cx - s.cam.cx) > 1) { s.cam = moved; continue; } }
-          s.cam = clampCam({ ...s.cam, z: Math.max(1.15, s.cam.z * 0.9) });
-          if (s.cam.z <= 1.15) break;
+          // can't move them out or in: widen (towards the two of them) until they are fully in
+          const qx = posAt(c.q, c.t).x; s.cam = clampCam({ ...s.cam, z: Math.max(1, s.cam.z * 0.88), cx: s.cam.cx + (qx - s.cam.cx) * 0.15 });
+          if (s.cam.z <= 1) break;
         } else { // a group or pointing shot (or the speaker themself clipped): widen and centre on everyone fully in
           const x = posAt(c.q, c.t).x; s.cam = clampCam({ z: Math.max(1, s.cam.z * 0.9), cx: (s.cam.cx * 3 + x) / 4, cy: s.cam.cy + (H / s.cam.z) * 0.03 });
           if (s.cam.z <= 1) break;
