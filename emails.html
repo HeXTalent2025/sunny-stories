@@ -18,6 +18,8 @@
   .nums span { font-size:.76rem; color:var(--soft); }
   iframe { width:100%; height:640px; border:0; border-radius:16px; background:#fff; box-shadow:inset 0 0 0 1px var(--line); }
   select { font:inherit; font-size:.9rem; border:1px solid var(--line); border-radius:999px; padding:9px 14px; background:#fff; }
+  .songcard p { margin: 0 0 10px; }
+  .songcard .st { color: var(--soft, #4a6070); font-size: .9rem; }
   .who { overflow-x: auto; }
   .who table { width: 100%; border-collapse: collapse; font-size: .92rem; }
   .who th { text-align: left; font-weight: 600; color: var(--soft, #4a6070); padding: 8px 10px; border-bottom: 1px solid var(--line, #dbe7ee); white-space: nowrap; }
@@ -48,11 +50,27 @@ async function load() {
   const s = await r.json(), sent = Object.values(s.sent || {}).reduce((a, b) => a + b, 0);
   $('#app').innerHTML = `<h1>Emails</h1><p class="lede">Sign-ups from sunnystories.co get a welcome email, then the week’s place every Monday at 6 am.</p>
     <div class="nums"><div class="card"><b>${s.list}</b><span>Signed up</span></div><div class="card"><b>${s.unsubscribed}</b><span>Unsubscribed</span></div><div class="card"><b>${sent}</b><span>Monday emails sent</span></div></div>
+    <h2>The song email</h2><div id="song" class="card songcard"></div>
     <h2>Who’s signed up</h2><div id="who" class="who"><p class="muted">Loading…</p></div>
     <h2>Preview</h2>
-    <div class="row"><label class="sr" for="kind">Email</label><select id="kind"><option value="weekly">Monday email, week 1</option><option value="welcome">Welcome email</option></select>
+    <div class="row"><label class="sr" for="kind">Email</label><select id="kind"><option value="weekly">Monday email, week 1</option><option value="welcome">Welcome email</option><option value="song">The song email (one-off)</option></select>
       <button class="btn" id="test">Send me a test</button></div>
     <div style="margin-top:12px"><iframe id="pv" title="Email preview"></iframe></div>`;
+  const sg = s.song || {}, at = (x) => new Date(x).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  $('#song').innerHTML = sg.sentAt
+    ? `<p><b>Sent</b> ${at(sg.sentAt)} to ${sg.sentCount} ${sg.sentCount === 1 ? 'person' : 'people'}${sg.failed ? `, ${sg.failed} failed` : ''}.</p>`
+    : `<p>“Sing along before we set off”: the Gran’s Van Song, subscribe on YouTube, and a promise of the Monday emails. Goes to <b>${sg.goesTo}</b> ${sg.goesTo === 1 ? 'person' : 'people'} on <b>Monday 28 December at 7 am</b> (Queensland). Anyone who joins from now gets the song in their welcome email instead.</p>
+       <p class="st">${sg.approved ? `Approved ${at(sg.approvedAt)}. It will go out on Monday.` : 'Not approved yet: nothing goes out until you approve it.'}</p>
+       <div class="row">${sg.approved ? '<button class="btn" data-song="cancel">Cancel it</button>' : '<button class="btn primary" data-song="approve">Approve for Monday 7 am</button>'}<button class="btn" data-song="test">Send me a test</button></div>`;
+  $('#song').onclick = async (e) => {
+    const b = e.target.closest('[data-song]'); if (!b) return;
+    const d = b.dataset.song;
+    const r = d === 'test' ? await post({ action: 'test', kind: 'song' }) : await post({ action: 'song', do: d });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) return toast('Couldn’t do that');
+    toast(d === 'test' ? `Test sent to ${j.to}` : d === 'approve' ? 'Approved for Monday 7 am' : 'Cancelled');
+    if (d !== 'test') load();
+  };
   post({ action: 'list' }).then((r) => r.json()).then(({ rows = [] }) => {
     const when = (t) => (t ? new Date(t).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
     const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);

@@ -26,7 +26,7 @@ export default async function handler(req, res) {
   if (fresh) {
     try {
       const { error } = await resend().emails.send(message(email, welcomeEmail(email, !!b.homeschool)));
-      if (!error) await redis.hset(`signup:${email}`, { welcomed: Date.now() });
+      if (!error) await redis.hset(`signup:${email}`, { welcomed: Date.now(), song: 1 }); // the welcome email carries the song, so the song email skips them
       else console.error('welcome', error);
     } catch (e) { console.error('welcome', e); } // the sign-up still counts if the email fails
   }

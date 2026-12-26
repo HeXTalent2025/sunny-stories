@@ -4,10 +4,11 @@
 //                            {action:'test', week?, kind?, to?} → sends one sample (to CONTENT_EMAIL by default)
 //                            {action:'stats'} → list size, unsubscribes, sent per week
 //                            {action:'send', week, confirm:true} → sends a week by hand (same no-double-send rule)
+//                            {action:'song', do:'approve'|'cancel'|'send', confirm} → the one-off song email (see SONG_DAY)
 //                            {action:'welcomeMissing', confirm:true} → welcomes sign-ups from before the welcome email existed
 import { Redis } from '@upstash/redis';
 import { adminFromBasic as isAdmin } from './_guard.js';
-import { qldToday, weekOn, weekN, weeklyEmail, welcomeEmail, message, resend } from './_mail.js';
+import { qldToday, weekOn, weekN, weeklyEmail, welcomeEmail, songEmail, message, resend } from './_mail.js';
 import { SEASON } from './_season-mail.js';
 
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
@@ -29,10 +30,39 @@ async function sendWeek(place) {
   return { week: place.n, place: place.name, list: list.length, already: done.size, sent, failed };
 }
 
+// THE SONG EMAIL (Jeff, 26 Dec 2026): one-off, sent by the cron at 7 am Queensland on SONG_DAY only if Jeff approved it
+// (Redis broadcast_song.approved). Skips anyone whose welcome email already had the song; mail_sent:song stops doubles.
+const SONG_DAY = '2026-12-28';
+async function songTodo() {
+  const list = (await redis.smembers('signup_list')) || [];
+  const done = new Set((await redis.smembers('mail_sent:song')) || []);
+  const had = await Promise.all(list.map((e) => redis.hget(`signup:${e}`, 'song')));
+  return list.filter((e, i) => !done.has(e) && String(had[i]) !== '1');
+}
+async function sendSong() {
+  const todo = await songTodo();
+  let sent = 0, failed = 0;
+  for (let i = 0; i < todo.length; i += 50) {
+    const chunk = todo.slice(i, i + 50);
+    const { error } = await resend().batch.send(chunk.map((e) => message(e, songEmail(e))));
+    if (error) { failed += chunk.length; console.error('song batch', error); continue; }
+    await redis.sadd('mail_sent:song', ...chunk);
+    sent += chunk.length;
+  }
+  await redis.set('broadcast_song', { ...((await redis.get('broadcast_song')) || {}), sentAt: Date.now(), sent, failed });
+  return { sent, failed };
+}
+
 export default async function handler(req, res) {
   const cron = process.env.CRON_SECRET;
   if (req.method === 'GET') {
     if (!cron || req.headers.authorization !== `Bearer ${cron}`) return res.status(401).json({ error: 'Not allowed' });
+    if (req.query?.broadcast === 'song') {
+      const st = (await redis.get('broadcast_song')) || {};
+      if (qldToday() !== SONG_DAY) return res.json({ ok: true, skipped: 'not the song day', day: qldToday() });
+      if (!st.approved) return res.json({ ok: true, skipped: 'Jeff has not approved the song email' });
+      return res.json({ ok: true, ...(await sendSong()) });
+    }
     const place = weekOn(qldToday());
     if (!place) return res.json({ ok: true, skipped: 'no place today', day: qldToday() });
     return res.json({ ok: true, ...(await sendWeek(place)) });
@@ -43,13 +73,14 @@ export default async function handler(req, res) {
   const place = weekN(b.week || 1);
 
   if (b.action === 'preview') {
+    if (b.kind === 'song') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return res.send(songEmail('preview@example.com').html); }
     const m = b.kind === 'welcome' ? welcomeEmail('preview@example.com', !!b.homeschool, b.day) : weeklyEmail(place, 'preview@example.com', !!b.homeschool);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return res.send(m.html);
   }
   if (b.action === 'test') {
     const to = b.to || process.env.CONTENT_EMAIL || 'jeff@hextalent.com.au';
-    const m = b.kind === 'welcome' ? welcomeEmail(to, !!b.homeschool) : weeklyEmail(place, to, !!b.homeschool);
+    const m = b.kind === 'song' ? songEmail(to) : b.kind === 'welcome' ? welcomeEmail(to, !!b.homeschool) : weeklyEmail(place, to, !!b.homeschool);
     const { data, error } = await resend().emails.send({ ...message(to, m), subject: '[Test] ' + m.subject });
     return error ? res.status(502).json({ error }) : res.json({ ok: true, id: data?.id, to });
   }
@@ -57,7 +88,8 @@ export default async function handler(req, res) {
     const [list, unsub] = await Promise.all([redis.scard('signup_list'), redis.scard('signup_unsub')]);
     const sent = {};
     for (const p of SEASON) { const n = await redis.scard(`mail_sent:${p.n}`); if (n) sent[p.n] = n; if (p.date > qldToday()) break; }
-    return res.json({ ok: true, list, unsubscribed: unsub, sent, today: qldToday() });
+    const song = { ...((await redis.get('broadcast_song')) || {}), day: SONG_DAY, goesTo: (await songTodo()).length, sentCount: await redis.scard('mail_sent:song') };
+    return res.json({ ok: true, list, unsubscribed: unsub, sent, today: qldToday(), song });
   }
   if (b.action === 'list') { // who's signed up (the form asks only for an email), newest first, with anyone who left
     const [list, unsub] = await Promise.all([redis.smembers('signup_list'), redis.smembers('signup_unsub')]);
@@ -74,6 +106,13 @@ export default async function handler(req, res) {
     const [a, u] = await Promise.all([redis.srem('signup_list', email), redis.srem('signup_unsub', email)]);
     await redis.del(`signup:${email}`);
     return res.json({ ok: true, removed: !!(a || u) });
+  }
+  if (b.action === 'song') {
+    const st = (await redis.get('broadcast_song')) || {};
+    if (b.do === 'approve') { await redis.set('broadcast_song', { ...st, approved: true, approvedAt: Date.now() }); return res.json({ ok: true }); }
+    if (b.do === 'cancel') { await redis.set('broadcast_song', { ...st, approved: false, cancelledAt: Date.now() }); return res.json({ ok: true }); }
+    if (b.do === 'send') { if (!b.confirm) return res.status(400).json({ error: 'Add confirm:true' }); return res.json({ ok: true, ...(await sendSong()) }); }
+    return res.status(400).json({ error: 'do: approve, cancel or send' });
   }
   if (b.action === 'send') {
     if (!b.confirm) return res.status(400).json({ error: 'Add confirm:true' });

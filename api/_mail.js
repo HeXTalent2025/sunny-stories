@@ -8,6 +8,9 @@ import { SEASON } from './_season-mail.js';
 export const SITE = 'https://www.sunnystories.co';
 export const FROM = 'Sunny Stories <stories@sunnystories.co>';
 const YT = 'https://www.youtube.com/@GransVan';
+// The Gran's Van Song (on YouTube 26 Dec 2026): in the welcome email from then on, and its own one-off email.
+export const SONG = { url: 'https://www.youtube.com/watch?v=rsnQ0_A52bg', poster: `${SITE}/song-poster.jpg` };
+const songPicture = (w = 494) => `<a href="${SONG.url}" style="display:block;text-decoration:none;margin:0 0 18px;"><img src="${SONG.poster}" width="${w}" alt="The Gran's Van Song: Gran, Ruby and Sam beside Gran's van. Tap to watch." style="display:block;width:100%;max-width:${w}px;height:auto;border:0;border-radius:14px;"></a>`;
 const STATES = { QLD: 'Queensland', NSW: 'New South Wales', VIC: 'Victoria', TAS: 'Tasmania', SA: 'South Australia', WA: 'Western Australia', NT: 'Northern Territory', ACT: 'Australian Capital Territory' };
 
 const E = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,11 +68,14 @@ ${p(when)}
 ${homeschool ? p('Because you homeschool, each email also links the printable activity page when the place has one.') : ''}
 <div style="height:6px"></div>
 ${button(`${SITE}/season`, 'See the season map')}
-${p(`Gran’s Van is on YouTube at <a href="${YT}" style="color:#306ca4;">youtube.com/@GransVan</a>.`, 'margin:14px 0 0;font-size:15px;color:#4a6070;')}`;
+<div style="height:14px"></div>
+${p('While you wait, learn the song. Gran, Ruby and Sam sing it at the start of every episode.', 'margin:0 0 14px;')}
+${songPicture()}
+${p(`<a href="${SONG.url}" style="color:#306ca4;font-weight:700;">Watch the Gran’s Van Song</a>, then subscribe at <a href="${YT}" style="color:#306ca4;">youtube.com/@GransVan</a> so every episode is in your Subscriptions.`, 'margin:0;font-size:15px;color:#4a6070;')}`;
   return {
     subject: 'You’re on the list for Gran’s Van',
     html: shell({ preheader: when.replace(/<[^>]+>/g, ''), body, email }),
-    text: `You're on the list.\n\nEvery Monday, one Australian place: where it is, a question to talk about together, and a new episode of Gran's Van.\n\n${when}\n\nSee the season map: ${SITE}/season\nGran's Van on YouTube: youtube.com/@GransVan\n\nSunny Stories, made on the Sunshine Coast, Queensland.\nUnsubscribe: ${unsubUrl(email)}`,
+    text: `You're on the list.\n\nEvery Monday, one Australian place: where it is, a question to talk about together, and a new episode of Gran's Van.\n\n${when}\n\nSee the season map: ${SITE}/season\n\nWhile you wait, learn the song: ${SONG.url}\nSubscribe at youtube.com/@GransVan so every episode is in your Subscriptions.\n\nSunny Stories, made on the Sunshine Coast, Queensland.\nUnsubscribe: ${unsubUrl(email)}`,
   };
 }
 
@@ -94,6 +100,25 @@ ${p('Next Monday, somewhere new. Gran isn’t saying where yet.', 'margin:22px 0
     subject: `Week ${place.n}: ${place.name}`,
     html: shell({ preheader: place.talk || `This week Gran, Ruby and Sam are at ${place.name}.`, body, email }),
     text: `Week ${place.n} of 52: ${place.name}, ${state}.\n${place.idea}.\n\n${place.talk ? 'Talk about it together: ' + place.talk + '\n\n' : ''}Explore it: ${url}\nWatch Gran's Van: youtube.com/@GransVan\n${homeschool && place.print ? 'Activity page: ' + url + '/print\n' : ''}\nNext Monday, somewhere new.\n\nSunny Stories, made on the Sunshine Coast, Queensland.\nUnsubscribe: ${unsubUrl(email)}`,
+  };
+}
+
+// One-off: the Gran's Van Song is out (sent Monday 28 Dec 2026, 7 am Queensland, once Jeff approves it on /emails).
+// Made-for-kids channels get no YouTube notifications, so the email list is the reminder: say so, don't promise alerts.
+export function songEmail(email) {
+  const body = `<p style="margin:0 0 10px;font:700 14px/1.3 'Helvetica Neue',Helvetica,Arial,sans-serif;color:#d86e59;">The Gran’s Van Song</p>
+${h1('Sing along before we set off')}
+${p('Gran, Ruby and Sam have a song, and it’s out now on YouTube. Two minutes, a chorus that sticks, and fifty-two Mondays all the way round.')}
+${songPicture()}
+${button(SONG.url, 'Watch the song')}
+<div style="height:10px"></div>
+${p(`Subscribe at <a href="${YT}" style="color:#306ca4;">youtube.com/@GransVan</a> and every new episode will be waiting in your Subscriptions.`)}
+${p('YouTube doesn’t send alerts for children’s channels, so we’ll email you each Monday at 6 am when the new place is up. You won’t miss one.')}
+${p('See you on Monday 4 January at Mooloolaba.', 'margin:0;')}`;
+  return {
+    subject: 'Sing along before we set off',
+    html: shell({ preheader: 'The Gran’s Van Song is out. Learn the chorus before Monday 4 January.', body, email }),
+    text: `The Gran's Van Song\n\nSing along before we set off.\n\nGran, Ruby and Sam have a song, and it's out now on YouTube. Two minutes, a chorus that sticks, and fifty-two Mondays all the way round.\n\nWatch the song: ${SONG.url}\n\nSubscribe at youtube.com/@GransVan and every new episode will be waiting in your Subscriptions.\n\nYouTube doesn't send alerts for children's channels, so we'll email you each Monday at 6 am when the new place is up. You won't miss one.\n\nSee you on Monday 4 January at Mooloolaba.\n\nSunny Stories, made on the Sunshine Coast, Queensland.\nUnsubscribe: ${unsubUrl(email)}`,
   };
 }
 
