@@ -61,21 +61,44 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const N = (w) => String(w || '').toLowerCase().replace(/[^a-z]/g, '');
     const voiced = (t) => (env[Math.round(t * FPS)] || 0) > 0.12, step = 1 / FPS;
     const out = tm.map((l) => ({ ...l, words: (l.words || []).map((w) => [...w]) }));
+    // voiced stretches (pauses under 0.12 s joined, at least 0.12 s long) between two times
+    const runs = (from, to) => {
+      const r = []; let a = null, last = null;
+      for (let t = from; t < to; t += step) {
+        if (voiced(t)) { if (a === null || t - last > 0.12) { if (a !== null && last - a >= 0.12) r.push([a, last]); a = t; } last = t; }
+      }
+      if (a !== null && last - a >= 0.12) r.push([a, last]);
+      return r;
+    };
+    // which end of each line lost a word: before its first heard word (lead) or after its last (tail)
+    const lost = out.map((l, i) => {
+      if (!l.words.length || l.who === 'narrator') return {};
+      const heard = new Set(l.words.map((w) => N(w[2])));
+      const said = (scene.lines[i]?.text.match(/[A-Za-z']+/g) || []).map(N).filter(Boolean);
+      const ok = said.map((w) => heard.has(w) || NUM.test(w));
+      if (ok.every(Boolean)) return {};
+      const f = ok.indexOf(true), z = ok.lastIndexOf(true);
+      return { lead: f !== 0, tail: z !== said.length - 1, inner: ok.slice(Math.max(0, f), z + 1).includes(false),
+        leadText: said.slice(0, Math.max(0, f)).join(''), tailText: said.slice(z + 1).join('') }; // letters for the mouth shapes
+    });
+    // the gap after each line: unheard voice goes to whichever neighbour lost a word at that end (the nearer one if both)
     out.forEach((l, i) => {
-      if (!l.words.length || l.who === 'narrator') return;
-      const heard = l.words.map((w) => N(w[2])).join(' ');
-      const said = (scene.lines[i]?.text.match(/[A-Za-z']+/g) || []).map(N).filter((w) => w && !NUM.test(w));
-      if (!said.some((w) => !heard.includes(w))) return; // every word was heard
-      const lo = i ? out[i - 1].end + 0.05 : 0, hi = i < out.length - 1 ? out[i + 1].start - 0.05 : DUR;
-      const reach = (from, dir, bound) => { // walk out from the line while there's voice (allowing 0.2 s pauses)
-        let t = from, edge = from, quiet = 0;
-        while ((dir < 0 ? t > bound : t < bound) && quiet < 0.25) { t += dir * step; if (voiced(t)) { edge = t; quiet = 0; } else quiet += step; }
-        return edge;
-      };
-      const a = reach(l.start, -1, lo), b = reach(l.end, 1, hi);
-      if (l.start - a > 0.12) { l.words.unshift([a, l.start - 0.02, '']); l.start = a; }
-      if (b - l.end > 0.12) { l.words.push([l.end + 0.02, b, '']); l.end = b; }
-      for (let k = l.words.length - 1; k > 0; k--) { // voiced gaps inside the line
+      const nx = out[i + 1], want = lost[i].tail, wantN = nx && lost[i + 1].lead;
+      if (!want && !wantN) return;
+      const g0 = l.end + 0.02, g1 = nx ? nx.start - 0.02 : Math.min(DUR, l.end + 1.5);
+      for (const [a, b] of runs(g0, g1)) {
+        const toThis = want && (!wantN || a - l.end <= nx.start - b);
+        const who = toThis ? l : nx, gap = toThis ? a - l.end : nx.start - b;
+        if (gap > 1.0) continue; // too far from the line to be part of it
+        who.words.push([a, b, toThis ? lost[i].tailText : lost[i + 1].leadText]); who.words.sort((p, q) => p[0] - q[0]);
+        who.start = Math.min(who.start, a); who.end = Math.max(who.end, b);
+      }
+    });
+    if (lost[0]?.lead && out[0]) for (const [a, b] of runs(Math.max(0, out[0].start - 1.0), out[0].start - 0.02)) { out[0].words.unshift([a, b, lost[0].leadText]); out[0].start = Math.min(out[0].start, a); }
+    // a word lost in the middle: voiced gaps inside the line
+    out.forEach((l, i) => {
+      if (!lost[i].inner) return;
+      for (let k = l.words.length - 1; k > 0; k--) {
         const g0 = l.words[k - 1][1], g1 = l.words[k][0]; if (g1 - g0 < 0.25) continue;
         let v = 0, n = 0; for (let t = g0; t < g1; t += step) { n++; if (voiced(t)) v++; }
         if (v / n > 0.3) l.words.splice(k, 0, [g0 + 0.02, g1 - 0.02, '']);
