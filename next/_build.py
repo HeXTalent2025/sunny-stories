@@ -251,6 +251,8 @@ def layer(L, s):
 PLACES = {'great-barrier-reef': REEF, 'mooloolaba': MOOLOOLABA}
 
 # ---------- HOME ----------
+SONG_ID = 'rsnQ0_A52bg'  # the Gran's Van Song on YouTube (26 Dec 2026)
+
 def home():
     first = S[0]
     preview = ''.join(
@@ -258,6 +260,23 @@ def home():
         else f'''<li><div class="pv locked">{stamp(s, 112, 'stamp')}<span class="pv-name">Place {s['n']}, {s['state']}</span><span class="pv-date">Unlocks {when(s['date'])}</span></div></li>'''
         for s in S[:9])
     L = REEF
+    # THE SONG (Jeff, 26 Dec 2026: the Gran's Van Song went up on YouTube on Boxing Day; on the home page beside the launch).
+    # Click to play: our own poster until then, so the page loads nothing from YouTube until someone asks for it.
+    song = f'''
+<section class="song" aria-labelledby="song-h">
+  <div class="wrap song-in">
+    <a class="yt" href="https://www.youtube.com/watch?v={SONG_ID}" data-yt="{SONG_ID}" rel="noopener" aria-label="Play the Gran's Van Song">
+      <img src="/song-poster.jpg" alt="Gran, Ruby and Sam beside Gran's van, with the words The Gran's Van Song" width="1280" height="720" loading="lazy" decoding="async"/>
+      <span class="yt-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z"/></svg>Play the song</span>
+    </a>
+    <div class="song-copy">
+      <h2 id="song-h">Sing along before we set off</h2>
+      <p>The Gran's Van Song: Gran's hat, Ruby's notebook, Sam's binoculars and fifty-two Mondays all the way round. Learn the chorus now and you'll be singing it on the first Monday.</p>
+      <a class="link" href="https://www.youtube.com/@GransVan" rel="noopener">More on Gran's Van</a>
+    </div>
+  </div>
+</section>
+'''
     body = f'''
 <section class="hero">
   <div class="wrap hero-in">
@@ -270,7 +289,7 @@ def home():
     <div class="hero-map">{map_svg()}</div>
   </div>
 </section>
-
+{song}
 <section class="how" aria-labelledby="how-h">
   <div class="wrap how-in">
     <div class="how-copy">

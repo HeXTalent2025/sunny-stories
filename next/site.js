@@ -44,3 +44,14 @@ document.querySelectorAll('form.signup').forEach(function (f) {
       .catch(function (err) { note.textContent = err.message + '. Try again in a moment.'; note.className = 'note err'; btn.disabled = false; btn.textContent = "Send me Monday's place"; });
   });
 });
+
+// The Gran's Van Song: swap the poster for the player on tap (youtube-nocookie, made-for-kids video)
+document.addEventListener('click', function (e) {
+  var a = e.target.closest && e.target.closest('a.yt[data-yt]'); if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+  e.preventDefault();
+  var f = document.createElement('iframe');
+  f.src = 'https://www.youtube-nocookie.com/embed/' + a.getAttribute('data-yt') + '?autoplay=1&rel=0&playsinline=1';
+  f.title = "The Gran's Van Song"; f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen'; f.allowFullscreen = true;
+  var box = document.createElement('div'); box.className = 'yt'; box.appendChild(f);
+  a.replaceWith(box); f.focus();
+});
