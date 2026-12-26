@@ -38,10 +38,61 @@ const BOX = { x: 330, y: 470, w: 520, h: 420 }, sc = Math.min(BOX.w / M.w, BOX.h
 const mx = (x) => BOX.x + x * sc, my = (y) => BOX.y + y * sc;
 const [hx, hy] = [M.ox + (LON - M.x0) * M.k * M.c, M.oy + (M.y0 - LAT) * M.k];
 
+// THE MAP (Jeff, 26 Dec 2026: the plain pencil map lost momentum). The outline draws fast, then the states fill with
+// paper colour two to a beat of the theme (112 BPM), Queensland last on the downbeat, a faint ring of the season's 52
+// dots ripples round, and the pin lands with "We start here!". The camera leans in on the map meanwhile. States are
+// cut from the coastline with their (mostly straight) borders, as lon/lat outlines below.
+const T = (x) => (x * DUR) / 34.8; // song seconds (the sung theme is 34.8 s at 112 BPM); stretches with another theme
+const BEAT = 60 / 112;
+const pj = ([lon, lat]) => [M.ox + (lon - M.x0) * M.k * M.c, M.oy + (M.y0 - lat) * M.k];
+const STATES = {
+  WA: [[105, -5], [129, -5], [129, -40], [105, -40]],
+  NT: [[129, -5], [138, -5], [138, -26], [129, -26]],
+  SA: [[129, -26], [141, -26], [141, -40], [129, -40]],
+  QLD: [[138, -5], [160, -5], [160, -28.17], [153.55, -28.17], [152.5, -28.35], [151.4, -28.9], [149, -28.9], [141, -29], [141, -26], [138, -26]],
+  NSW: [[141, -29], [149, -28.9], [151.4, -28.9], [152.5, -28.35], [153.55, -28.17], [160, -28.17], [160, -38], [149.98, -37.5], [148.2, -36.8], [146.9, -36.1], [144.9, -36.0], [143.5, -34.8], [141, -34.0]],
+  VIC: [[141, -34.0], [143.5, -34.8], [144.9, -36.0], [146.9, -36.1], [148.2, -36.8], [149.98, -37.5], [151, -39.3], [141, -39.3]],
+  TAS: [[142, -39.3], [151, -39.3], [151, -45], [142, -45]],
+};
+const cen = (pts) => { const q = pts.map(pj); return [q.reduce((a, p) => a + p[0], 0) / q.length, q.reduce((a, p) => a + p[1], 0) / q.length]; };
+// two to a beat from the beat after the outline, Queensland alone on the bar's downbeat
+const FILL_AT = { WA: 33, NT: 33, SA: 34, TAS: 34, VIC: 35, NSW: 35, QLD: 36 }; // beat numbers in the song
+const clips = Object.entries(STATES).map(([k, pts]) => `<clipPath id="st-${k}"><path d="M${pts.map(pj).map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(' L')} Z"/></clipPath>`).join('');
+const mapDefs = () => clips;
+function mapLayer(t) {
+  const draw = ease(T(16.2), T(17.5), t);
+  if (draw <= 0) return '';
+  let s = `<g transform="translate(${BOX.x} ${BOX.y}) scale(${sc})">`;
+  s += M.coast.map((d) => `<path d="${d}" fill="${draw > 0.95 ? '#f3ead2' : 'none'}" stroke="none"/>`).join('');
+  for (const [k, b] of Object.entries(FILL_AT)) {
+    const a = T(b * BEAT), f = ease(a, a + 0.14, t);
+    if (f <= 0) continue;
+    const bounce = 1 + 0.07 * Math.sin(Math.min(1, (t - a) / 0.35) * Math.PI) * (1 - Math.min(1, (t - a) / 0.35));
+    const [cx, cy] = cen(STATES[k]);
+    s += `<g transform="translate(${cx} ${cy}) scale(${bounce.toFixed(3)}) translate(${-cx} ${-cy})" opacity="${f.toFixed(2)}"><g clip-path="url(#st-${k})">${M.coast.map((d) => `<path d="${d}" fill="${M.stateFill[k]}"/>`).join('')}</g></g>`;
+  }
+  s += M.coast.map((d) => `<path d="${d}" fill="none" stroke="${C.deep}" stroke-width="${3 / sc}"${draw < 1 ? ` pathLength="1" stroke-dasharray="1" stroke-dashoffset="${(1 - draw).toFixed(3)}"` : ''} stroke-linejoin="round"/>`).join('');
+  // the season's 52 dots ripple round in route order: faint, no names
+  const r0 = T(36 * BEAT);
+  M.dots.forEach((d, i) => { const k = ease(r0 + i * 0.022, r0 + i * 0.022 + 0.2, t); if (k > 0 && i) s += `<circle cx="${d.x}" cy="${d.y}" r="${(3.4 * k).toFixed(2)}" fill="#fff" stroke="${C.deep}" stroke-width="${(1.1 / 1).toFixed(2)}" opacity="${(0.75 * k).toFixed(2)}"/>`; });
+  s += `</g>`;
+  // the pin lands on the next downbeat, then "We start here!"
+  const land = T(40 * BEAT), drop = ease(land - 0.3, land, t), pulse = 1 + 0.25 * Math.sin(t * 6) * drop;
+  if (drop > 0) s += `<circle cx="${mx(hx)}" cy="${my(hy)}" r="${22 * drop * pulse}" fill="${C.terra}" opacity="0.3"/><circle cx="${mx(hx)}" cy="${my(hy) - 60 * (1 - drop)}" r="${11 * Math.max(0.6, drop)}" fill="${C.terra}" stroke="#fff" stroke-width="3"/>`;
+  const lab = write('We start here!', land + 0.15, land + 1.2, t);
+  if (lab) { const lx = mx(hx) - 70, ly = my(hy) - 132;
+    s += `<path d="M${mx(hx) - 10} ${my(hy) - 16} Q${mx(hx) - 20} ${my(hy) - 70} ${mx(hx) - 60} ${my(hy) - 96}" fill="none" stroke="${C.terra}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${ease(land, land + 0.5, t) * 140} 300"/>
+    <rect x="${lx - 296}" y="${ly - 46}" width="${308 * ease(land, land + 0.2, t)}" height="62" rx="12" fill="${C.paper}" stroke="#ddd3bd" stroke-width="2" transform="rotate(-2 ${lx} ${ly})"/>
+    <text x="${lx - 282}" y="${ly}" font-family="Patrick Hand" font-size="46" fill="${C.terra}" transform="rotate(-2 ${lx} ${ly})">${E(lab)}</text>`; }
+  return s;
+}
+
 function frame(t) {
   // camera: a slow drift in, then the push into the right page at the end
-  const push = ease(DUR - 1.6, DUR, t), z = 1 + 0.04 * (t / DUR) + 1.4 * push * push;
-  const cx = W / 2 + (1310 - W / 2) * push, cy = H / 2 + (560 - H / 2) * push;
+  const push = ease(DUR - 1.6, DUR, t);
+  const lean = ease(T(16.0), T(18.4), t) * (1 - ease(T(24.6), T(26.6), t)); // in on the map while it colours, back out for the stamp
+  const z = 1 + 0.04 * (t / DUR) + 0.85 * lean + 1.4 * push * push;
+  const cx = W / 2 + (mx(M.w / 2) + 70 - W / 2) * lean + (1310 - W / 2) * push, cy = H / 2 + (my(M.h / 2) - 30 - H / 2) * lean + (560 - H / 2) * push;
   // the book: closed and centred, then it opens around the spine and settles into a spread
   const open = ease(at(2.4), at(3.6), t), slide = (1 - ease(at(2.4), at(3.4), t)) * -350;
   const ang = open * Math.PI, cw = PW * Math.cos(ang); // cover width: + over the right page, − over the left
@@ -57,15 +108,7 @@ function frame(t) {
     // left page: week and date, then the little map
     s += `<text x="${SP - PW + 70}" y="${TOP + 150}" font-family="Patrick Hand" font-size="120" fill="${C.deep}">${E(write(`Week ${N}`, at(3.9), at(5.2), t))}</text>
       <text x="${SP - PW + 76}" y="${TOP + 236}" font-family="Patrick Hand" font-size="54" fill="${C.ink}">${E(write(DATE, at(5.0), at(6.6), t))}</text>`;
-    const draw = ease(at(14.5), at(19), t);
-    if (draw > 0) {
-      s += M.coast.map((d) => `<path d="${d}" transform="translate(${BOX.x} ${BOX.y}) scale(${sc})" fill="${draw > 0.95 ? '#f3ead2' : 'none'}" stroke="${C.deep}" stroke-width="${3 / sc}" pathLength="1" stroke-dasharray="1" stroke-dashoffset="${(1 - draw).toFixed(3)}" stroke-linejoin="round"/>`).join('');
-      const dot = ease(at(19), at(19.6), t), pulse = 1 + 0.25 * Math.sin(t * 6) * dot;
-      s += `<circle cx="${mx(hx)}" cy="${my(hy)}" r="${22 * dot * pulse}" fill="${C.terra}" opacity="0.3"/><circle cx="${mx(hx)}" cy="${my(hy)}" r="${10 * dot}" fill="${C.terra}"/>`;
-      const lab = write('We start here!', at(19.6), at(21), t);
-      if (lab) s += `<path d="M${mx(hx) + 18} ${my(hy) - 14} Q${mx(hx) + 70} ${my(hy) - 90} ${mx(hx) + 140} ${my(hy) - 110}" fill="none" stroke="${C.terra}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${Math.min(1, ease(at(19.4), at(20), t)) * 200} 400"/>
-        <text x="${mx(hx) - 40}" y="${my(hy) - 124}" font-family="Patrick Hand" font-size="46" fill="${C.terra}">${E(lab)}</text>`;
-    }
+    s += mapLayer(t);
   }
   // right page: the place, its doodle, and the cast popping up to say hello
   s += `<text x="${SP + 70}" y="${TOP + 160}" font-family="Patrick Hand" font-size="${PLACE.length > 11 ? 104 : 124}" fill="${C.ink}">${E(write(PLACE, at(6.4), at(8.2), t))}</text>
@@ -116,7 +159,7 @@ function frame(t) {
 
 const STILLS = process.env.STILLS ? process.env.STILLS.split(',').map(Number) : null;
 const render = (t) => {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}</defs>${frame(t).replace(/ filter="url\(#paper\)"/g, '')}</svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><defs>${P.defs()}${mapDefs()}</defs>${frame(t).replace(/ filter="url\(#paper\)"/g, '')}</svg>`;
   return new Resvg(svg, { font: { fontFiles: fonts, loadSystemFonts: false, defaultFontFamily: 'Fraunces' } }).render().asPng();
 };
 if (STILLS) {

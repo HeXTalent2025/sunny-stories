@@ -18,7 +18,7 @@ import { put } from '@vercel/blob/client';
 const here = dirname(fileURLToPath(import.meta.url));
 const { SITE = 'https://sunnystories.co', ADMIN_KEY, FFMPEG = 'ffmpeg' } = process.env;
 const N = Number(process.env.N || 1), FORCE = (process.env.FORCE || '').split(',').filter(Boolean);
-const RENDERER = 'puppets-2026-12-24-face-write-words'; // bump when the renderer changes, so saved scenes are made again
+const RENDERER = 'puppets-2026-12-26-shadows-secret'; // bump when the renderer changes, so saved scenes are made again
 const W = 1920, H = 1080, FPS = 25, PAPER = '0xf5fbfd', DIP = 0.3, MUSIC_DB = Number(process.env.MUSIC_DB || -18);
 const api = async (body) => {
   const r = await fetch(`${SITE}/api/episode${body ? '' : `?n=${N}`}`, { method: body ? 'POST' : 'GET', headers: { 'x-admin-key': ADMIN_KEY, 'Content-Type': 'application/json' }, body: body ? JSON.stringify({ n: N, ...body }) : undefined });
@@ -114,14 +114,29 @@ if (!PREVIEW || PREVIEW === 'ending') await Promise.all(['map'].map((k) => sh(pr
 const themeUrl = ep.song?.chosen || ep.theme?.chosen;
 const theme = themeUrl ? await get(themeUrl, '/tmp/theme.mp3') : null;
 const themeLen = theme ? await dur(theme) : 0;
-const card = async (url, seconds, out, music) => { await get(url, `${out}.png`);
+// the season's secret letters (claude/secret-verse.md): the end card asks if they spotted this week's, on a paper tag
+async function secretTag() {
+  const f = '/tmp/secret-tag.png'; if (existsSync(f)) return f;
+  const { Resvg } = await import('@resvg/resvg-js');
+  const fonts = ['fraunces-700.ttf', 'patrick-hand-400.ttf'].map((x) => [join(here, '../content/fonts', x), join(here, x)]).flat().filter(existsSync);
+  const g = (ch, x, r) => `<g transform="translate(${x} 0) rotate(${r})"><text x="0" y="0" text-anchor="middle" font-family="Fraunces" font-size="58" fill="#e8b93a" stroke="#a8761a" stroke-width="2.4" paint-order="stroke">${ch}</text></g>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><g transform="translate(${W / 2} ${H - 92}) rotate(-1.5)">
+    <rect x="-470" y="-52" width="940" height="96" rx="20" fill="#2a1d10" opacity="0.14" transform="translate(6 8)"/>
+    <rect x="-470" y="-52" width="940" height="96" rx="20" fill="#fffdf6" stroke="#e2d7bf" stroke-width="4"/>
+    <g transform="translate(-388 16)">${g('?', 0, -8)}${g('?', 40, 6)}</g>
+    <text x="40" y="14" text-anchor="middle" font-family="Patrick Hand" font-size="50" fill="#1a2e3a">Did you spot this week’s secret letters?</text></g></svg>`;
+  writeFileSync(f, new Resvg(svg, { font: { fontFiles: fonts, loadSystemFonts: false, defaultFontFamily: 'Patrick Hand' } }).render().asPng()); return f;
+}
+const SECRET = process.env.NO_SECRET ? false : (ep.secret ?? true); // an episode can opt out with ep.secret === false
+const card = async (url, seconds, out, music, tag = false) => { await get(url, `${out}.png`);
+  if (tag && SECRET) { const t = await secretTag(); await ff(['-i', `${out}.png`, '-i', t, '-filter_complex', `[0:v]scale=${W}:${H}[b];[b][1:v]overlay=0:0`, `${out}-tag.png`]); await ff(['-i', `${out}-tag.png`, `${out}.png`]); }
   const audio = music ? ['-ss', String(music.from), '-t', String(seconds), '-i', theme] : ['-f', 'lavfi', '-t', String(seconds), '-i', 'anullsrc=r=48000:cl=stereo'];
   const af = music ? ['-af', `aresample=48000,aformat=channel_layouts=stereo,volume=-3dB,afade=t=in:d=0.05,afade=t=out:st=${(seconds - (music.tail || 1.2)).toFixed(2)}:d=${music.tail || 1.2}`] : [];
   await ff(['-loop', '1', '-framerate', String(FPS), '-t', String(seconds), '-i', `${out}.png`, ...audio,
     '-vf', `scale=${W}:${H},format=yuv420p`, ...af, '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', out]); return out; };
 const outroLen = theme ? Math.min(8, themeLen) : 6;
 const title = theme ? null : await card(ep.cards.title, 4, '/tmp/card-title.mp4');
-const end = PREVIEW || theme ? null : await card(ep.cards.end, outroLen, '/tmp/card-end.mp4', null);
+const end = PREVIEW || theme ? null : await card(ep.cards.end, outroLen, '/tmp/card-end.mp4', null, true);
 
 // the opening (Jeff, 17 Dec): the whole theme tune over Ruby's notebook (scripts/opening.mjs), then a dissolve into
 // scene 1: its first frame held while the waves come up under the theme's last chord, and the narrator starts after it
@@ -215,7 +230,7 @@ if (theme && (needed.includes(scenes.at(-1)) || PREVIEW === 'ending')) {
   const last = scenes.at(-1), lf = files[last.id], LD = await dur(lf), MD = await dur('/tmp/seg-map.mp4');
   const tm = ep.audio?.scenes?.[last.id]?.timings || [], lastWord = tm.length ? tm.at(-1).end : LD - 1;
   const CARD = Math.max(5, themeLen - (LD + MD) + 0.5), total = LD + MD + CARD, start = Math.max(0, total - themeLen);
-  await card(ep.cards.end, CARD, '/tmp/card-end-silent.mp4', null);
+  await card(ep.cards.end, CARD, '/tmp/card-end-silent.mp4', null, true);
   const up = Math.max(start, lastWord + 0.3); // full level from just after the last word
   const vol = `if(lt(t+${start.toFixed(2)},${up.toFixed(2)}),0.18,min(1,0.18+0.82*(t+${start.toFixed(2)}-${up.toFixed(2)})/1.5))`;
   await ff(['-i', lf, '-i', '/tmp/seg-map.mp4', '-i', '/tmp/card-end-silent.mp4', '-i', theme, '-filter_complex',

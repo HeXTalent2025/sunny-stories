@@ -283,6 +283,25 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
   };
   const blinkAt = (who) => { const seed = { gran: 0.7, ruby: 1.9, sam: 3.1, mum: 2.4, dad: 0.2 }[who] ?? 1; return (t) => ((t + seed) % 3.7) < 0.13; };
 
+  // SHADOWS (Jeff, 26 Dec 2026: ground the cast): a soft contact shadow under each pair of feet and under the van, on
+  // the ground where they stand (a hop lifts the puppet, not its shadow). Nothing off camera is drawn (resvg).
+  function shadows(t, c, where) {
+    let out = '';
+    if (stage.van) {
+      const d = stage.moves.find((m) => m.kind === 'drive'), k = d ? Math.max(0, Math.min(1, (t - d.at) / (d.dur || 4))) : 0;
+      const x = stage.van.x * W + k * k * W * 1.1 * stage.van.facing, rx = 470 * VAN_SCALE * SIZE;
+      if (seen(c, x - rx, GROUND - 40, x + rx, GROUND + 30)) out += `<ellipse cx="${x.toFixed(1)}" cy="${(GROUND - 4).toFixed(1)}" rx="${rx.toFixed(1)}" ry="${(34 * VAN_SCALE * SIZE).toFixed(1)}" fill="#2a1d10" opacity="0.2"/>`;
+    }
+    for (const p of people) {
+      const q = where[p.who]; if (!q) continue;
+      const rx = 150 * q.scale, ry = 26 * q.scale;
+      if (!seen(c, q.x - rx, q.y - ry, q.x + rx, q.y + ry)) continue;
+      out += `<ellipse cx="${q.x.toFixed(1)}" cy="${(q.y - 2).toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="#2a1d10" opacity="0.2"/>
+        <ellipse cx="${q.x.toFixed(1)}" cy="${(q.y - 2).toFixed(1)}" rx="${(rx * 0.55).toFixed(1)}" ry="${(ry * 0.6).toFixed(1)}" fill="#2a1d10" opacity="0.14"/>`;
+    }
+    return out;
+  }
+
   // ---- one moment of the scene. The move bank (by line): point, open, nod, write, wave, cheer, jump, shrug, think,
   // wow, laugh, crouch, lookup, lookdown, binoculars (Sam), shiver; and walkin, walkto, walkout, turn, drive ----
   function frame(t, f, c = WIDE_CAM) {
@@ -290,7 +309,7 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     const onCall = callOn(t);
     const pointing = stage.moves.filter((m) => m.kind === 'point').reduce((a, m) => Math.max(a, on(m, t)), 0);
     const where = Object.fromEntries(people.map((p) => [p.who, posAt(p, t)]));
-    return ambient(t, c) + vanAt(t, c) + people.map((p) => {
+    return ambient(t, c) + shadows(t, c, where) + vanAt(t, c) + people.map((p) => {
       const mine = stage.moves.filter((m) => m.who === p.who && (m.from != null || (m.at != null && !['walkin', 'drive'].includes(m.kind))));
       const w = (kind) => mine.filter((m) => m.kind === kind).reduce((a, m) => Math.max(a, on(m, t)), 0);
       let pos = where[p.who];
@@ -499,6 +518,25 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
         ${m.icon && ICONS[m.icon] ? `<g transform="translate(${side > 0 ? 250 : -250} -112) rotate(${side > 0 ? 8 : -8})"><circle r="70" fill="#fffdf6" stroke="#e2d7bf" stroke-width="4"/>${ICONS[m.icon]()}</g>` : ''}</g>`;
     }).join('');
   }
+  // SECRET LETTERS (the season's hidden verse, Jeff 26 Dec 2026: claude/secret-verse.md): a move {kind:'secret', text,
+  // x, y (0..1 of the place), size?, rot?, flat? (0..1, how much it lies down), at?, until?} lays gold paper letters in
+  // the place itself, moving with the painting, so they're found by looking, not signalled. Same look every week.
+  const SECRETS = stage.moves.filter((m) => m.kind === 'secret' && m.text);
+  function secretLetters(t, c) {
+    return SECRETS.map((m) => {
+      if ((m.at != null && t < m.at) || (m.until != null && t > m.until)) return '';
+      const x = m.x * W, y = m.y * H, size = m.size || 64, gap = size * 0.78, flatK = 1 - 0.45 * (m.flat ?? 1);
+      const span = gap * (m.text.length - 1);
+      if (!seen(c, x - span / 2 - size, y - size, x + span / 2 + size, y + size * 0.4)) return '';
+      return `<g transform="translate(${x} ${y}) rotate(${m.rot ?? -6}) scale(1 ${flatK.toFixed(2)})">${[...m.text].map((ch, i) => {
+        const lx = -span / 2 + i * gap, tilt = ((i * 37) % 11) - 5;
+        return `<g transform="translate(${lx.toFixed(1)} 0) rotate(${tilt})">
+          <text x="4" y="6" text-anchor="middle" font-family="Fraunces" font-size="${size}" fill="#2a1d10" opacity="0.22">${ch}</text>
+          <text x="0" y="0" text-anchor="middle" font-family="Fraunces" font-size="${size}" fill="#e8b93a" stroke="#a8761a" stroke-width="${(size / 26).toFixed(1)}" paint-order="stroke">${ch}</text>
+          <text x="-1.5" y="-1.5" text-anchor="middle" font-family="Fraunces" font-size="${size}" fill="none" stroke="#fff3c4" stroke-width="${(size / 70).toFixed(1)}" opacity="0.7">${ch}</text></g>`;
+      }).join('')}</g>`;
+    }).join('');
+  }
   function compose(t, f, c, bg, opts) { return composeScene(t, f, c, bg, opts) + wordCards(t); }
   function composeScene(t, f, c, bg, { blend = false } = {}) {
     const sh = shotAt(t);
@@ -530,7 +568,8 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
     let fg = '';
     if (FG && fgOp > 0.02) { const v = layerView(c, 1.22), vis = (l, tp, r, b) => r > v.cx - v.vw / 2 && l < v.cx + v.vw / 2 && b > v.cy - v.vh / 2 && tp < v.cy + v.vh / 2;
       const body = foreground(FG, t, W, H, vis); if (body) fg = `<g transform="${layerCam(c, 1.22)}" opacity="${fgOp.toFixed(2)}">${body}</g>`; }
-    return `<g transform="${layerCam(c, 0.9)}">${back}</g><g transform="${layerCam(c, 1)}">${flat(frame(t, f, c))}</g>${fg}`;
+    const lv = layerView(c, 0.9);
+    return `<g transform="${layerCam(c, 0.9)}">${back}${secretLetters(t, lv)}</g><g transform="${layerCam(c, 1)}">${flat(frame(t, f, c))}</g>${fg}`;
   }
   // footfalls for the sound: two steps per stride while anyone walks
   const steps = [];

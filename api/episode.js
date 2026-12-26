@@ -1081,7 +1081,9 @@ export default async function handler(req, res) {
           images[s.id] = { ...images[s.id], marks: { ...(images[s.id].marks || {}), [st.mark]: m } };
           if (m.found) for (const mv of st.moves.filter((x) => x.kind === 'point')) { const c = st.cast[mv.who]; if (c) c.facing = m.x >= c.x ? 1 : -1; } // pointers face the thing
         }
-        stage[s.id] = { ...st, at: Date.now(), ok: false, note: stage[s.id]?.note || '' };
+        // words on screen and the hidden secret letters are placed by hand: a restage keeps them
+        const keep = (stage[s.id]?.moves || []).filter((m) => m.kind === 'word' || m.kind === 'secret');
+        stage[s.id] = { ...st, moves: [...st.moves, ...keep], at: Date.now(), ok: false, note: stage[s.id]?.note || '' };
       }));
       await save({ stage, images });
       return res.json({ stage });
