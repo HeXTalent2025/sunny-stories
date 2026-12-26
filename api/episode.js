@@ -781,7 +781,7 @@ async function spliceTake(ep, n, sceneId, i, takeUrl, redo) {
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
 const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', lineTakes: 'voices', useTake: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
-  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', undoStage: 'storyboard', chooseLook: 'storyboard', reactions: 'voices', score: 'cut' };
+  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', undoStage: 'storyboard', chooseLook: 'storyboard', useAlt: 'storyboard', reactions: 'voices', score: 'cut' };
 const firstMonday = '2027-01-04';
 const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
 const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -1124,6 +1124,13 @@ export default async function handler(req, res) {
       const { look } = req.body;
       if (!PLACE_LOOKS[look]) return res.status(400).json({ error: `look: ${Object.keys(PLACE_LOOKS).join(', ')}` });
       await save({ placeLook: look, placeLookAt: Date.now() });
+      return res.json({ ok: true });
+    }
+    if (action === 'useAlt') { // put a trial look into use for a scene (the version Jeff saw when he chose)
+      const { sceneId, look } = req.body, a = ep.images?.[sceneId]?.alt?.[look];
+      if (!a?.bg) return res.status(400).json({ error: 'No such trial' });
+      const cur = ep.images[sceneId];
+      await save({ images: { ...ep.images, [sceneId]: { ...cur, bg: a.bg, bgPass: a.pass, bgProblems: a.problems, look, alt: { ...(cur.alt || {}), [cur.look || 'paint']: { bg: cur.bg, pass: cur.bgPass, at: Date.now() } } } } });
       return res.json({ ok: true });
     }
     if (action === 'undoStage') { // put back the staging from before the last restage (the current one is kept in the history too)
