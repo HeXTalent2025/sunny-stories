@@ -793,8 +793,14 @@ export function planScene({ ep, sceneId: SCENE, ffmpeg, voiceFile, durOverride =
           const out = c.ql < c.l ? c.qr - c.l + m : -(c.r - c.ql + m), inn = c.ql < c.l ? -(c.l - c.ql + m) : c.qr - c.r + m;
           const ok = (d) => { for (let t = s.from; t < s.to; t += 0.5) { const x = posAt(me, t).x; if (Math.abs(x - (s.cam.cx + d)) / c.vw > 0.36) return false; } return true; };
           const keepIn = c.q.who === 'ruby' && stage.moves.some((mv) => mv.who === 'ruby' && mv.kind === 'write' && on(mv, c.t) > 0.2);
-          const d = !keepIn && ok(out) ? out : ok(inn) ? inn : null;
-          if (d != null) { const moved = clampCam({ ...s.cam, cx: s.cam.cx + d }); if (Math.abs(moved.cx - s.cam.cx) > 1) { s.cam = moved; continue; } }
+          // try each move; keep one only if it leaves nobody sliced (pushing Gran out can pull Sam half in)
+          let done = false;
+          for (const d of (keepIn ? [inn] : [out, inn])) {
+            if (!ok(d)) continue;
+            const was = s.cam, moved = clampCam({ ...s.cam, cx: s.cam.cx + d }); if (Math.abs(moved.cx - was.cx) < 1) continue;
+            s.cam = moved; if (!clipsIn(s)) { done = true; break; } s.cam = was;
+          }
+          if (done) break;
           // can't move them out or in: widen (towards the two of them) until they are fully in
           const qx = posAt(c.q, c.t).x; s.cam = clampCam({ ...s.cam, z: Math.max(1, s.cam.z * 0.88), cx: s.cam.cx + (qx - s.cam.cx) * 0.15 });
           if (s.cam.z <= 1) break;
