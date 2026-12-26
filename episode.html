@@ -107,6 +107,7 @@
   .redo-text { flex: 1 1 240px; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); padding: 0 12px; font: inherit; }
   .take { display: flex; gap: 10px; align-items: center; margin-top: 8px; } .take audio { flex: 1; }
   @media (max-width: 760px) { .photo-row { grid-template-columns: 96px minmax(0, 1fr); } .photo-row img { width: 96px; } .films { grid-template-columns: 1fr; } .films .short { max-width: 320px; } .scene { grid-template-columns: 1fr; } }
+.story{display:grid;grid-template-columns:max-content 1fr;gap:6px 14px;margin:14px 0;padding:14px 16px;background:#f7f3ea;border-radius:12px}.story dt{font-weight:700}.story dd{margin:0}@media(max-width:560px){.story{grid-template-columns:1fr}.story dd{margin-bottom:8px}}
 </style>
 <script src="/admin-shell.js"></script>
 </head>
@@ -227,7 +228,9 @@ function nowCard(k, s, e) {
     muse: e.muse?.scheduledAt ? 'Muse has it scheduled. Tick Live once it is up.' : 'Muse has the pack. Tick each step as it happens.',
   }[k]}</p>${k === 'muse' ? museSteps(e) : ''}</div>`;
   if (k === 'script') return `<div class="now"><h3>Read the script</h3><p>About five minutes. This is the cheapest place to change anything: words cost cents, pictures and video cost more.${e.scriptCheck?.problems?.length ? ` The fact check found ${e.scriptCheck.problems.length} thing${e.scriptCheck.problems.length > 1 ? 's' : ''} to look at (under Workings).` : ' The fact check found nothing wrong.'}</p>
-    <div class="script-read">${sc.scenes.map((x, i) => `<div><h4>${i + 1}. ${esc(x.title)}</h4><ul class="lines">${x.lines.map((l) => `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}</li>`).join('')}</ul></div>`).join('')}
+    ${e.scriptCheck?.story ? `<dl class="story">${[['want', 'The want'], ['snag', 'The snag'], ['runner', 'The running joke'], ['heart', 'The heart'], ['payoff', 'The payoff']].filter(([k2]) => e.scriptCheck.story[k2]).map(([k2, lab]) => `<dt>${lab}</dt><dd>${esc(e.scriptCheck.story[k2])}</dd>`).join('')}</dl>` : ''}
+    ${e.scriptCheck?.changed?.length ? `<p class="muted">Changed scenes are marked ✎; only those get new recordings.</p>` : ''}
+    <div class="script-read">${sc.scenes.map((x, i) => `<div><h4>${i + 1}. ${esc(x.title)}${e.scriptCheck?.changed?.includes(x.id) ? ' ✎' : ''}</h4><ul class="lines">${x.lines.map((l) => `<li><b>${NAME[l.who] || l.who}</b>${esc(l.text)}</li>`).join('')}</ul></div>`).join('')}
     ${sc.notebook ? `<p><b>Ruby's notebook:</b> ${esc(sc.notebook)}</p>` : ''}</div>
     ${notesBox('script', 'What to change: a line, a joke, the pace, a fact')}</div>`;
   if (k === 'voices') return `<div class="now"><h3>Listen to the voices</h3><p>Scene by scene. Note any line that sounds wrong (scene number and the line); only those get redone.</p>

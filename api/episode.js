@@ -28,6 +28,7 @@ const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.K
 export const config = { maxDuration: 300 };
 
 const MODEL = 'claude-sonnet-4-6';
+const STORY_MODEL = 'claude-opus-5-5'; // the story editor: the strongest writer (falls back to MODEL)
 import { SEASON } from './_season-mail.js';
 import { allPosts, savePost, stampChange } from './_posts-store.js';
 const KEY = (n) => `episode_${n}`;
@@ -51,11 +52,11 @@ async function claude(body) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: MODEL, ...body }),
+    body: JSON.stringify({ model: MODEL, ...body }), // body.model overrides
   });
   const j = await r.json();
   if (!r.ok) throw new Error(`Claude ${r.status}: ${JSON.stringify(j).slice(0, 200)}`);
-  await trackClaude('content', MODEL, j.usage).catch(() => {});
+  await trackClaude('content', body.model || MODEL, j.usage).catch(() => {});
   return j;
 }
 // The first complete JSON object in the reply (the model sometimes adds a note after it).
@@ -86,35 +87,63 @@ ${['gran', 'ruby', 'sam'].map((k) => `- ${CAST[k].name}: ${CAST[k].about}`).join
 TRUE THINGS TO USE (use at least four, worded simply, said by a character or the narrator as part of the story, never as a list). Use ONLY these for facts about the place; do not add any other dates, numbers, names or claims:
 ${b.facts.map((f) => `- ${f}`).join('\n')}
 
-FIRST PEOPLES (Gran says this, plainly and respectfully, in her own words but without adding anything; no invented Aboriginal words, stories, ceremonies or meanings):
-${b.country.map((f) => `- ${f}`).join('\n')}
+FIRST PEOPLES (Gran says this, plainly and respectfully${b.countryLines?.length ? '' : ', in her own words but without adding anything'}; no invented Aboriginal words, stories, ceremonies or meanings):
+${b.countryLines?.length ? `Gran says these lines EXACTLY, word for word, in this order (Jeff's approved wording; other characters may speak between them):\n${b.countryLines.map((f) => `- "${f}"`).join('\n')}` : b.country.map((f) => `- ${f}`).join('\n')}
 
 WHAT THE PLACE LOOKS LIKE (for scene settings and the narrator's descriptions; nothing outside this):
 ${['landform', 'water', 'vegetation', 'wildlife', 'colours', 'setting'].map((k) => `${k}: ${truth?.[k] || 'see facts'}`).join('\n')}
 
+THE STORY (Jeff, 26 Dec 2026: "the quality of the best animated studios in the world"). A tour of facts is not a story. Every episode is a small, complete story that the facts live inside:
+- A WANT: one of the children wants something specific and kid-sized from today (to find something, to prove something, to get something just right). Set it up in the first two scenes, in their own words. The hook question can be it.
+- A SNAG: the want doesn't go smoothly (the answer isn't simple, a plan goes wrong, the two children want different things, a worry gets in the way).
+- A RUNNER: one comic thread that comes back at least three times and pays off near the end with a twist (a catchphrase, a running search, a running disagreement). Callbacks are the reward for watching closely.
+- A HEART MOMENT: one quiet beat of real feeling (a worry said out loud, a kindness between brother and sister, Gran's steadiness), earned, never preachy, then a laugh to come out of it.
+- A PAYOFF: the want is resolved in a surprising but fair way that grows out of the place and the true things, ideally through the children helping each other.
+- CHARACTER: Ruby (8) is careful, a planner, loves getting things right, writes everything down; Sam (6) is all-in, funny without trying, literal, brave on the outside; Gran is warm, dry, unflappable, asks questions back instead of lecturing ("What do you think?"), and her catchphrase is "Only one way to find out!". Each line should only be sayable by that character.
+- COMEDY: specific beats over generic jokes: kid logic, deadpan replies, a rule of three, a callback. Short lines. Let some lines land with one word.
+- SHOW, DON'T TELL: feelings come through what they do and say, not by naming them.
+
 THE SHAPE OF EVERY EPISODE (the same beats each week, so children know what comes next; one or more scenes each, in this order):
-1. Arrive: the narrator sets the place in a few vivid words; the van pulls up.
+0. The hook: Sam's big question to camera (it sets up the want or the runner) and Gran: "Only one way to find out!"
+1. Arrive: the narrator sets the place in a few vivid words; the want is set up.
 2. Explore: the children discover what the place looks like and what lives here.
 3. A close look: someone finds or notices one real thing from the place up close (only something in the facts or the place description).
 4. First Peoples: Gran shares the First Peoples lines below.
-5. Sam's big question: Sam asks one curious question about the place; Gran or Ruby answers it from the true things.
-6. Ruby's notebook: Ruby writes down the one thing she most wants to remember (say it aloud as she writes).
-7. Stamp and away: the ending below.
-
-THE ENDING: the children get the stamp in their passport (a paper passport for the trip), climb into the Sunny and set off. ${b.next}
+5. Sam's big question about the place; Gran or Ruby answers it from the true things.
+6. The heart moment and the payoff.
+7. The stamp in the paper passport.
+8. Calling home: Mum and Dad on a video call to Gran's phone (they are at home; the children tell them one thing from today, a callback lands, and Gran gives one clue about next week, never the name).
+9. One for you: Gran asks the children watching one "talk about it" question to camera; Ruby and Sam each answer in a word or two.
+10. Stamp and away: the van rolls on. ${b.next}
 
 RULES
-- 680 to 800 spoken words in total (about 5 minutes). Short lines. Kids sound like real kids, not adults.
-- 8 to 10 scenes, each one picture. Every scene has 4 to 12 lines.
+- 850 to 1050 spoken words in total (about 7 minutes). Short lines. Kids sound like real kids, not adults.
+- 10 to 13 scenes, each one picture. Every scene has 2 to 14 lines.
+- Mum and Dad only speak in the calling home scene.
 - Warm, funny in places, a little wonder. Never preachy, never bedtime framing, no brand or product talk, no prices.
 - Australian English and Australian everyday words.
 - Nothing unsafe as fun (no climbing rocks, no swimming outside the flags, no taking shellfish).
 - Each scene's "picture" describes ONE still illustration in plain words: where we are (from the place description), who is in it (only cast members listed in "in"), what they are doing, time of day and light. No text, signs or logos. No other people up close.
 
 Reply with JSON only:
-{"title": "episode title, a few words", "logline": "one sentence for YouTube", "scenes": [{"id": "s1", "title": "short", "in": ["ruby","sam","gran","sunny" (the van, only where it is parked or driving on a road)], "picture": "…", "lines": [{"who": "narrator|gran|ruby|sam", "text": "…"}]}], "short": ["scene ids, 1 or 2 consecutive scenes that make a strong standalone 40 to 55 second YouTube Short"], "notebook": "what Ruby writes: one true thing, 12 words or fewer, from the list", "question": "Sam's big question, as he asks it", "closeLook": {"scene": "id", "what": "one of ${PROPS.join(', ')}, or null if none of them is true to the place"}, "factsUsed": ["each true thing used, copied exactly from the list"]}`;
+{"title": "episode title, a few words", "logline": "one sentence for YouTube", "scenes": [{"id": "s1", "title": "short", "in": ["ruby","sam","gran","sunny" (the van, only where it is parked or driving on a road)], "picture": "…", "lines": [{"who": "narrator|gran|ruby|sam|mum|dad", "text": "…"}]}], "short": ["scene ids, 1 or 2 consecutive scenes that make a strong standalone 40 to 55 second YouTube Short"], "notebook": "what Ruby writes: one true thing, 12 words or fewer, from the list", "question": "Sam's big question, as he asks it", "closeLook": {"scene": "id", "what": "one of ${PROPS.join(', ')}, or null if none of them is true to the place"}, "factsUsed": ["each true thing used, copied exactly from the list"], "story": {"want": "…", "snag": "…", "runner": "…", "heart": "…", "payoff": "…"}}`;
   const j = await claude({ max_tokens: 8000, messages: [{ role: 'user', content: ask }] });
   return jsonOf(j);
+}
+
+// STORY EDITOR (Jeff, 26 Dec 2026): a second pass by a story editor against the story rules: it rewrites lines to
+// sharpen the want, the runner, the heart and the payoff and the comedy, keeping every fact and the First Peoples lines.
+const STORY_RULES = 'a want set up early, a snag, a comic runner that returns at least three times and pays off with a twist, one earned heart moment followed by a laugh, a payoff that grows from the place and the children helping each other, lines only that character could say, specific comedy (kid logic, deadpan, rule of three, callbacks), feelings shown not told';
+async function storyEdit(script, b, notes = '') {
+  const ask = `You are the story editor on Gran's Van, a children's series (ages 5–11) aiming for the craft of the best children's animation in the world. Improve this episode script against the story rules: ${STORY_RULES}.
+${notes ? `Jeff's notes (follow them closely; they come first): ${notes}\n` : ''}Keep: the same scene ids, order, titles unless a better title helps, each scene's "in", "picture" and any other fields; the hook scene's question and Gran's "Only one way to find out!"; every true fact exactly as true (no new facts, dates, numbers, names or meanings: only these are allowed: ${[...b.facts, ...b.country].join(' | ')});${b.countryLines?.length ? ` these First Peoples lines word for word: ${b.countryLines.map((l) => `"${l}"`).join(' ')};` : ''} the "One for You" question word for word; safety (nothing unsafe as fun; leave animals and shellfish be). Keep lines that already work: change only what makes the story better, and keep the length within 10%.
+Reply with JSON only: the whole script in the same shape, plus "story": {"want","snag","runner","heart","payoff"} and "changed": ["scene ids whose lines changed"].
+
+SCRIPT:
+${JSON.stringify(script)}`;
+  const j = await claude({ model: STORY_MODEL, max_tokens: 12000, messages: [{ role: 'user', content: ask }] }).catch(() => claude({ max_tokens: 12000, messages: [{ role: 'user', content: ask }] }));
+  const out = jsonOf(j);
+  return out?.scenes?.length ? out : script;
 }
 
 /** Second read: every claim about the place must be one of the given facts. Returns problems (empty = clean). */
@@ -775,24 +804,30 @@ export default async function handler(req, res) {
     }
     if (action === 'script') {
       if (!ep.truth) return res.status(409).json({ error: 'Research the place first' });
-      if (req.body.notes) b.premise += `\nJeff's notes on the last draft (follow them closely): ${String(req.body.notes).slice(0, 2000)}`;
-      let script = await writeScript(b, ep.truth);
+      const notes = req.body.notes ? String(req.body.notes).slice(0, 2000) : '';
+      // notes on a script that exists: the story editor revises it (keeping what works); otherwise a fresh draft, then the editor's pass
+      let script = notes && ep.script && !req.body.fresh ? ep.script : await writeScript(b, ep.truth);
+      script = await storyEdit(script, b, notes);
       let problems = await checkScript(script, b);
       if (problems.length) { // one rewrite with the problems named
-        b.premise += `\nA first draft had these problems; avoid them: ${problems.map((p) => p.why).join('; ')}`;
-        script = await writeScript(b, ep.truth);
+        script = await storyEdit(script, b, `Fix these fact or safety problems, changing as little as possible: ${problems.map((p) => `"${p.line}": ${p.why}`).join('; ')}`);
         problems = await checkScript(script, b);
       }
       const cl = script.closeLook; if (cl?.what && PROPS.includes(cl.what)) { const sc = script.scenes.find((x) => x.id === cl.scene); if (sc) sc.closeLook = cl.what; }
       const words = script.scenes.reduce((t, s) => t + s.lines.reduce((u, l) => u + l.text.split(/\s+/).length, 0), 0);
-      await save({ script, scriptCheck: { problems, words, at: Date.now() }, audio: null, images: null, approvals: { ...(ep.approvals || {}), script: null, voices: null, cut: null } });
+      // a revision keeps what still fits: the places (scene ids carry over) and the recordings of scenes whose lines didn't change
+      const same = (a, c) => JSON.stringify((a?.lines || []).map((l) => [l.who, l.text])) === JSON.stringify((c?.lines || []).map((l) => [l.who, l.text]));
+      const keepAudio = ep.audio ? { ...ep.audio, scenes: Object.fromEntries(Object.entries(ep.audio.scenes || {}).filter(([id]) => same(ep.script?.scenes.find((x) => x.id === id), script.scenes.find((x) => x.id === id)))) } : null;
+      await save({ script, scriptPrev: ep.script || null, scriptCheck: { problems, words, story: script.story || null, at: Date.now() }, audio: keepAudio, images: ep.images || null, approvals: { ...(ep.approvals || {}), script: null, voices: null, cut: null } });
       return res.json({ script, problems, words });
     }
     if (action === 'lines') { // an edited script: replace the spoken lines (and title/logline) of named scenes
       if (!ep.script) return res.status(409).json({ error: 'Write the script first' });
-      const { scenes = [], title, logline } = req.body;
+      const { scenes = [], title, logline, story, review } = req.body;
+      const before = JSON.parse(JSON.stringify(ep.script)), changed = [];
       for (const e of scenes) {
         const s = ep.script.scenes.find((x) => x.id === e.id);
+        if (s && Array.isArray(e.lines) && JSON.stringify(s.lines.map((l) => [l.who, l.text])) !== JSON.stringify(e.lines.map((l) => [l.who, l.text]))) changed.push(s.id);
         if (s && Array.isArray(e.lines)) s.lines = e.lines.filter((l) => CAST[l.who] && l.text).map((l) => ({ who: l.who, text: String(l.text).slice(0, 600) }));
         if (s && e.picture) s.picture = String(e.picture).slice(0, 800);
         if (s && e.title && e.title !== s.title) { // a renamed scene: its YouTube chapter follows, no re-render needed
@@ -804,8 +839,11 @@ export default async function handler(req, res) {
       if (logline) ep.script.logline = logline;
       const problems = await checkScript(ep.script, b);
       const words = ep.script.scenes.reduce((t, s) => t + s.lines.reduce((u, l) => u + l.text.split(/\s+/).length, 0), 0);
-      await save({ script: ep.script, scriptCheck: { problems, words, edited: true, at: Date.now() }, ...(ep.video ? { video: ep.video } : {}) });
-      return res.json({ problems, words });
+      // changed lines need new recordings (the rest keep theirs); review:true sends the script back to Jeff to read
+      const audio = ep.audio && changed.length ? { ...ep.audio, scenes: Object.fromEntries(Object.entries(ep.audio.scenes || {}).filter(([id]) => !changed.includes(id))) } : ep.audio;
+      const approvals = review ? { ...(ep.approvals || {}), script: null, voices: null, cut: null } : ep.approvals;
+      await save({ script: ep.script, scriptPrev: changed.length ? before : ep.scriptPrev || null, scriptCheck: { problems, words, edited: true, changed, story: story || ep.scriptCheck?.story || null, at: Date.now() }, ...(audio ? { audio } : {}), ...(approvals ? { approvals } : {}), ...(ep.video ? { video: ep.video } : {}) });
+      return res.json({ problems, words, changed });
     }
     if (action === 'audio') {
       if (!ep.script) return res.status(409).json({ error: 'Write the script first' });

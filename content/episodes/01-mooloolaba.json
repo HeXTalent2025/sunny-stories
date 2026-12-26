@@ -46,5 +46,10 @@
     "hint": "Somewhere further north",
     "nextDLat": 0.8,
     "nextDLon": 0
-  }
+  },
+  "countryLines": [
+    "This is Kabi Kabi Country.",
+    "The Murulla people of Jhdungah Country are saltwater people. Shellfish eaters, canoe makers, people of the fishing nets.",
+    "And the Kabi Kabi had a camp at Point Cartwright, right over there. Not just for a visit. A permanent camp."
+  ]
 }
