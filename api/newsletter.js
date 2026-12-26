@@ -10,24 +10,33 @@ import { Redis } from '@upstash/redis';
 import { adminFromBasic as isAdmin } from './_guard.js';
 import { qldToday, weekOn, weekN, weeklyEmail, welcomeEmail, songEmail, message, resend } from './_mail.js';
 import { SEASON } from './_season-mail.js';
+import { claimAll, claim, done, release, record, LABEL } from './_sent.js';
 
 const redis = new Redis({ url: process.env.KV_REST_API_URL, token: process.env.KV_REST_API_TOKEN });
 
-async function sendWeek(place) {
-  const list = (await redis.smembers('signup_list')) || [];
-  const done = new Set((await redis.smembers(`mail_sent:${place.n}`)) || []);
-  const todo = list.filter(e => !done.has(e));
-  let sent = 0, failed = 0;
-  for (let i = 0; i < todo.length; i += 50) {
-    const chunk = todo.slice(i, i + 50);
-    const prefs = await Promise.all(chunk.map(e => redis.hget(`signup:${e}`, 'homeschool')));
-    const msgs = chunk.map((e, j) => message(e, weeklyEmail(place, e, Number(prefs[j]) === 1)));
-    const { error } = await resend().batch.send(msgs);
-    if (error) { failed += chunk.length; console.error('batch', place.n, error); continue; }
-    await redis.sadd(`mail_sent:${place.n}`, ...chunk);
+// Every send: claim each address's slot in its sent record first (_sent.js), send, then mark it sent; a failed batch
+// frees its slots. mail_sent:{key} keeps the running count per email.
+async function sendTo(emails, id, setKey, build) {
+  let sent = 0, failed = 0, skipped = 0;
+  for (let i = 0; i < emails.length; i += 50) {
+    const want = emails.slice(i, i + 50), chunk = await claimAll(want, id);
+    skipped += want.length - chunk.length;
+    if (!chunk.length) continue;
+    const msgs = await Promise.all(chunk.map(build));
+    const { data, error } = await resend().batch.send(msgs);
+    if (error) { failed += chunk.length; await Promise.all(chunk.map((e) => release(e, id))); console.error('batch', id, error); continue; }
+    const ids = data?.data || [];
+    await Promise.all(chunk.map((e, j) => done(e, id, ids[j]?.id)));
+    await redis.sadd(setKey, ...chunk);
     sent += chunk.length;
   }
-  return { week: place.n, place: place.name, list: list.length, already: done.size, sent, failed };
+  return { sent, failed, skipped };
+}
+
+async function sendWeek(place) {
+  const list = (await redis.smembers('signup_list')) || [];
+  const r = await sendTo(list, `week-${place.n}`, `mail_sent:${place.n}`, async (e) => message(e, weeklyEmail(place, e, Number(await redis.hget(`signup:${e}`, 'homeschool')) === 1)));
+  return { week: place.n, place: place.name, list: list.length, ...r };
 }
 
 // THE SONG EMAIL (Jeff, 26 Dec 2026): one-off, sent by the cron at 7 am Queensland on SONG_DAY only if Jeff approved it
@@ -40,17 +49,9 @@ async function songTodo() {
   return list.filter((e, i) => !done.has(e) && String(had[i]) !== '1');
 }
 async function sendSong() {
-  const todo = await songTodo();
-  let sent = 0, failed = 0;
-  for (let i = 0; i < todo.length; i += 50) {
-    const chunk = todo.slice(i, i + 50);
-    const { error } = await resend().batch.send(chunk.map((e) => message(e, songEmail(e))));
-    if (error) { failed += chunk.length; console.error('song batch', error); continue; }
-    await redis.sadd('mail_sent:song', ...chunk);
-    sent += chunk.length;
-  }
-  await redis.set('broadcast_song', { ...((await redis.get('broadcast_song')) || {}), sentAt: Date.now(), sent, failed });
-  return { sent, failed };
+  const r = await sendTo(await songTodo(), 'song', 'mail_sent:song', (e) => message(e, songEmail(e)));
+  await redis.set('broadcast_song', { ...((await redis.get('broadcast_song')) || {}), sentAt: Date.now(), sent: r.sent, failed: r.failed });
+  return r;
 }
 
 export default async function handler(req, res) {
@@ -94,17 +95,32 @@ export default async function handler(req, res) {
   if (b.action === 'list') { // who's signed up (the form asks only for an email), newest first, with anyone who left
     const [list, unsub] = await Promise.all([redis.smembers('signup_list'), redis.smembers('signup_unsub')]);
     const rows = await Promise.all([...(list || []).map((e) => [e, false]), ...(unsub || []).map((e) => [e, true])].map(async ([email, left]) => {
-      const h = (await redis.hgetall(`signup:${email}`)) || {};
-      return { email, at: Number(h.at) || null, homeschool: String(h.homeschool) === '1', page: h.page || '', welcomed: !!h.welcomed, unsubscribed: left };
+      const [h, rec] = await Promise.all([redis.hgetall(`signup:${email}`), record(email)]);
+      const sent = Object.entries(rec).map(([id, v]) => ({ id, label: LABEL(id), at: v?.at || null, status: v?.status || 'sent' }))
+        .sort((a, b) => (a.at || 0) - (b.at || 0));
+      return { email, at: Number(h?.at) || null, homeschool: String(h?.homeschool) === '1', page: h?.page || '', welcomed: !!h?.welcomed, unsubscribed: left, sent };
     }));
     rows.sort((a, b) => (b.at || 0) - (a.at || 0));
     return res.json({ ok: true, rows });
+  }
+  if (b.action === 'backfillSent') { // one-off: put what was sent before the sent record existed into it
+    const list = [...((await redis.smembers('signup_list')) || []), ...((await redis.smembers('signup_unsub')) || [])];
+    let added = 0;
+    for (const e of list) {
+      const h = (await redis.hgetall(`signup:${e}`)) || {};
+      const fill = {};
+      if (h.welcomed) fill.welcome = { status: 'sent', at: Number(h.welcomed), id: null };
+      if (await redis.sismember('mail_sent:song', e)) fill.song = { status: 'sent', at: null, id: null };
+      for (const p of SEASON) { if (p.date > qldToday()) break; if (await redis.sismember(`mail_sent:${p.n}`, e)) fill[`week-${p.n}`] = { status: 'sent', at: null, id: null }; }
+      for (const [id, v] of Object.entries(fill)) if (await redis.hsetnx(`sent:${e}`, id, v)) added++;
+    }
+    return res.json({ ok: true, people: list.length, added });
   }
   if (b.action === 'remove') { // take an address off the list entirely (tests, typos); not an unsubscribe, so signing up again works
     const email = String(b.email || '').trim().toLowerCase();
     if (!email) return res.status(400).json({ error: 'Which email?' });
     const [a, u] = await Promise.all([redis.srem('signup_list', email), redis.srem('signup_unsub', email)]);
-    await redis.del(`signup:${email}`);
+    await redis.del(`signup:${email}`); // sent:{email} is kept on purpose: if they come back, nothing is sent twice
     return res.json({ ok: true, removed: !!(a || u) });
   }
   if (b.action === 'song') {
@@ -125,8 +141,10 @@ export default async function handler(req, res) {
     let sent = 0;
     for (const e of list) {
       const h = (await redis.hgetall(`signup:${e}`)) || {};
-      if (h.welcomed) continue;
-      const { error } = await resend().emails.send(message(e, welcomeEmail(e, Number(h.homeschool) === 1)));
+      if (h.welcomed || !(await claim(e, 'welcome'))) continue;
+      const { data, error } = await resend().emails.send(message(e, welcomeEmail(e, Number(h.homeschool) === 1)));
+      if (error) { await release(e, 'welcome'); continue; }
+      await done(e, 'welcome', data?.id);
       if (!error) { await redis.hset(`signup:${e}`, { welcomed: Date.now() }); sent++; }
       await new Promise(r => setTimeout(r, 600)); // Resend allows about 2 a second
     }

@@ -20,15 +20,21 @@
   select { font:inherit; font-size:.9rem; border:1px solid var(--line); border-radius:999px; padding:9px 14px; background:#fff; }
   .songcard p { margin: 0 0 10px; }
   .songcard .st { color: var(--soft, #4a6070); font-size: .9rem; }
-  .who { overflow-x: auto; }
-  .who table { width: 100%; border-collapse: collapse; font-size: .92rem; }
-  .who th { text-align: left; font-weight: 600; color: var(--soft, #4a6070); padding: 8px 10px; border-bottom: 1px solid var(--line, #dbe7ee); white-space: nowrap; }
-  .who td { padding: 10px; border-bottom: 1px solid var(--line, #dbe7ee); vertical-align: top; }
-  .who td:first-child { word-break: break-all; }
-  .who tr.left td { color: var(--soft, #4a6070); text-decoration: line-through; }
-  .who tr.left td:last-child { text-decoration: none; }
-  .who .rm { font: inherit; font-size: .82rem; color: var(--soft, #4a6070); background: none; border: 1px solid var(--line, #dbe7ee); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
-  .who .rm:hover { color: #b3402a; border-color: #b3402a; }
+  .who-sum { margin: 0 0 10px; color: var(--soft, #4a6070); font-size: .92rem; }
+  .people { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+  .person { background: var(--card, #fff); border-radius: 16px; padding: 14px 16px; box-shadow: inset 0 0 0 1px var(--line, #dbe7ee); }
+  .p-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .p-email { font-weight: 700; color: var(--ink, #1a2e3a); text-decoration: none; overflow-wrap: anywhere; line-height: 1.35; }
+  .p-email:hover { text-decoration: underline; }
+  .p-meta { margin: 4px 0 10px; font-size: .88rem; color: var(--soft, #4a6070); }
+  .p-sent { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: .8rem; padding: 4px 10px; border-radius: 999px; background: #e7f4ec; color: #1f6b43; white-space: nowrap; }
+  .chip i { font-style: normal; opacity: .75; }
+  .chip.sending { background: #fff4e0; color: #8a5a00; }
+  .none { font-size: .82rem; color: var(--soft, #4a6070); }
+  .person.left { opacity: .6; }
+  .rm { font: inherit; font-size: .82rem; color: var(--soft, #4a6070); background: none; border: 1px solid var(--line, #dbe7ee); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+  .rm:hover { color: #b3402a; border-color: #b3402a; }
   .muted { color: var(--soft, #4a6070); font-size: .88rem; margin-top: 8px; }
 </style>
 </head>
@@ -72,16 +78,24 @@ async function load() {
     if (d !== 'test') load();
   };
   post({ action: 'list' }).then((r) => r.json()).then(({ rows = [] }) => {
-    const when = (t) => (t ? new Date(t).toLocaleString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
     const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-    $('#who').innerHTML = rows.length ? `<table><thead><tr><th scope="col">Email</th><th scope="col">Signed up</th><th scope="col">From</th><th scope="col">Notes</th><th scope="col"><span class="sr">Remove</span></th></tr></thead><tbody>${rows.map((r) => `<tr class="${r.unsubscribed ? 'left' : ''}"><td><a href="mailto:${esc(r.email)}">${esc(r.email)}</a></td><td>${when(r.at)}</td><td>${esc(r.page || '/')}</td><td>${[r.homeschool && 'Homeschool', r.unsubscribed ? 'Unsubscribed' : !r.welcomed && 'No welcome email yet'].filter(Boolean).join(' · ')}</td><td><button class="rm" data-rm="${esc(r.email)}" aria-label="Remove ${esc(r.email)}">Remove</button></td></tr>`).join('')}</tbody></table>
-      <p class="muted">The form asks only for an email, so there are no names. Times are Queensland.</p>` : '<p class="muted">No one yet.</p>';
+    const day = (t) => new Date(t).toLocaleDateString('en-AU', { timeZone: 'Australia/Brisbane', day: 'numeric', month: 'short' });
+    const time = (t) => new Date(t).toLocaleTimeString('en-AU', { timeZone: 'Australia/Brisbane', hour: 'numeric', minute: '2-digit' }).replace(' ', '').toLowerCase();
+    const from = (p) => ({ '/': 'the home page', '': 'the home page', '/next': 'the home page', '/homeschool': 'the homeschool page', '/season': 'the season page', '/about': 'the creator page' })[p] || (p.startsWith('/place') ? 'a place page' : p);
+    const active = rows.filter((r) => !r.unsubscribed).length;
+    $('#who').innerHTML = rows.length ? `<p class="who-sum">${active} ${active === 1 ? 'person' : 'people'} on the list${rows.length > active ? `, ${rows.length - active} unsubscribed` : ''}. Newest first.</p>
+      <ul class="people" role="list">${rows.map((r) => `<li class="person${r.unsubscribed ? ' left' : ''}">
+        <div class="p-top"><a class="p-email" href="mailto:${esc(r.email)}">${esc(r.email).replace(/([@.])/g, "$1<wbr>")}</a><button class="rm" data-rm="${esc(r.email)}" aria-label="Remove ${esc(r.email)}">Remove</button></div>
+        <p class="p-meta">${r.at ? `Joined ${day(r.at)}, ${time(r.at)} from ${esc(from(r.page))}` : 'Joined date unknown'}${r.homeschool ? ' · Homeschool' : ''}${r.unsubscribed ? ' · <b>Unsubscribed</b>' : ''}</p>
+        <div class="p-sent">${r.sent?.length ? r.sent.map((s) => `<span class="chip${s.status === 'sending' ? ' sending' : ''}">${s.status === 'sending' ? 'Sending' : '✓'} ${esc(s.label)}${s.at ? ` <i>${day(s.at)}</i>` : ''}</span>`).join('') : '<span class="none">No emails yet</span>'}</div>
+      </li>`).join('')}</ul>
+      <p class="muted">The form asks only for an email, so there are no names. Times are Queensland. Each person’s emails are recorded, and nothing is ever sent to them twice, even if they unsubscribe or are removed and sign up again.</p>` : '<p class="muted">No one yet.</p>';
   }).catch(() => { $('#who').innerHTML = '<p class="muted">Couldn’t load the list.</p>'; });
   $('#who').onclick = async (e) => {
     const b = e.target.closest('[data-rm]'); if (!b) return;
-    if (!confirm(`Remove ${b.dataset.rm} from the list? They won't get the Monday emails.`)) return;
+    if (!confirm(`Remove ${b.dataset.rm} from the list? They won't get the Monday emails. Their sent record is kept, so nothing is sent twice if they come back.`)) return;
     const r = await post({ action: 'remove', email: b.dataset.rm });
-    if (r.ok) { b.closest('tr').remove(); toast('Removed'); load(); } else toast('Couldn’t remove');
+    if (r.ok) { toast('Removed'); load(); } else toast('Couldn’t remove');
   };
   const show = async () => { const r = await post({ action: 'preview', kind: $('#kind').value, week: 1 }); $('#pv').srcdoc = await r.text(); };
   $('#kind').onchange = show; show();
