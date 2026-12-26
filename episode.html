@@ -182,7 +182,9 @@ function placesStrip(e) {
   const seen = new Set(), list = (e.script?.scenes || []).filter((s) => { const u = e.images?.[s.id]?.bg; if (!u || seen.has(u)) return false; seen.add(u); return true; });
   if (!list.length) return '';
   return `<section class="track" aria-labelledby="pl"><div class="track-head"><h2 id="pl">The places, side by side</h2><p>${e.continuityAt ? 'Colours matched across the episode' : 'Colours not matched yet'}</p></div>
-    <div class="places">${list.map((s) => `<figure><img src="${esc(e.images[s.id].bg)}" alt="" loading="lazy"><figcaption>${esc(s.title)}</figcaption></figure>`).join('')}</div></section>`;
+    <div class="places">${list.map((s) => `<figure><img src="${esc(e.images[s.id].bg)}" alt="" loading="lazy"><figcaption>${esc(s.title)}</figcaption></figure>`).join('')}</div>
+    ${e.continuityAt ? `<details class="ex"><summary>Before the colour match</summary><div class="places" style="margin-top:8px">${list.filter((s) => e.images[s.id].preContinuity).map((s) => `<figure><img src="${esc(e.images[s.id].preContinuity)}" alt="" loading="lazy"><figcaption>${esc(s.title)}</figcaption></figure>`).join('')}</div>
+      <div class="row" style="margin-top:10px"><button type="button" class="ghost slim" data-undocont="1">Go back to these</button><span class="ph-status" id="uc-st"></span></div></details>` : ''}</section>`;
 }
 // Looks for the places, side by side (Jeff, 26 Dec): the current one and each trial, with the cast standing in it.
 const LOOK_NAME = { paint: 'Painted', paper: 'Cut paper (now)', bold: 'Bold and simple', diorama: 'Paper diorama', storybook: 'Storybook painting', shapes: 'Clean shapes' };
@@ -390,6 +392,8 @@ async function rebuild(id, fromPhoto) {
     st.textContent = 'Done'; load();
   } catch (err) { st.textContent = 'Stopped: ' + err.message + '. Try again.'; }
 }
+document.addEventListener('click', async (ev) => { const b = ev.target.closest('[data-undocont]'); if (!b) return; const st = document.getElementById('uc-st'); b.disabled = true;
+  try { st.textContent = 'Putting the original colours back…'; await post({ action: 'undoContinuity' }); st.textContent = 'Redrawing the storyboards…'; const ids = window.EP.script.scenes.map((x) => x.id); for (let i = 0; i < ids.length; i += 4) await post({ action: 'board', only: ids.slice(i, i + 4) }); load(); } catch (err) { st.textContent = err.message; b.disabled = false; } });
 document.addEventListener('click', async (ev) => { const u = ev.target.closest('[data-undostage]'); if (!u) return; const id = u.dataset.undostage, st = document.getElementById('ph-' + id); u.disabled = true;
   try { st.textContent = 'Putting the earlier staging back…'; await post({ action: 'undoStage', sceneId: id }); st.textContent = 'Drawing the storyboard…'; await post({ action: 'board', only: [id] }); st.textContent = 'Done'; load(); } catch (err) { st.textContent = 'Stopped: ' + err.message; u.disabled = false; } });
 document.addEventListener('click', (ev) => { const nx = ev.target.closest('[data-nextscene]'); if (nx) { ev.preventDefault(); const e = window.EP, id = e.script.scenes.map((x) => x.id).find((x) => e.board?.[x] && !e.stage?.[x]?.ok); const d = id && document.querySelector(`details.sc[data-id="${id}"]`); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; } const b = ev.target.closest('[data-restage]'); if (b) { b.disabled = true; rebuild(b.dataset.restage, false); } });

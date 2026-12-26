@@ -781,7 +781,7 @@ async function spliceTake(ep, n, sceneId, i, takeUrl, redo) {
 // The five stages Jeff and Claude work through for every episode (the tracker on /episode), and which actions belong to each.
 const STAGE_OF = { truth: 'brief', script: 'script', lines: 'script', audio: 'voices', align: 'voices', lineTakes: 'voices', useTake: 'voices', audition: 'voices', useVoice: 'voices', levelBed: 'voices', setAudio: 'voices',
   backgrounds: 'storyboard', readNote: 'storyboard', editBackground: 'storyboard', mark: 'storyboard', stage: 'storyboard', setStage: 'storyboard', board: 'storyboard', photo: 'storyboard', commonsPhotos: 'storyboard', look: 'storyboard', images: 'storyboard',
-  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', undoStage: 'storyboard', chooseLook: 'storyboard', useAlt: 'storyboard', setPlace: 'storyboard', setPalette: 'storyboard', reactions: 'voices', score: 'cut' };
+  cards: 'cut', savePreview: 'cut', episodeSettings: 'cut', saveVideo: 'cut', saveSceneVideo: 'cut', renderLog: 'cut', museHandover: 'muse', museStatus: 'muse', toFeed: 'muse', act: 'storyboard', undoStage: 'storyboard', chooseLook: 'storyboard', useAlt: 'storyboard', setPlace: 'storyboard', undoContinuity: 'storyboard', setPalette: 'storyboard', reactions: 'voices', score: 'cut' };
 const firstMonday = '2027-01-04';
 const airDate = (n) => { const d = new Date(`${firstMonday}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7 * (n - 1)); return d.toISOString().slice(0, 10); };
 const longDate = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -1133,6 +1133,12 @@ export default async function handler(req, res) {
       for (const id of scenes) images[id] = { ...images[id], preContinuity: images[id].preContinuity || from || images[id].bg, bg, matchedAt: Date.now() };
       await save({ images, continuityAt: Date.now() });
       return res.json({ ok: true });
+    }
+    if (action === 'undoContinuity') { // back to the places as drawn, before the colour pass
+      const images = { ...ep.images }; let n2 = 0;
+      for (const id of Object.keys(images)) if (images[id]?.preContinuity) { images[id] = { ...images[id], bg: images[id].preContinuity, preContinuity: undefined, matchedAt: undefined }; n2++; }
+      await save({ images, continuityAt: null });
+      return res.json({ ok: true, restored: n2 });
     }
     if (action === 'setPalette') { // the episode's shared palette (OKLab); episode 1's is the season's reference
       const pal = (req.body.palette || []).filter((c) => Array.isArray(c) && c.length === 3 && c.every(Number.isFinite)).slice(0, 24);
