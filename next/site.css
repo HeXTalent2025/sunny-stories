@@ -279,18 +279,22 @@ p { margin: 0; }
 .fl:active { transform: translateY(1px); box-shadow: none; }
 .fl:focus-visible { outline: 3px solid var(--bright, #40dbe1); outline-offset: 3px; }
 .fl-ig { background: linear-gradient(135deg, #8a3ab9 0%, #c13584 45%, #e1306c 75%, #f77737 100%); }
-.fl-yt { background: #d0312d; }
-.fl-fb { background: #1f5fc4; }
+.fl-yt, .fl-fb { background: #fff; color: var(--ink); box-shadow: inset 0 0 0 2px #d4e6ef; }
+.fl-yt:hover, .fl-fb:hover { filter: none; box-shadow: inset 0 0 0 2px var(--deep); }
+.fl-yt svg { color: #d0312d; } .fl-fb svg { color: #1f5fc4; }
 .fl svg, .foot-social svg, .follow-bar svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; flex: none; }
 .fl svg .fill, .foot-social svg .fill, .follow-bar svg .fill, .fl svg .dot, .foot-social svg .dot, .follow-bar svg .dot { fill: currentColor; stroke: none; }
 .hero-follow { margin: 6px 0 24px; padding: 18px 18px 16px; border-radius: 22px; background: #fff; box-shadow: 0 1px 0 #d4e6ef, 0 14px 34px -18px rgba(48,108,164,.45); position: relative; }
-.hero-follow::before { content: ''; position: absolute; left: 22px; top: -7px; width: 54px; height: 14px; border-radius: 3px; background: #ffeebb; transform: rotate(-3deg); box-shadow: 0 1px 2px rgba(26,46,58,.12); }
+.hero-follow::before { content: ''; position: absolute; left: 26px; top: -9px; width: 72px; height: 18px; border-radius: 3px; background: rgba(255,238,187,.95); transform: rotate(-4deg); box-shadow: 0 1px 2px rgba(26,46,58,.14); } /* a strip of paper tape, as on Ruby's notebook */
 .hero-follow p { margin: 2px 0 14px; font: 600 1.18rem/1.3 var(--serif); font-variation-settings: 'SOFT' 100; color: var(--ink); max-width: 30ch; }
+/* one clear first ask (Instagram, where the journey lives between Mondays), then two quieter ones */
 @media (max-width: 640px) {
   .hero-links { display: grid; grid-template-columns: 1fr 1fr; }
-  .hero-links .fl { padding: 0 12px; font-size: .95rem; }
-  .hero-links li:last-child { grid-column: 1 / -1; }
-  .hero-links .fl { width: 100%; }
+  .hero-links li:first-child { grid-column: 1 / -1; }
+  .hero-links .fl { width: 100%; padding: 0 12px; font-size: .95rem; }
+  .hero-links .fl-yt, .hero-links .fl-fb { min-height: 50px; font-size: .9rem; }
+  .hero-links .fl-yt span, .hero-links .fl-fb span { white-space: nowrap; }
+  body { padding-bottom: 84px; } /* room so the follow bar never sits over the last words of the page */
 }
 .follow { padding: 44px 0; background: var(--mist, #eef6fa); }
 .follow-in { display: grid; gap: 18px; align-items: center; }

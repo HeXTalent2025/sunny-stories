@@ -208,8 +208,8 @@ SOCIAL = {
 def follow_links(cls='follow-links'):
     return f'''<ul class="{cls}" role="list">
       <li><a class="fl fl-ig" href="{IG}" rel="noopener">{SOCIAL['ig']}<span>Follow on Instagram</span></a></li>
-      <li><a class="fl fl-yt" href="{YT_SUB}" rel="noopener">{SOCIAL['yt']}<span>Subscribe on YouTube</span></a></li>
-      <li><a class="fl fl-fb" href="{FB}" rel="noopener">{SOCIAL['fb']}<span>Follow on Facebook</span></a></li>
+      <li><a class="fl fl-yt" href="{YT_SUB}" rel="noopener">{SOCIAL['yt']}<span>YouTube</span></a></li>
+      <li><a class="fl fl-fb" href="{FB}" rel="noopener">{SOCIAL['fb']}<span>Facebook</span></a></li>
     </ul>'''
 
 def follow_block(heading, sub=''):
